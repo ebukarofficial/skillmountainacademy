@@ -2,7 +2,7 @@
 // Shared dashboard building blocks (Institutional Dashboard stage): the welcome section, statistic cards, progress ring,
 // month calendar, attention list, activity feed and the "not yet available" state. Every figure they show is passed in
 // from a real API response; when there is nothing to show they say so. Nothing here invents data.
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon } from "./shell";
 import { useNow } from "./ui";
 
@@ -12,13 +12,45 @@ export const greeting = (now: number) => { const h = lagosHour(now); return h < 
 export const firstName = (full: string) => full.trim().split(/\s+/)[0] ?? full;
 export const todayLabel = (now: number) => new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: TZ });
 
+// Live institutional clock (Africa/Lagos, WAT): hours, minutes, seconds, AM/PM and the date. It updates itself once a
+// second, aligned to the second, with no network request; only this small element re-renders. The time is not
+// announced to screen readers every second (no live region); its label gives the time when focused.
+export function LiveClock({ compact = false }: { compact?: boolean }) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => { setNow(Date.now()); t = setTimeout(tick, 1000 - (Date.now() % 1000) + 5); };
+    t = setTimeout(tick, 0);
+    return () => clearTimeout(t);
+  }, []);
+  const d = new Date(now);
+  const parts = now ? new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).formatToParts(d) : [];
+  const get = (k: string) => parts.find((p) => p.type === k)?.value ?? "--";
+  const time = `${get("hour")}:${get("minute")}:${get("second")}`;
+  const ampm = now ? get("dayPeriod").toUpperCase() : "";
+  const date = now ? d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: TZ }) : "";
+  return (
+    <time dateTime={now ? d.toISOString() : undefined} aria-label={now ? `${time} ${ampm}, ${date}, West Africa Time` : "Loading the time"} data-live-clock
+      className="flex items-center gap-2.5 rounded-xl border border-ink/[0.08] bg-white px-3 py-1.5 shadow-sm shadow-ink/[0.03]">
+      <span className="h-2 w-2 shrink-0 rounded-full bg-brand-orange" aria-hidden="true" />
+      <span aria-hidden="true" className="flex items-baseline gap-1 font-display font-semibold tabular-nums text-ink">
+        <span className="text-[0.95rem] leading-none">{time}</span><span className="text-[0.7rem] font-bold leading-none text-indigo">{ampm}</span>
+      </span>
+      {!compact && <span aria-hidden="true" className="border-l border-ink/10 pl-2.5 text-[0.8rem] leading-tight sm:hidden md:block">
+        <span className="block font-semibold text-ink">{date}</span><span className="block text-[0.7rem] font-semibold text-ink/60">WAT · Lagos</span>
+      </span>}
+    </time>
+  );
+}
+
 // The welcome section: greeting (or a given title), the person's context, optional actions and an optional figure beside it.
 export function WelcomeHero({ name, title, sub, eyebrow, actions, aside }: { name: string; title?: ReactNode; sub?: ReactNode; eyebrow?: ReactNode; actions?: ReactNode; aside?: ReactNode }) {
   const now = useNow();
   return (
-    <section className="mb-6 grid gap-5 rounded-2xl border border-ink/[0.07] bg-white p-6 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-center" data-dashboard-hero>
+    <section className="relative mb-6 grid gap-5 overflow-hidden rounded-2xl border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-7 lg:grid-cols-[1fr_auto] lg:items-center" data-dashboard-hero>
+      <span className="absolute inset-y-0 left-0 w-1.5 bg-brand-orange" aria-hidden="true" />
       <div className="min-w-0">
-        {eyebrow && <p className="text-sm font-semibold text-brand-orange">{eyebrow}</p>}
+        {eyebrow && <p className="flex items-center gap-2 text-sm font-semibold text-indigo"><span className="h-2 w-2 rounded-full bg-brand-orange" aria-hidden="true" />{eyebrow}</p>}
         <h1 className="mt-1 font-display text-[1.75rem] font-semibold leading-tight tracking-tight text-ink sm:text-[2.1rem]">
           {title ?? <>{now ? greeting(now) : "Welcome"}, <span className="text-indigo">{firstName(name)}</span></>}
         </h1>
@@ -34,7 +66,7 @@ export function WelcomeHero({ name, title, sub, eyebrow, actions, aside }: { nam
 export function StatCard({ icon, label, value, note, tone = "plain", onClick }: {
   icon: string; label: string; value: ReactNode | null; note?: ReactNode; tone?: "plain" | "indigo" | "orange" | "alert"; onClick?: () => void;
 }) {
-  const tile = tone === "indigo" ? "bg-indigo text-white" : tone === "orange" ? "bg-brand-orange/20 text-ink" : tone === "alert" ? "bg-brand-red/10 text-brand-red" : "bg-ink/[0.03] text-indigo";
+  const tile = tone === "indigo" ? "bg-indigo text-white" : tone === "orange" ? "bg-brand-orange text-ink" : tone === "alert" ? "bg-brand-red/10 text-brand-red" : "bg-brand-orange/[0.12] text-indigo";
   const inner = (
     <>
       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tile}`}><Icon name={icon} className="h-5 w-5" /></span>
@@ -45,9 +77,9 @@ export function StatCard({ icon, label, value, note, tone = "plain", onClick }: 
       </span>
     </>
   );
-  const cls = "flex w-full items-center gap-4 rounded-2xl border border-ink/[0.07] bg-white p-4 text-left sm:p-5";
+  const cls = "flex w-full items-center gap-4 rounded-2xl border border-ink/[0.07] bg-white p-4 text-left shadow-sm shadow-ink/[0.03] sm:p-5";
   return onClick
-    ? <button onClick={onClick} className={`${cls} transition hover:border-indigo/30 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-indigo`}>{inner}</button>
+    ? <button onClick={onClick} className={`${cls} transition hover:-translate-y-px hover:border-brand-orange/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-indigo`}>{inner}</button>
     : <div className={cls}>{inner}</div>;
 }
 export const StatGrid = ({ children }: { children: ReactNode }) => <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-stat-grid>{children}</div>;
@@ -71,8 +103,8 @@ export function ProgressRing({ pct, label, sub, size = 132 }: { pct: number | nu
 // A titled panel, the standard dashboard surface.
 export function Panel({ title, action, children, className = "" }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-ink/[0.07] bg-white p-5 sm:p-6 ${className}`}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-display text-[1.05rem] font-semibold text-ink">{title}</h2>{action}</div>
+    <section className={`rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6 ${className}`}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2.5 font-display text-[1.05rem] font-semibold text-ink"><span className="h-5 w-1 shrink-0 rounded-full bg-brand-orange" aria-hidden="true" />{title}</h2>{action}</div>
       {children}
     </section>
   );
@@ -111,7 +143,7 @@ export function ActivityFeed({ items, empty }: { items: { id: string; title: Rea
       {items.map((i) => {
         const body = (
           <>
-            <span className={`mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${i.unread ? "bg-indigo text-white" : "bg-ink/[0.03] text-indigo"}`}><Icon name="bell" className="h-4 w-4" /></span>
+            <span className={`mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${i.unread ? "bg-brand-orange text-ink" : "bg-ink/[0.03] text-indigo"}`}><Icon name="bell" className="h-4 w-4" /></span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold text-ink">{i.title}{i.unread && <span className="sr-only"> (unread)</span>}</span>
               {i.body && <span className="block truncate text-sm text-ink/70">{i.body}</span>}

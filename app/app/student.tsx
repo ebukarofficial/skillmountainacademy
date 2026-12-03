@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import type { Me } from "./page";
 import { Messages, ProfileEditor, ProgressView, type Progress } from "./shared";
 import { StudentWeekly } from "./weekly";
+import { RevisionAssistant } from "./assistant";
 import { api, Avatar, Badge, Bar, Btn, Card, Empty, inputCls, Msg, naira, PageTitle, upload, useAction, useLoad, useNow, useTab, VerifiedBadge, when } from "./ui";
 import { AppShell, Icon, NotificationsPage, targetOf, useNotifications, type NavItem, type Note } from "./shell";
 import { AcademicCalendar, UpcomingList, type CalEvent } from "./calendar";
@@ -56,29 +57,16 @@ function NextClass({ s, now }: { s: Session | null; now: number }) {
   );
 }
 
-function Assistant() {
-  const { data, reload } = useLoad<{ available: boolean; history: { role: string; content: string }[]; remainingToday: number }>("/api/app/student/assistant");
-  const [q, setQ] = useState("");
-  const [sources, setSources] = useState<{ title: string }[]>([]);
-  const { busy, msg, run } = useAction();
+// A pointer to the Revision Assistant from the home and materials pages.
+function AssistantCallout({ onOpen }: { onOpen: () => void }) {
   return (
-    <Card title="Learning assistant" action={data ? <span className="text-xs text-ink/60">{data.remainingToday} questions left today</span> : null}>
-      {data && !data.available ? <Empty>The assistant is not switched on yet. Please message your instructor.</Empty> : <>
-        <p className="mb-2 text-xs text-ink/60">Helps with your programme using approved materials. It guides you; it does not do graded work, and your instructor has the final word.</p>
-        <ul className="max-h-[28rem] min-h-48 space-y-3 overflow-auto rounded-xl bg-ink/[0.03] p-4" aria-live="polite">
-          {data?.history.map((m, i) => <li key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "ml-auto rounded-br-md bg-indigo text-white" : "rounded-bl-md border border-ink/[0.07] bg-white"}`}>{m.content}</li>)}
-          {!data?.history.length && <li className="text-sm text-ink/60">Ask anything about your lessons, assignments or practical work.</li>}
-          {busy && <li className="text-sm text-ink/60">Thinking…</li>}
-        </ul>
-        {!!sources.length && <p className="mt-1 text-xs text-ink/60">Based on: {sources.map((s) => s.title).join(", ")}</p>}
-        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (q.trim()) run(async () => { const r = await api<{ sources: { title: string }[] }>("/api/app/student/assistant", { method: "POST", body: { message: q } }); setSources(r.sources); }, "", () => { setQ(""); reload(); }); }}>
-          <label htmlFor="ask" className="sr-only">Ask the assistant</label>
-          <input id="ask" value={q} onChange={(e) => setQ(e.target.value)} maxLength={2000} className={`${inputCls} mt-0`} placeholder="Ask a question about your lessons" />
-          <Btn type="submit" disabled={busy}>Ask</Btn>
-        </form>
-        <Msg text={msg.text} kind={msg.kind} />
-      </>}
-    </Card>
+    <section className="relative overflow-hidden rounded-2xl border border-brand-orange/30 bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6" data-assistant-callout>
+      <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-orange text-ink"><Icon name="spark" className="h-5 w-5" /></span>
+      <h2 className="mt-3 font-display text-lg font-semibold text-ink">Revision Assistant</h2>
+      <p className="mt-1 text-[0.95rem] text-ink/70">Simpler explanations, practice quizzes, feedback on practice answers and examples, from your programme&apos;s approved materials.</p>
+      <p className="mt-2 text-xs text-ink/55">AI study guidance. Your instructor gives official marks.</p>
+      <div className="mt-4"><Btn onClick={onOpen}>Start revising</Btn></div>
+    </section>
   );
 }
 
@@ -142,7 +130,7 @@ function QuizItem({ q, reload }: { q: Quiz; reload: () => void }) {
   );
 }
 
-const TABS = ["home", "programme", "materials", "assignments", "assessments", "calendar", "messages", "notifications", "profile"] as const;
+const TABS = ["home", "programme", "materials", "assistant", "assignments", "assessments", "calendar", "messages", "notifications", "profile"] as const;
 type Tab = (typeof TABS)[number];
 type Pay = { orders: { reference: string; programme: string; plan: string; totalNaira: number; paidNaira: number; outstandingNaira: number; status: string; parts: { part: number; naira: number; due: string; status: string; payLink: string | null }[] }[] };
 type Lesson = { id: string; title: string; objectives: string | null; completedAt?: string | null };
@@ -235,6 +223,7 @@ export function StudentDashboard({ me }: { me: Me }) {
     { id: "home", label: "Home", icon: "home" },
     { id: "programme", label: "My Programme", icon: "school" },
     { id: "materials", label: "Learning Materials", icon: "folder" },
+    { id: "assistant", label: "Revision Assistant", icon: "spark" },
     { id: "assignments", label: "Assignments", icon: "clipboard", badge: todoA.length },
     { id: "assessments", label: "Assessments", icon: "check", badge: todoQ.length },
     { id: "calendar", label: "Calendar", icon: "calendar" },
@@ -264,7 +253,7 @@ export function StudentDashboard({ me }: { me: Me }) {
       {tab === "home" && <>
         <WelcomeHero name={me.fullName} eyebrow="Your learning space" title={<>Welcome, {firstName(me.fullName)}.</>}
           sub={<span className="flex flex-wrap gap-x-3">{e0 ? <span>{e0.programmeName}</span> : <span>Your programme appears here once your admission is complete.</span>}{me.studentNo && <span>Registration No: <b className="font-semibold text-ink">{me.studentNo}</b></span>}</span>}
-          actions={<>{e0 && <Btn onClick={() => goTab("programme")}>Continue learning</Btn>}{tasks.length > 0 && <Btn kind="ghost" onClick={() => goTab(tasks[0].to)}>Next task</Btn>}</>}
+          actions={<>{e0 && <Btn kind="accent" onClick={() => goTab("programme")}>Continue learning</Btn>}{tasks.length > 0 && <Btn kind="ghost" onClick={() => goTab(tasks[0].to)}>Next task</Btn>}</>}
           aside={<div className="rounded-2xl bg-ink/[0.03] p-4"><ProgressRing pct={p0 ? p0.overall : null} label="Programme progress" sub={modules.length ? `${modulesDone} of ${modules.length} modules completed` : "Modules are being published"} size={112} /></div>} />
         <StatGrid>
           <StatCard icon="clipboard" label="Tasks to complete" value={asg.data && quizzes.data ? tasks.length : null} note={tasks.filter((t) => t.status === "overdue").length ? `${tasks.filter((t) => t.status === "overdue").length} overdue` : "assignments, quizzes, assessments"} tone={tasks.some((t) => t.status === "overdue") ? "alert" : "plain"} onClick={() => goTab(tasks[0]?.to ?? "assignments")} />
@@ -335,6 +324,7 @@ export function StudentDashboard({ me }: { me: Me }) {
           </div>
           <div className="space-y-6">
             {myProgramme}
+            {e0 && <AssistantCallout onOpen={() => goTab("assistant")} />}
             <Card title="Upcoming events" action={<button onClick={() => goTab("calendar")} className="text-sm font-semibold text-indigo hover:underline">Calendar</button>}>
               <UpcomingList events={events} now={now} limit={5} empty="There are no upcoming events." />
             </Card>
@@ -373,7 +363,7 @@ export function StudentDashboard({ me }: { me: Me }) {
       </>}
 
       {tab === "materials" && <>
-        <PageTitle title="Learning Materials" sub="Materials approved for your programme, and a learning assistant that answers from them." />
+        <PageTitle title="Learning Materials" sub="Materials approved for your programme. The Revision Assistant answers from them." />
         <div className="grid gap-6 [&>*]:min-w-0 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <Card title="Materials">
@@ -385,9 +375,11 @@ export function StudentDashboard({ me }: { me: Me }) {
               ))}</ul> : <Empty>Materials appear here when your instructors publish them.</Empty>}
             </Card>
           </div>
-          <Assistant />
+          <AssistantCallout onOpen={() => goTab("assistant")} />
         </div>
       </>}
+
+      {tab === "assistant" && <RevisionAssistant enrolled={!!e0} programmeName={e0?.programmeName ?? null} modules={modules} />}
 
       {tab === "assignments" && <>
         <PageTitle title="Assignments" sub="Submit your work and read your instructor's feedback." />

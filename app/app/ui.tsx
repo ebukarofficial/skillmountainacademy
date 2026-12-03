@@ -66,15 +66,16 @@ export function useLoad<T>(path: string | null) {
 
 export function Card({ title, children, action, className = "" }: { title?: ReactNode; children: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-ink/[0.07] bg-white p-5 sm:p-6 ${className}`}>
-      {(title || action) && <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-display text-lg font-semibold text-ink">{title}</h2>{action}</div>}
+    <section className={`rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6 ${className}`}>
+      {(title || action) && <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2.5 font-display text-lg font-semibold text-ink">{title && <span className="h-5 w-1 shrink-0 rounded-full bg-brand-orange" aria-hidden="true" />}{title}</h2>{action}</div>}
       {children}
     </section>
   );
 }
 
-export function Btn({ children, onClick, kind = "primary", type = "button", disabled, small }: { children: ReactNode; onClick?: () => void; kind?: "primary" | "ghost" | "dark"; type?: "button" | "submit"; disabled?: boolean; small?: boolean }) {
-  const k = kind === "primary" ? "bg-indigo text-white hover:bg-navy" : kind === "dark" ? "bg-ink text-white hover:bg-navy" : "border border-ink/20 bg-white text-ink hover:border-indigo hover:text-indigo";
+export function Btn({ children, onClick, kind = "primary", type = "button", disabled, small }: { children: ReactNode; onClick?: () => void; kind?: "primary" | "ghost" | "dark" | "accent"; type?: "button" | "submit"; disabled?: boolean; small?: boolean }) {
+  // "accent" (orange, dark text for contrast) is for the one important action on a screen; indigo stays the default.
+  const k = kind === "primary" ? "bg-indigo text-white hover:bg-navy" : kind === "accent" ? "bg-brand-orange text-ink shadow-sm shadow-brand-orange/30 hover:brightness-95" : kind === "dark" ? "bg-ink text-white hover:bg-navy" : "border border-ink/20 bg-white text-ink hover:border-brand-orange hover:text-indigo";
   // Disabled buttons are visibly different (no colour, dashed outline) as well as faded.
   return <button type={type} onClick={onClick} disabled={disabled} className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-display font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:cursor-not-allowed disabled:border disabled:border-dashed disabled:border-ink/30 disabled:bg-ink/[0.04] disabled:text-ink/60 ${small ? "min-h-9 px-3 py-1.5 text-sm" : "min-h-11 px-4 py-2.5 text-[0.95rem]"} ${k}`}>{children}</button>;
 }
@@ -100,7 +101,7 @@ export function Bar({ pct, label }: { pct: number | null; label: string }) {
   return (
     <div>
       <div className="flex justify-between text-sm text-ink/75"><span>{label}</span><span className="font-semibold text-ink">{pct === null ? "n/a" : `${v}%`}</span></div>
-      <div className="mt-1.5 h-2 rounded-full bg-ink/[0.08]" role="progressbar" aria-label={label} aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}><div className="h-2 rounded-full bg-indigo" style={{ width: `${Math.min(100, v)}%` }} /></div>
+      <div className="mt-1.5 h-2 rounded-full bg-ink/[0.08]" role="progressbar" aria-label={label} aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}><div className="h-2 rounded-full bg-brand-orange" style={{ width: `${Math.min(100, v)}%` }} /></div>
     </div>
   );
 }
@@ -128,7 +129,7 @@ export function useAction() {
 // A headline figure: label, value and an optional note.
 export function Stat({ label, value, note, tone = "plain" }: { label: string; value: ReactNode; note?: ReactNode; tone?: "plain" | "alert" }) {
   return (
-    <div className="rounded-xl border border-ink/10 bg-white p-4">
+    <div className="rounded-xl border border-ink/[0.07] bg-white p-4 shadow-sm shadow-ink/[0.03]">
       <p className="text-sm font-medium text-ink/70">{label}</p>
       <p className={`mt-1 font-display text-2xl font-semibold ${tone === "alert" ? "text-brand-red" : "text-ink"}`}>{value}</p>
       {note && <p className="mt-0.5 text-sm text-ink/65">{note}</p>}
@@ -140,7 +141,7 @@ export function Stat({ label, value, note, tone = "plain" }: { label: string; va
 export function PageTitle({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div><h1 className="font-display text-2xl font-semibold text-ink sm:text-[1.75rem]">{title}</h1>{sub && <div className="mt-1 text-[0.95rem] text-ink/70">{sub}</div>}</div>
+      <div><h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">{title}</h1><span className="mt-2 block h-1 w-10 rounded-full bg-brand-orange" aria-hidden="true" />{sub && <div className="mt-1 text-[0.95rem] text-ink/70">{sub}</div>}</div>
       {action}
     </div>
   );

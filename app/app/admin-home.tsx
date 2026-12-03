@@ -121,7 +121,7 @@ export function AdminHome<T extends string>({ me, access, go, tabs }: { me: Me; 
             {!!ownerSt.data?.unassignedAdmins && <p className="mt-3 text-sm text-ink/70">{ownerSt.data.unassignedAdmins} administrator{ownerSt.data.unassignedAdmins === 1 ? " has" : "s have"} no group yet (Owner console).</p>}
           </Panel>}
           {owner && <Panel title="Recent audit events" action={<LinkBtn onClick={to("owner")}>Full audit log</LinkBtn>}>
-            <ActivityFeed items={(audit.data?.entries ?? []).map((e) => ({ id: e.id, title: e.action, body: e.actor_name ?? "System", at: e.at }))} empty={audit.data ? "No audit events yet." : "Loading…"} />
+            <ActivityFeed items={(audit.data?.entries ?? []).map((e) => ({ id: e.id, title: e.action, body: e.actor_name ?? "System", at: e.at }))} empty={audit.error || (audit.data ? "No audit events yet." : "Loading…")} />
           </Panel>}
           {owner && <PlannedWorkspaces go={to} />}
         </div>

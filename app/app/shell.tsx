@@ -5,7 +5,8 @@ import { PORTALS } from "./portals";
 import Image from "next/image";
 import { useEffect, useState, type ReactNode } from "react";
 import logo from "@/assets/sma-logo.png";
-import { api, Avatar, goTo, useLoad, useNow, VerifiedBadge, when } from "./ui";
+import { api, Avatar, goTo, useLoad, VerifiedBadge, when } from "./ui";
+import { LiveClock } from "./dash";
 import type { Me } from "./page";
 
 const PATHS: Record<string, string> = {
@@ -120,7 +121,6 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
 }) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
-  const now = useNow(60_000);
   async function signOut() { await api("/api/auth/logout", { method: "POST" }).catch(() => undefined); goTo(me.role === "admin" ? PORTALS.admin : me.role === "instructor" ? PORTALS.instructor : PORTALS.student); }
   async function signOutAll() { if (!confirm("Sign out of every device, including this one?")) return; await api("/api/auth/logout-all", { method: "POST" }).catch(() => undefined); goTo(me.role === "admin" ? PORTALS.admin : me.role === "instructor" ? PORTALS.instructor : PORTALS.student); }
   const ids = nav.map((n) => n.id as string);
@@ -142,8 +142,9 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
   );
   const item = (n: NavItem<T>) => (
     <button key={n.id} onClick={() => go(n.id)} aria-current={tab === n.id ? "page" : undefined}
-      className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[0.93rem] font-medium transition ${tab === n.id ? "bg-indigo text-white shadow-sm shadow-indigo/20" : "text-ink/75 hover:bg-ink/[0.03] hover:text-ink"}`}>
-      <Icon name={n.icon} className={`h-[18px] w-[18px] shrink-0 ${tab === n.id ? "text-white" : "text-ink/50 group-hover:text-indigo"}`} />
+      className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[0.93rem] font-medium transition ${tab === n.id ? "bg-indigo text-white shadow-sm shadow-indigo/20" : "text-ink/75 hover:bg-brand-orange/[0.07] hover:text-ink"}`}>
+      {tab === n.id && <span className="absolute inset-y-2 -left-3 w-1 rounded-r-full bg-brand-orange" aria-hidden="true" />}
+      <Icon name={n.icon} className={`h-[18px] w-[18px] shrink-0 ${tab === n.id ? "text-brand-orange" : "text-ink/50 group-hover:text-brand-orange"}`} />
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
       {!!n.badge && <span className={`rounded-full px-1.5 text-[11px] font-bold ${tab === n.id ? "bg-brand-orange text-ink" : "bg-brand-orange/20 text-ink"}`}>{n.badge}<span className="sr-only"> new</span></span>}
     </button>
@@ -158,13 +159,13 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
         <Avatar src={me.photo} name={me.fullName} size={44} />
         <div className="min-w-0">
           <p className="flex items-center gap-1 truncate font-display text-[0.95rem] font-semibold text-ink">{me.fullName}{me.verified && <VerifiedBadge />}</p>
-          <p className="mt-0.5"><span className="inline-block rounded-md bg-indigo/[0.08] px-2 py-0.5 text-xs font-semibold text-indigo">{roleLabel ?? ROLE[me.role]}</span></p>
+          <p className="mt-0.5"><span className="inline-flex items-center gap-1.5 rounded-md bg-indigo/[0.08] px-2 py-0.5 text-xs font-semibold text-indigo"><span className="h-1.5 w-1.5 rounded-full bg-brand-orange" aria-hidden="true" />{roleLabel ?? ROLE[me.role]}</span></p>
           {number && <p className="mt-0.5 truncate text-xs text-ink/55">{number}</p>}
         </div>
       </div>
       <nav aria-label="Sections" className="mt-4 flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">{nav.map((n) => item(n))}</nav>
       <div className="space-y-2 border-t border-ink/[0.07] p-4">
-        {has("messages") && <button onClick={() => go("messages" as T)} className="w-full rounded-xl bg-paper px-4 py-3 text-left text-sm"><span className="block font-semibold text-ink">Need help?</span><span className="block text-ink/65">{me.role === "student" ? "Message your instructor or the Academy." : "Open your messages."}</span></button>}
+        {has("messages") && <button onClick={() => go("messages" as T)} className="w-full rounded-xl border border-brand-orange/25 bg-paper px-4 py-3 text-left text-sm transition hover:border-brand-orange/60"><span className="flex items-center gap-1.5 font-semibold text-ink"><Icon name="chat" className="h-4 w-4 text-brand-orange" />Need help?</span><span className="block text-ink/65">{me.role === "student" ? "Message your instructor or the Academy." : "Open your messages."}</span></button>}
         <button onClick={signOut} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-brand-red hover:bg-brand-red/[0.05]"><Icon name="logout" /> Sign out</button>
       </div>
     </div>
@@ -172,11 +173,11 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
   return (
     <div className="min-h-screen overflow-x-clip bg-paper">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded focus:bg-white focus:px-3 focus:py-2">Skip to content</a>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-ink/[0.07] bg-white lg:block">{sidebar(false)}</aside>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-t-[3px] border-r-ink/[0.07] border-t-brand-orange bg-white lg:block">{sidebar(false)}</aside>
       {drawer && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button className="absolute inset-0 bg-ink/40" aria-label="Close menu" onClick={() => setDrawer(false)} />
-          <aside className="relative h-full w-80 max-w-[88vw] bg-white shadow-xl">{sidebar(true)}</aside>
+          <aside className="relative h-full w-80 max-w-[88vw] border-t-[3px] border-brand-orange bg-white shadow-xl">{sidebar(true)}</aside>
         </div>
       )}
       <div className="lg:pl-72" data-shell="sidebar">
@@ -185,10 +186,10 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
             <div className="flex min-w-0 items-center gap-3">
               <button className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-ink/70 hover:bg-white lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Icon name="menu" className="h-6 w-6" /></button>
               <button onClick={() => go(nav[0].id)} aria-label="Home" className="shrink-0 lg:hidden"><Image src={logo} alt="Skill Mountain Academy" unoptimized className="h-8 w-auto" /></button>
-              <p className="hidden min-w-0 truncate text-sm text-ink/60 sm:block" aria-label="You are here"><span>{where}</span>{current && <> <span aria-hidden="true">/</span> <b className="font-semibold text-ink">{current.label}</b></>}</p>
+              <p className="hidden min-w-0 truncate text-sm text-ink/70 md:block" aria-label="You are here"><span>{where}</span>{current && <> <span aria-hidden="true">/</span> <b className="font-semibold text-ink">{current.label}</b></>}</p>
             </div>
             <div className="flex items-center gap-1">
-              {now > 0 && <span className="mr-2 hidden text-sm text-ink/60 xl:block">{new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" })}</span>}
+              <div className="mr-1 hidden sm:block"><LiveClock /></div>
               {quick("calendar", "calendar", "Calendar")}
               {quick("messages", "mail", "Messages")}
               <Notifications onOpen={openNotice} onAll={has("notifications") ? () => go("notifications" as T) : null} />
@@ -208,6 +209,8 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
               </div>
             </div>
           </div>
+          {/* Phones: the live clock and date on their own slim row under the header. */}
+          <div className="flex justify-center border-t border-ink/[0.05] px-4 py-1.5 sm:hidden"><LiveClock /></div>
         </header>
         <main id="main" className="mx-auto max-w-[88rem] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</main>
       </div>
