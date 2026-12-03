@@ -1,13 +1,25 @@
 # Cloudflare Workers Free plan: route-by-route check (Phase 9)
 
 Free plan limits used here: 100,000 Worker requests a day, about 10 ms CPU per request, 50 external requests (subrequests)
-and 50 D1 queries per invocation, 3 MiB Worker size. D1 free: 5 million rows read and 100,000 rows written a day.
+and 50 D1 queries per invocation. D1 free: 5 million rows read and 100,000 rows written a day.
 KV free: 100,000 reads and 1,000 writes a day.
 
 **Static pages cost nothing here.** `run_worker_first` is only `/api/*`, so every page, image, PDF and script is served by
 Cloudflare's assets server without running the Worker or using requests from the 100,000.
 
-The Worker bundle is about 60 KiB (minified well under 200 KiB; a test enforces this). No route does heavy computation:
+**Worker size (updated 28 Nov 2026).** Since September 2026 Cloudflare checks only the *uncompressed* Worker upload,
+against **64 MiB on every plan** (Free and Paid); the former 3 MB (Free) / 10 MB (Paid) compressed limit was removed, and
+the gzip figure Wrangler prints is for reference only (https://developers.cloudflare.com/changelog/post/2026-09-04-increased-worker-size-limit/).
+Two different measurements exist, and only the second is what Cloudflare checks:
+- **Internal regression budget (test):** `tests/phase9.test.ts` builds `src/worker.ts` with esbuild, *minified*, and
+  requires it to be under **512 KiB** (Owner decision D-UI6; previously 360 KiB). This is a project-defined engineering
+  budget that catches unexpected growth. It is not a Cloudflare restriction. Measured at the change: 368,526 bytes (359.9 KiB).
+- **Deployment upload (Wrangler):** `wrangler deploy` uploads the bundle *unminified* (`wrangler.jsonc` does not set
+  `minify`). A local `wrangler deploy --dry-run` on 28 Nov 2026 reported "Total Upload: 520.42 KiB / gzip: 136.24 KiB".
+  The 520.42 KiB is the figure compared with the 64 MiB limit.
+Worker startup time (1 second on every plan) is a separate limit that still applies.
+
+No route does heavy computation:
 the work is JSON parsing, input checks, one SHA-256 hash and at most two HMACs (Web Crypto, native code), and waiting on I/O.
 Waiting on D1, KV or fetch does not count as CPU time.
 
@@ -90,4 +102,4 @@ RETURNING` query each. Notifications poll `GET /api/app/notifications` once a mi
 - **Engagement alerts** are calculated when a dashboard is opened; there is no scheduled alert email yet.
 - **Internship progress** is derived from the start date and the programme's published durations; there is no separate
   internship task tracker.
-- **Worker bundle** about 205 KiB (Free plan allows 3 MiB); the test ceiling is 300 KiB.
+- **Worker bundle:** see "Worker size" above (internal minified budget 512 KiB; Cloudflare limit 64 MiB uncompressed upload).
