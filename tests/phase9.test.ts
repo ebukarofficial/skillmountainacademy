@@ -43,10 +43,11 @@ test("free-plan limits: small bundle, capped cron work, few queries per request"
   const r = await build({ entryPoints: [join(ROOT, "src/worker.ts")], bundle: true, minify: true, write: false, format: "esm", platform: "neutral",
     define: { "process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY": '""', "process.env.NEXT_PUBLIC_SHEET_URL": '""', "process.env.NEXT_PUBLIC_WHATSAPP": '""', "process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY": '""' } });
   const kb = r.outputFiles[0].contents.length / 1024;
-  // Raised from 200 to 300 KiB for the final brief (bookings, assistant, records, checklist), and to 320 KiB for the
-  // expansion Stages B to D.1.1 (catalogue, capacity, pricing, payment attempts), and to 360 KiB for Stage E
-  // (departments, invitations, approvals); the Free plan allows 3 MiB.
-  assert.ok(kb < 360, `Worker bundle ${kb.toFixed(1)} KiB (Free plan limit 3 MiB)`);
+  // INTERNAL regression budget (project-defined), not a Cloudflare limit: it catches unexpected growth of the minified
+  // esbuild build of src/worker.ts measured here. Cloudflare checks a different number, Wrangler's uncompressed
+  // "Total Upload" (unminified, as wrangler.jsonc does not minify), against 64 MiB on every plan (docs/upgrade/LIMITS.md).
+  // History: 200 -> 300 KiB (final brief), 320 KiB (Stages B to D.1.1), 360 KiB (Stage E), 512 KiB (Owner decision D-UI6).
+  assert.ok(kb < 512, `Worker bundle ${kb.toFixed(1)} KiB (minified) exceeds the internal 512 KiB regression budget`);
   assert.ok(Number(read("src/server/cron.ts").match(/MAX_NOTICES_PER_RUN = (\d+)/)![1]) <= 20, "each cron run stays under 50 subrequests and 50 D1 queries");
   const src = files("src", [".ts"]).map(read).join("\n");
   assert.doesNotMatch(src, /bcrypt|scrypt|pbkdf2|argon/i, "no CPU-heavy hashing in routes");
