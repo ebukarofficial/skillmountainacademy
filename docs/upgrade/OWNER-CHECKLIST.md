@@ -518,3 +518,55 @@ No secret value ever appears on that page.
 **Secrets you set in this section:** `PAYSTACK_SECRET_KEY`, `HOLD_SIGNING_KEY`, `IP_HASH_SALT`. Optional plain variable:
 `IP_HASH_STRICT`. Already listed elsewhere, if not yet set: `RESEND_API_KEY`, `TURNSTILE_SECRET`,
 `MFA_ENCRYPTION_KEY`, `OWNER_RECOVERY_TOKEN`.
+
+## Q. Prompt 03: administrator security (4 Dec 2026)
+
+What changes for administrators once this release is live **and** `MFA_ENCRYPTION_KEY` is set:
+- Every administrator must set up an authenticator app (two-step sign-in) on their first sign-in, and enter its code at every sign-in after that. Students and instructors are not affected.
+- An administrator's session lasts **12 hours** and is not extended by use. After that they sign in again with a new email link and the code.
+- Everyone has **Sign out everywhere**:
+  - students and instructors on their Profile page;
+  - administrators under Security;
+  - administrators can also sign another person out from Security → All accounts.
+
+The same warning as section P applies: `npx wrangler deploy` releases everything in this workspace.
+
+1. **Set the encryption key for authenticator secrets** (skip if you already set it in section L or M):
+   ```
+   openssl rand -base64 32
+   npx wrangler secret put MFA_ENCRYPTION_KEY
+   ```
+   Paste the random value. Keep a copy in your password manager: losing or changing it disables every enrolled authenticator, and everyone must enrol again. **Until this key is set, two-step sign-in cannot be required**, and administrators sign in by email link alone, as today.
+2. **Deploy** (section P1.4).
+3. **Enrol yourself first.**
+   - Open `https://skillmountainacademy.com/app/login/`, enter your address and open the email link.
+   - The dashboard shows only the two-step set-up. Scan or type the key into your authenticator app (Google Authenticator, Microsoft Authenticator, 1Password …) and enter the 6-digit code.
+   - Write down the **10 recovery codes**, store them offline, and confirm.
+4. **Each other administrator** does the same at their next sign-in. Their current sessions show the set-up screen until they finish. Nobody is locked out.
+5. **Permission levels.** Security → **All accounts** → filter Administrators → **Administrator group** for each person. The levels are:
+
+   | Level | What it covers |
+   |---|---|
+   | Super Administrator | Everything except the owner's own powers. Only you can appoint one. |
+   | Finance | Orders, payments, payment attempts, currency |
+   | Admissions | Applications, admission status and periods, call requests, assistant enquiries, admitting a student |
+   | Academic Administration | Programmes, courses, lessons, enrolments, timetables, class sessions, coursework, materials, records |
+   | Also available | Faculty Management (instructor recruitment and verification), Student Support, Read-only Reporting |
+
+   - Administrators who have **no group yet** keep full day-to-day access, the same as a Super Administrator except for managing administrators. That is how "existing admins become super admin" works here; nobody's access was changed automatically.
+   - To make someone a Super Administrator explicitly, choose **Super Administrator** (you must be signed in with your code).
+   - **Recommended:** give each person the narrowest level they need. The dashboard hides the tabs they cannot use, and the server refuses the rest.
+6. **Add a second Super Administrator** for recovery. They can reset another administrator's authenticator if a phone is lost: Security → All accounts → **Reset two-step sign-in**. This is audited and emailed.
+7. **Optional settings** (plain variables in `wrangler.jsonc` → `"vars"`, then deploy):
+   - `"ADMIN_SESSION_HOURS": "8"` changes the 12-hour administrator lifetime (1 to 720).
+   - `"ADMIN_IDLE_MINUTES": "15"` also signs administrators out after 15 idle minutes.
+   - `"MFA_ENFORCE_ADMINS": "false"` turns the two-step requirement **off**. Use only in an emergency, and remove it afterwards.
+8. **Check:**
+   - Security → **Security status** shows "Two-step sign-in: Available and required for administrators".
+   - In a private window, sign in as the TEST administrator from section P8. You must see the set-up screen first.
+   - Then open Security → **Devices and sessions** → **Sign out everywhere**. You return to the sign-in page, and the other window is signed out too.
+9. **Lost authenticator and recovery codes:**
+   - With another Super Administrator: they press **Reset two-step sign-in** for you.
+   - As the owner with nobody else: the break-glass token (section M6), or the D1 command in `docs/SMA_SECURITY_REMEDIATION.md` section 7.
+
+**Secret to set:** `MFA_ENCRYPTION_KEY` (if not already set). No database migration is needed.

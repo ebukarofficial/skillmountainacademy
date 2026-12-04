@@ -3,7 +3,8 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**4 Dec 2026 (latest):** PROMPT 02 production set-up: section "Prompt 02" at the end; owner steps in OWNER-CHECKLIST section P.
+**4 Dec 2026 (latest):** PROMPT 03 administrator security: section "Prompt 03" at the end; owner steps in OWNER-CHECKLIST section Q.
+**4 Dec 2026:** PROMPT 02 production set-up: section "Prompt 02" at the end; owner steps in OWNER-CHECKLIST section P.
 **22 Nov 2026 (latest):** Stage 2 security remediation: see `docs/SMA_SECURITY_REMEDIATION.md` (OWNER-CHECKLIST section L).
 **21 Nov 2026:** final refinement brief done (section "Final refinement" at the end). Owner steps: OWNER-CHECKLIST section K.
 Earlier the same day: premium institutional experience (OWNER-CHECKLIST section G).
@@ -609,3 +610,65 @@ DNS record was changed.
 
 **Watch out.** `wrangler deploy` from this workspace releases everything not yet live, and needs the database at
 `0019_recruitment.sql` first (OWNER-CHECKLIST P2).
+
+## Prompt 03: administrator security (4 Dec 2026)
+
+Audit findings F1 (email link only; every administrator has full power) and F8 (30-day sessions; no "sign out
+everywhere").
+
+**Already done before this prompt (Stage 2, 2B, 2C; checked in the code, not rebuilt):**
+- **Authenticator-app two-step sign-in (TOTP)** with 10 single-use recovery codes. Secrets are encrypted (AES-256-GCM
+  under `MFA_ENCRYPTION_KEY`), recovery codes stored as SHA-256 hashes, replayed codes refused, attempts rate limited.
+  Enrolment screen exists. A Super Administrator can reset another administrator's factor (audited, emailed; never
+  their own).
+- **Permission levels enforced on the server** for every administrator route (default deny, `permissions.ts`, a test checks
+  the table is complete). Tabs are hidden to match. The groups are Super, Finance, Admissions, Academic, plus Faculty, Student
+  Support and Read-only Reporting.
+  - Administrators without a group keep full day-to-day access, which is the prompt's "existing admins become super admin"
+    without changing anyone's record. Only the owner appoints Super Administrators.
+  - There is no refund feature in the code yet; when one is built, it belongs to the Finance area.
+- **Sign out of all devices** (`POST /api/auth/logout-all`) was in the account menu. Suspension, role and group changes
+  already ended a person's sessions.
+- **Managing administrators** already existed:
+  - invite: Institution → Invite one staff member;
+  - change level: Security → All accounts → Administrator group, or the Owner console;
+  - suspend: Security → All accounts.
+
+  All are audited, need a reason, and need the authenticator code.
+
+**Changed in this prompt:**
+- **Two-step sign-in is now required for administrators by default** whenever `MFA_ENCRYPTION_KEY` is set and usable
+  (32 bytes). Before, it was required only when `MFA_ENFORCE_ADMINS="true"`.
+  - `MFA_ENFORCE_ADMINS="false"` is the owner's opt-out.
+  - Without a usable key it cannot be enforced, so nobody is locked out by a set-up screen that cannot save.
+  - Helper `mfaEnforced()` in `session-policy.ts`, used by the request gate, `/api/me`, MFA status and Security status.
+- **Administrator sessions: 12 hours by default, not sliding** (was 30 days, sliding). After that, a new email link and the
+  code are needed. `ADMIN_SESSION_HOURS` still overrides it. Instructors and students are unchanged.
+- **New route `POST /api/app/admin/users/:id/sign-out`** signs a person out of every device without suspending them.
+  - Area `users`, so Super Administrators and the owner.
+  - Same authority rules as suspension: the owner's account only by the owner; administrators only by the owner or a Super
+    Administrator, with the authenticator code.
+  - Not on yourself.
+  - 30 per administrator per hour; audited as `user.signed_out_everywhere` with the number of sessions ended.
+  - Button: Security → All accounts → **Sign out everywhere**.
+- **"Sign out everywhere" card** (`app/app/sessions-card.tsx`) on the student Profile, the instructor Profile and the
+  administrator Security tab.
+- **Tests.** `tests/prompt03-admin-security.test.ts` (new, 6 behaviour tests) covers:
+  - non-finance administrators get 403 on 7 payment routes, refusals are audited, and Finance gets through;
+  - the second factor is required by default: enrolment, 10 hashed codes, an encrypted secret, and the code at the next
+    sign-in;
+  - the opt-out, and no lock-out without a usable key;
+  - the 12-hour administrator session;
+  - sign out everywhere deletes every session;
+  - an administrator signing someone else out: audit, authority, rate limit.
+- **Existing tests.** The 22 test set-ups that configure an encryption key but test other features now state
+  `MFA_ENFORCE_ADMINS: "false"`, which keeps exactly what they test. The enforcement default has its own tests.
+
+**Files touched:**
+- `src/server/lms/session-policy.ts`, `src/server/lms/api.ts`, `src/server/lms/routes/auth.ts`, `src/server/lms/routes/mfa.ts`,
+  `src/server/lms/routes/security.ts`, `src/server/lms/routes/users.ts`, `src/server/lms/permissions.ts`, `src/server/env.ts` (comment)
+- `app/app/sessions-card.tsx` (new), `app/app/admin.tsx`, `app/app/student.tsx`, `app/app/instructor.tsx`
+- `tests/prompt03-admin-security.test.ts` (new), plus set-up lines in 17 existing test files
+- `docs/upgrade/OWNER-CHECKLIST.md` (section Q), `docs/upgrade/HANDOVER.md`
+
+No database migration; nothing deployed; no secret or production setting changed.
