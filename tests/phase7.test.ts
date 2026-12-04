@@ -6,7 +6,7 @@ import { built, read } from "./helpers.ts";
 
 test("/children explains parent accounts, consent, customised curricula and one-on-one teaching", () => {
   const page = read("app/children/page.tsx");
-  for (const s of ["parent account", "consent", "customised curriculum", "One teacher. One student.", "<EnquiryForm />", "<MessageStrip />"]) assert.ok(page.toLowerCase().includes(s.toLowerCase()), `missing ${s}`);
+  for (const s of ["parent account", "consent", "customised curriculum", "One teacher. One student.", "<EnquiryForm ", "<MessageStrip />"]) assert.ok(page.toLowerCase().includes(s.toLowerCase()), `missing ${s}`);
   const html = built("children/index.html");
   if (html) assert.match(html, /<title>Children&#x27;s package \| Flexible, one-on-one learning/);
   const map = built("sitemap.xml");

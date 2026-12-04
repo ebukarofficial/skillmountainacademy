@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "curricula:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/curricula.mts --check",
     "prebuild": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalogue-export.mts && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/site-content-export.mts && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/curricula.mts",
     "build": "next build",
     "postbuild": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/csp.mts",
