@@ -795,3 +795,24 @@ Nigeria's Federal Competition and Consumer Protection Act (FCCPA 2018) treats mi
 - Every crossed-out price change is in the audit log (`catalogue.price_change`, price `ngn_was`) with the old and new values and who made it.
 
 **Secrets:** none new. **Database:** migration `0021_catalogue_was_price.sql` (additive).
+
+---
+
+## U. Prompt 07: design consistency (4 Dec 2026)
+
+There is no secret, migration or setting to change. This is a visual update only.
+
+1. **Look at the before/after screenshots** in `sma-prompt07-screenshots.zip`. The `compare/` folder puts them side by side: home, a programme page, checkout and the three dashboard homes at 390, 768 and 1440 px, plus the bottom of each page on a phone. The biggest visible change is in the dashboards: cards have smaller corners and buttons are now pill-shaped, like on the public site. If you would rather keep any of it as it was, say which and it can be reversed on its own. Every edit is listed in `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`.
+2. **Deploy** when you are happy (section P1.4):
+   ```
+   npm ci
+   npm run build
+   npm run lint
+   npm test
+   npx wrangler deploy
+   ```
+3. **Check on your phone** after the deploy:
+   - Scroll to the bottom of any page. The **Ask Admissions** button must not cover the "Terms · Privacy · …" links.
+   - Open `/children/` and scroll through the form. The button moves out of the way while a field or the send button is underneath it.
+   - Open a programme and go to checkout. There is no Ask Admissions button there.
+4. **Optional, accessibility spot check.** In Chrome, open any page → right-click → **Inspect** → **Lighthouse** → tick **Accessibility** → **Analyze page load**. "Background and foreground colours have a sufficient contrast ratio" should pass. Lighthouse cannot see behind images; text over photos was not part of this change.

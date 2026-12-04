@@ -3,7 +3,8 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**4 Dec 2026 (latest):** PROMPT 06 programme data: section "Prompt 06" at the end; owner steps in OWNER-CHECKLIST section T.
+**4 Dec 2026 (latest):** PROMPT 07 design consistency: section "Prompt 07" at the end; full change list in `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`; owner steps in OWNER-CHECKLIST section U.
+**4 Dec 2026:** PROMPT 06 programme data: section "Prompt 06" at the end; owner steps in OWNER-CHECKLIST section T.
 **4 Dec 2026:** PROMPT 05 security hardening: section "Prompt 05" at the end; owner steps in OWNER-CHECKLIST section S.
 **4 Dec 2026:** PROMPT 04 operations: section "Prompt 04" at the end; owner steps in OWNER-CHECKLIST section R.
 **4 Dec 2026:** PROMPT 03 administrator security: section "Prompt 03" at the end; owner steps in OWNER-CHECKLIST section Q.
@@ -802,3 +803,20 @@ Decisions taken (the prompt's defaults): **editable catalogue: YES**; **editable
 - Tests updated for the new migration and the redirect: `site`, `db-preflight`, `db-gate`, `db-recovery`, `stage3c-staging`, `stageB-catalogue`, `stageD-pricing`, `stageD1-integrity`, `stageE4-payment-race`, `recruitment`
 
 **Not changed:** brand colours, `app/globals.css`, logos, icon, prices, published programmes, the hero text (decision: FAQ and steps only). Worker bundle 486 KiB (budget 512 KiB). Each quote now does one small D1 read (well within the Free plan's 50 queries per request).
+
+
+## Prompt 07: design consistency (4 Dec 2026)
+
+**Already in place (reported, not redone):** the colour-token snapshot test (`tests/site.test.ts`, still passing; no colour value or `app/globals.css` changed); WCAG-checked orange-on-indigo highlights; the public site's 8 px cards and pill buttons (Phase "editorial" redesign); 14 px as the normal dashboard text size (`text-sm`, 484 uses).
+
+**What changed** (every edit listed in `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`)
+
+- **Contrast:** 152 text colours raised to WCAG AA using the same tokens at higher opacity. Ink 20–55% became 70%, ink 60% became 65%, placeholders 65%, and white 50–60% on dark panels became 70%. Each one was worked out against the real tokens and the lightest tinted panels; the worst case is now 5.09:1. Disabled controls are unchanged (exempt). The unselected rating star is now an outline star; the progress-ring track uses a stroke colour.
+- **Radii, one per element type:** buttons, badges and chips are pills (`rounded-full`); cards, dialogs, menus, media and inputs 8 px (`rounded-lg`); panels inside cards 6 px (`rounded-md`). 242 class changes; the 4, 12, 16, 24, 28 and 32 px radii and the chat-bubble tails are gone. The dashboards changed most (cards were 16 px, buttons 8 px).
+- **Text size:** nothing under 12 px anywhere (7 dashboard labels at 10–11 px, 2 public labels at 11 px); 15 dashboard body texts raised from 12 to 14 px.
+- **Ask Admissions button:** hidden on checkout; on phones it moves aside while a form control would be under it; the footer has room for it below the last line (`app/assistant.tsx`, `app/site-parts.tsx`).
+- **Screenshots** before and after (390, 768, 1440 px; home, programme page, checkout, student, instructor and admin dashboard homes; plus the bottom of each page on a phone) were taken with the real Worker in Miniflare and Chrome, and sent separately as `sma-prompt07-screenshots.zip`. The rig is not part of the repository.
+
+**Files touched (49):** `app/admissions/page.tsx`, `app/admissions/status-table.tsx`, `app/app/admin-home.tsx`, `app/app/admin.tsx`, `app/app/admissions-admin.tsx`, `app/app/assistant.tsx`, `app/app/calendar.tsx`, `app/app/capacity-admin.tsx`, `app/app/catalogue-admin.tsx`, `app/app/confirm/page.tsx`, `app/app/dash.tsx`, `app/app/desk-admin.tsx`, `app/app/entry.tsx`, `app/app/idle.tsx`, `app/app/institution-admin.tsx`, `app/app/instructor-profile.tsx`, `app/app/instructor-records.tsx`, `app/app/instructor.tsx`, `app/app/invite/page.tsx`, `app/app/mfa.tsx`, `app/app/monitoring-admin.tsx`, `app/app/ops-admin.tsx`, `app/app/owner.tsx`, `app/app/recruitment-admin.tsx`, `app/app/shared.tsx`, `app/app/shell.tsx`, `app/app/site-content-admin.tsx`, `app/app/student.tsx`, `app/app/ui.tsx`, `app/app/weekly.tsx`, `app/assistant.tsx`, `app/book-call.tsx`, `app/career/apply/apply-client.tsx`, `app/career/careers-client.tsx`, `app/career/page.tsx`, `app/checkout/flow.tsx`, `app/checkout/server-pay.tsx`, `app/children/enquiry-form.tsx`, `app/children/page.tsx`, `app/components.tsx`, `app/currency.tsx`, `app/faculty/faculty-list.tsx`, `app/faculty/page.tsx`, `app/hold.tsx`, `app/page.tsx`, `app/programmes/[slug]/page.tsx`, `app/programmes/catalogue.tsx`, `app/programmes/page.tsx`, `app/site-parts.tsx`. New: `tests/prompt07-design.test.ts` (4 tests on the built output), `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`.
+
+**Not changed:** `app/globals.css`, any colour value, logos, icon, wording, layout, prices, the API and the database. No new secret, no migration.
