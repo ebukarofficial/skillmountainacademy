@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react";
 import type { Me } from "./page";
 import { SignOutEverywhere } from "./sessions-card";
+import { OpsSettings } from "./ops-admin";
 import { AppShell, NotificationsPage, type NavItem } from "./shell";
 import { PROGRAMMES } from "@/lib/config";
 import { statusLabel, type PublicStatus } from "@/lib/admissions";
@@ -565,7 +566,7 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
       {tab === "recruitment" && (rec && recruitmentVisible(rec) ? <CareersWorkspace access={rec} /> : <Card><Empty>Recruitment access is granted by the Owner. You do not have it.</Empty></Card>)}
       {tab === "owner" && <OwnerConsole />}
       {tab === "institution" && <InstitutionAdmin access={access} meId={me.id} />}
-      {tab === "security" && <div className="space-y-6"><MfaSettings /><SignOutEverywhere role="admin" />{mayRead(access, ["people"]) && <Users title="All accounts" access={access} meId={me.id} />}{mayRead(access, ["security"]) && <><RetentionSettings /><Platform /></>}</div>}
+      {tab === "security" && <div className="space-y-6"><MfaSettings /><SignOutEverywhere role="admin" />{mayRead(access, ["people"]) && <Users title="All accounts" access={access} meId={me.id} />}{mayRead(access, ["security"]) && <><OpsSettings /><RetentionSettings /><Platform /></>}</div>}
     </AppShell>
   );
 }
