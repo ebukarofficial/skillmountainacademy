@@ -120,6 +120,8 @@ export const COMPAT: Record<string, MigrationCompat> = {
     { id: "recruitment_assessments_running", area: "data", description: "role assessments in progress right now (an older Worker cannot save or submit them)", onFail: "action",
       sql: "SELECT COUNT(*) AS n FROM assessment_attempts WHERE status = 'in_progress'",
       remediation: "wait until no assessment is in progress before rolling back below 0019" }] },
+  "0020_operations.sql": { olderWorker: "safe",
+    areas: { schema: "additive operations tables only (backup_runs, ops_alerts)", data: "an older Worker simply stops taking the daily R2 backups and sending operations alerts; existing backups in R2 stay readable by scripts/ops/r2-backup.mts" } },
 };
 
 const num = (m: string) => Number(m.slice(0, 4));

@@ -124,6 +124,9 @@ export const POLICY: Record<string, TablePolicy> = {
     "decided_by", "decided_at", "invitation_id"), reason: "text", decision_comment: "text" } },
   recruitment_outbox: { empty: true, why: "copies of emails to applicants" },
   recruitment_rankings: { empty: true, why: "ranking snapshots name applicants by reference and score" },
+  // Operations (0020). Backup history holds no personal data; alert recipients are replaced.
+  backup_runs: { columns: keep("id", "run_date", "status", "monthly", "attempts", "prefix", "tables_json", "cursor_table", "cursor_rowid", "part_no", "total_rows", "bytes", "migration", "error", "started_at", "updated_at", "finished_at", "pruned_at") },
+  ops_alerts: { columns: { ...keep("id", "sent_at", "reasons_json", "delivered"), to_email: "email" } },
   owner_record: { empty: true, why: "staging has its own owner, set up fresh with the staging OWNER_EMAIL" },
 };
 // app_settings rows that must not reach staging: the IP-hashing key and the production owner bootstrap.

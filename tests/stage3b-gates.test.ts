@@ -103,7 +103,7 @@ test("deploy gate: database compatibility read from the approved D1 UUID itself;
   const at = (migration: string | null | Error) => liveFakes({ migration }).deps;
   const cfg = pinnedCfg();
   await gateRefused(goodEnv, { ...at("0009_owner.sql"), wranglerConfig: cfg }, /Migrate first/);
-  await gateRefused(goodEnv, { ...at("0020_future.sql"), wranglerConfig: cfg }, /newer than this build .* rollback procedure/);
+  await gateRefused(goodEnv, { ...at("0021_future.sql"), wranglerConfig: cfg }, /newer than this build .* rollback procedure/);
   await gateRefused(goodEnv, { ...at(null), wranglerConfig: cfg }, /no migration history/);
   await gateRefused(goodEnv, { ...at(new Error("D1 query refused: permission")), wranglerConfig: cfg }, /could not be read \(D1 query refused: permission\)/);
   await gateRefused(goodEnv, { ...at("garbage.sql"), wranglerConfig: cfg }, /unrecognised latest migration/);
@@ -270,8 +270,9 @@ test("workflows: third-party actions pinned to full SHAs, least-privilege permis
 
 test("CI workflow: PRs and pushes to main, Node 22, every required stage, and job names equal the deployment's required checks", () => {
   const w = wf("ci.yml");
-  assert.deepEqual((w.on.pull_request as { branches: string[] }).branches, ["main"]);
-  assert.deepEqual((w.on.push as { branches: string[] }).branches, ["main"]);
+  // Prompt 04: CI runs on every push (any branch) and every pull request: no branch filter.
+  assert.deepEqual(Object.keys(w.on).sort(), ["pull_request", "push"]);
+  for (const k of ["pull_request", "push"]) assert.equal((w.on[k] as { branches?: string[] } | null)?.branches, undefined, `${k}: no branch filter`);
   assert.deepEqual(w.permissions, { contents: "read" });
   assert.deepEqual(Object.values(w.jobs).map((j) => j.name).sort(), [...REQUIRED_CHECKS].sort());
   for (const s of allSteps(w)) if (s.uses?.startsWith("actions/setup-node@")) assert.equal(s.with?.["node-version"], 22);

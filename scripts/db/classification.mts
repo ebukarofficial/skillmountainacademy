@@ -85,6 +85,9 @@ export const CLASSIFICATION: Record<string, TableClass> = {
   applicant_tokens: { class: "disposable" },
   applicant_sessions: { class: "disposable" },
   error_log: { class: "disposable" },
+  // Operations (0020): the record of daily backups and of operations alert emails.
+  backup_runs: { class: "security", note: "daily in-Worker D1 backup runs (progress, result); rows are not copied into the backup itself" },
+  ops_alerts: { class: "communications", note: "operations alert emails (address and reasons, no personal data)" },
 };
 
 // Rows that are genuinely the Academy's records (not created by migrations, not disposable).
