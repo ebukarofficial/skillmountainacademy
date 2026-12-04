@@ -15,7 +15,9 @@ import { AcademicCalendar, UpcomingList, type CalEvent } from "./calendar";
 import { firstName, ProgressRing, StatCard, StatGrid, WelcomeHero } from "./dash";
 
 type Session = { id: string; programmeName: string; startsAt: string; endsAt: string; lagosTime: string; durationMin: number; status: string; meetUrl: string | null; meetStatus: string; joinOpen: boolean; instructor: { fullName: string } | null };
-type Overview = { enrolments: { id: string; programme: string; programmeName: string; status: string; startedAt: string; instructor: { id: string; fullName: string; email: string; bio: string | null; photo: string | null; specialization: string | null; verified?: boolean; headline?: string | null } | null; timetable: { day: string; startTime: string; durationMin: number } | null }[]; nextSession: Session | null };
+type PaymentStanding = { state: "ok" | "due" | "overdue" | "banner" | "paused"; daysLate: number; pauseFrom: number;
+  part: { orderReference: string; seq: number; amountNaira: number; due: string; method: string; payUrl: string | null } | null };
+type Overview = { payment?: PaymentStanding; enrolments: { id: string; programme: string; programmeName: string; status: string; startedAt: string; instructor: { id: string; fullName: string; email: string; bio: string | null; photo: string | null; specialization: string | null; verified?: boolean; headline?: string | null } | null; timetable: { day: string; startTime: string; durationMin: number } | null }[]; nextSession: Session | null };
 type Assignment = { id: string; title: string; description: string | null; dueAt: string; dueText: string; programme?: string; status: string; maxScore: number; submission: { text: string | null; fileName: string | null } | null; grade: { score: number; feedback: string | null } | null };
 type Quiz = { id: string; kind: string; title: string; instructions: string | null; durationMin: number | null; dueAt: string; dueText: string; programme?: string; status: string; score: number | null; maxScore: number; feedback: string | null;
   questions: { n?: number; type: string; prompt: string; options?: string[]; points: number; answer?: number }[]; answers: (number | string | null)[] | null };
@@ -251,6 +253,7 @@ export function StudentDashboard({ me }: { me: Me }) {
 
   return (
     <AppShell me={me} nav={nav} tab={tab} setTab={setTab} context={e0?.programmeName} primary={9}>
+      <PaymentBanner p={ov.data?.payment} onPayments={() => setTab("profile")} />
       {tab === "home" && <>
         <WelcomeHero name={me.fullName} eyebrow="Your learning space" title={<>Welcome, {firstName(me.fullName)}.</>}
           sub={<span className="flex flex-wrap gap-x-3">{e0 ? <span>{e0.programmeName}</span> : <span>Your programme appears here once your admission is complete.</span>}{me.studentNo && <span>Registration No: <b className="font-semibold text-ink">{me.studentNo}</b></span>}</span>}
@@ -465,5 +468,25 @@ function StudentAccount({ me, ov, pay, ins }: { me: Me; ov: Overview | null; pay
         </div>
       </div>
     </>
+  );
+}
+
+// Prompt 09: shown from 7 days overdue; from 14 days the learning content is paused until the part is paid.
+function PaymentBanner({ p, onPayments }: { p?: PaymentStanding; onPayments: () => void }) {
+  if (!p || !p.part || (p.state !== "banner" && p.state !== "paused")) return null;
+  const paused = p.state === "paused";
+  return (
+    <div role="alert" data-payment-banner={p.state} className={`mb-5 rounded-lg border p-4 ${paused ? "border-brand-red/40 bg-brand-red/10" : "border-brand-orange/40 bg-brand-orange/10"}`}>
+      <p className="font-semibold">{paused ? "Your learning content is paused" : "A payment is overdue"}</p>
+      <p className="mt-1 text-sm text-ink/80">
+        Part {p.part.seq} ({naira(p.part.amountNaira)}) was due on {p.part.due}, {p.daysLate} days ago.{" "}
+        {paused ? "Lessons, materials and the Revision Assistant reopen as soon as it is paid." : `If it is still unpaid ${p.pauseFrom} days after the due date, lessons, materials and the Revision Assistant are paused until it is paid.`}{" "}
+        Need more time? Message Admissions to agree a new date.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {p.part.payUrl ? <a href={p.part.payUrl} className="rounded-full bg-indigo px-4 py-2 text-sm font-semibold text-white hover:bg-navy">Pay part {p.part.seq} now</a> : null}
+        <Btn small kind="ghost" onClick={onPayments}>{p.part.payUrl ? "See my payments" : "See how to pay"}</Btn>
+      </div>
+    </div>
   );
 }

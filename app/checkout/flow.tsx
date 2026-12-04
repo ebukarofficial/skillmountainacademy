@@ -9,7 +9,7 @@ import { BankDone, ServerPayment, useBackend } from "./server-pay";
 import { useHold } from "../hold";
 import { useAdmission } from "../admissions-status";
 import { ChargeNote, CountrySelect } from "../currency";
-import { CloudBadges, CurriculumModal, focusFor, naira, photoFor } from "../components";
+import { CloudBadges, CurriculumButton, focusFor, naira, photoFor } from "../components";
 
 type Data = Record<string, string>;
 
@@ -74,7 +74,6 @@ export function EnrolmentFlow({ p, embedded = false }: { p: Programme; embedded?
   const [d, setD] = useState<Data>(() => draft()?.d ?? {});
   const [bg, setBg] = useState("");
   const [err, setErr] = useState("");
-  const [view, setView] = useState(false);
   const [serverDone, setServerDone] = useState<Parameters<typeof BankDone>[0]["r"] | null>(null);
 
   useEffect(() => {
@@ -219,7 +218,7 @@ export function EnrolmentFlow({ p, embedded = false }: { p: Programme; embedded?
             <h2 className="font-display text-xl font-bold">{p.name}</h2>
             <p className="text-white/70">{duration(p)} · one-on-one mentorship</p>
             {p.track === "cloud" && <CloudBadges className="mt-2" dark />}
-            <button type="button" onClick={() => setView(true)} className="mt-2 text-sm font-semibold text-brand-orange underline">View curriculum</button>
+            <CurriculumButton p={p} className="mt-2 text-sm font-semibold text-brand-orange underline" />
           </div>
         </div>
         <OrderTotal p={p} />
@@ -231,7 +230,6 @@ export function EnrolmentFlow({ p, embedded = false }: { p: Programme; embedded?
         </ul>
         <Link href="/#programmes" className="mt-6 inline-block text-sm text-white/70 underline hover:text-white">Choose a different programme</Link>
       </aside>}
-      {view && <CurriculumModal p={p} onClose={() => setView(false)} />}
     </div>
   );
 }

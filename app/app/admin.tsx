@@ -21,6 +21,7 @@ import { OwnerConsole } from "./owner";
 import { RetentionSettings } from "./security-admin";
 import { CareersWorkspace, recruitmentVisible, useRecruitmentAccess } from "./recruitment-admin";
 import { SiteCopyAdmin } from "./site-content-admin";
+import { ChildrenEnquiries, PaymentExceptions, Reconciliation, extendPart } from "./payment-ops-admin";
 
 const TABS = ["overview", "students", "instructors", "programmes", "admissions", "payments", "records", "allocation", "attendance", "assessments", "materials", "content", "reports", "recruitment", "notifications", "institution", "security", "owner"] as const;
 type Tab = (typeof TABS)[number];
@@ -189,9 +190,9 @@ function Enrolments() {
   );
 }
 
-function Orders() {
+function Orders({ canExtend = false }: { canExtend?: boolean }) {
   const [st, setSt] = useState("");
-  const { data, reload } = useLoad<{ orders: { id: string; reference: string; createdAt: string; programme: string; plan: string; method: string; totalNaira: number; paidNaira: number; outstandingNaira: number; status: string; name: string; email: string; phone: string | null; accountId: string | null; parts: { seq: number; naira: number; due: string; status: string }[] }[] }>(`/api/app/admin/orders?limit=100${st ? `&status=${st}` : ""}`);
+  const { data, reload } = useLoad<{ orders: { id: string; reference: string; createdAt: string; programme: string; plan: string; method: string; totalNaira: number; paidNaira: number; outstandingNaira: number; status: string; expiredAt?: string | null; name: string; email: string; phone: string | null; accountId: string | null; parts: { seq: number; naira: number; due: string; extendedTo?: string | null; status: string }[] }[] }>(`/api/app/admin/orders?limit=100${st ? `&status=${st}` : ""}`);
   const { busy, msg, run } = useAction();
   return (
     <Card title="Registrations and orders" action={<select aria-label="Status" value={st} onChange={(e) => setSt(e.target.value)} className={`${inputCls} mt-0 w-auto`}><option value="">All</option><option value="pending">Unpaid</option><option value="part_paid">Part paid</option><option value="paid">Paid</option></select>}>
@@ -199,9 +200,13 @@ function Orders() {
         <li key={o.id} className="rounded-md border border-ink/10 p-4 text-sm">
           <div className="flex flex-wrap justify-between gap-2"><span><b>{o.name}</b> · {o.programme} · {o.plan === "parts" ? "3 parts" : "full"} · {o.method}<span className="block text-sm text-ink/65">{o.email}{o.phone ? ` · ${o.phone}` : ""} · {o.reference} · {when(o.createdAt)}</span></span>
             <span className="text-right"><Badge s={o.status} /><span className="block text-sm">paid {naira(o.paidNaira)} / {naira(o.totalNaira)}</span><span className="block text-sm">{o.accountId ? "has a learning account" : "no account yet"}</span></span></div>
-          <div className="mt-2 flex flex-wrap gap-2">{o.parts.filter((p) => p.status !== "paid").map((p) => (
+          {o.expiredAt && <p className="mt-2 text-ink/70">Expired on {o.expiredAt.slice(0, 10)}: no payment arrived within 14 days of registration.</p>}
+          {o.parts.some((p) => p.status !== "paid" && p.extendedTo) && <p className="mt-2 text-ink/70">{o.parts.filter((p) => p.status !== "paid" && p.extendedTo).map((p) => `Part ${p.seq} extended to ${p.extendedTo}`).join(" · ")}</p>}
+          {!o.expiredAt && <div className="mt-2 flex flex-wrap gap-2">{o.parts.filter((p) => p.status !== "paid").map((p) => (
             <Btn key={p.seq} small kind="ghost" disabled={busy} onClick={() => { const ref = prompt(`Bank reference for part ${p.seq} (${naira(p.naira)}), optional:`); if (ref !== null) run(() => api(`/api/app/admin/orders/${o.reference}/payments`, { method: "POST", body: { part: p.seq, bankReference: ref } }), `Part ${p.seq} recorded as paid.`, reload); }}>Confirm bank payment, part {p.seq} ({naira(p.naira)})</Btn>
-          ))}</div>
+          ))}{canExtend && o.status !== "pending" && o.parts.filter((p) => p.status !== "paid" && p.seq > 1).map((p) => (
+            <Btn key={`x${p.seq}`} small kind="ghost" disabled={busy} onClick={() => extendPart(run, o.reference, p.seq, reload)}>Extend part {p.seq}</Btn>
+          ))}</div>}
         </li>
       ))}</ul>
       {data && !data.orders.length && <Empty>No orders.</Empty>}
@@ -508,8 +513,8 @@ const mayRead = (access: Access, areas: string[]) => (areas.includes("owner") ? 
 
 export function AdminDashboard({ me, access = null }: { me: Me; access?: Access }) {
   const [tab, setTab] = useTab(TABS, "overview");
-  const [admSeg, setAdmSeg] = useState<"admit" | "intake" | "calls" | "enquiries">("admit");
-  const [paySeg, setPaySeg] = useState<"summary" | "orders">("summary");
+  const [admSeg, setAdmSeg] = useState<"admit" | "intake" | "calls" | "enquiries" | "children">("admit");
+  const [paySeg, setPaySeg] = useState<"summary" | "orders" | "exceptions" | "reconciliation">("summary");
   const [insSeg, setInsSeg] = useState<"verification" | "activity" | "accounts">("verification");
   const [stuSeg, setStuSeg] = useState<"monitoring" | "accounts">("monitoring");
   const [progSeg, setProgSeg] = useState<"content" | "investment" | "catalogue">("content");
@@ -556,12 +561,13 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
         {progSeg === "content" ? <Courses /> : progSeg === "catalogue" ? <CatalogueAdmin /> : <CurrencySettings />}
       </>}
       {tab === "admissions" && <>
-        <Segments value={admSeg} onChange={setAdmSeg} items={[["admit", "Admit a student"], ["intake", "Intake and capacity"], ["calls", "Call requests"], ["enquiries", "Assistant enquiries"]]} />
-        {admSeg === "admit" ? <Admit /> : admSeg === "intake" ? <AdmissionsAdmin /> : admSeg === "calls" ? <CallRequests /> : <AssistantEnquiries />}
+        <Segments value={admSeg} onChange={setAdmSeg} items={[["admit", "Admit a student"], ["intake", "Intake and capacity"], ["calls", "Call requests"], ["enquiries", "Assistant enquiries"], ["children", "Children's enquiries"]]} />
+        {admSeg === "admit" ? <Admit /> : admSeg === "intake" ? <AdmissionsAdmin /> : admSeg === "calls" ? <CallRequests /> : admSeg === "children" ? <ChildrenEnquiries canEdit={mayWrite(access, ["admissions"])} /> : <AssistantEnquiries />}
       </>}
       {tab === "payments" && <>
-        <Segments value={paySeg} onChange={setPaySeg} items={[["summary", "Payments and balances"], ["orders", "Orders"]]} />
-        {paySeg === "summary" ? <Finance /> : <Orders />}
+        <Segments value={paySeg} onChange={setPaySeg} items={[["summary", "Payments and balances"], ["orders", "Orders"],
+          ...(mayRead(access, ["finance"]) ? [["exceptions", "Exceptions"], ["reconciliation", "Reconciliation"]] as [("exceptions" | "reconciliation"), string][] : [])]} />
+        {paySeg === "summary" ? <Finance /> : paySeg === "exceptions" ? <PaymentExceptions /> : paySeg === "reconciliation" ? <Reconciliation /> : <Orders canExtend={mayWrite(access, ["finance"])} />}
       </>}
       {tab === "records" && <Academics />}
       {tab === "allocation" && <div className="space-y-6"><Enrolments /><CapacityReport /></div>}

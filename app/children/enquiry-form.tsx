@@ -8,7 +8,7 @@ import { useBackend } from "../checkout/server-pay";
 
 const input = "mt-1 w-full rounded-lg border border-ink/15 bg-white px-4 py-3.5 text-base outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/40";
 
-export function EnquiryForm() {
+export function EnquiryForm({ interest = false }: { interest?: boolean }) {
   const backend = useBackend();
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,7 @@ export function EnquiryForm() {
     );
   }
   if (sent) {
-    return <div role="status" className="rounded-md bg-paper p-6 text-center"><p className="font-display text-xl font-bold">Thank you. We received your enquiry.</p><p className="mt-2 text-ink/75">We will contact you within two working days. A confirmation is on its way to your email.</p></div>;
+    return <div role="status" className="rounded-md bg-paper p-6 text-center">{interest ? <><p className="font-display text-xl font-bold">Thank you. Your interest is registered.</p><p className="mt-2 text-ink/75">We will contact you when places open. A confirmation is on its way to your email.</p></> : <><p className="font-display text-xl font-bold">Thank you. We received your enquiry.</p><p className="mt-2 text-ink/75">We will contact you within two working days. A confirmation is on its way to your email.</p></>}</div>;
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -75,7 +75,7 @@ export function EnquiryForm() {
       </label>
       <Turnstile action="children" onToken={setToken} />
       {err && <p role="alert" className="font-medium text-brand-red">{err}</p>}
-      <button disabled={busy} className="brand-bg w-full rounded-full py-4 font-display font-semibold text-white disabled:opacity-60">{busy ? "Sending…" : "Send enquiry"}</button>
+      <button disabled={busy} className="brand-bg w-full rounded-full py-4 font-display font-semibold text-white disabled:opacity-60">{busy ? "Sending…" : interest ? "Register interest" : "Send enquiry"}</button>
     </form>
   );
 }

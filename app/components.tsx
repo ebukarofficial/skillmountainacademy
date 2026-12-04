@@ -169,13 +169,15 @@ export function CurriculumModal({ p, onClose, action }: { p: Programme; onClose:
   );
 }
 
-// "View curriculum" button: opens the curriculum viewer above.
+// "View curriculum" (Prompt 08): opens /curricula/<slug>.pdf in a new tab when the build found the PDF, otherwise the
+// built-in curriculum viewer above with the programme's official outline. Used everywhere the button appears.
 export function CurriculumButton({ p, className = "", label = "View curriculum" }: { p: Programme; className?: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  if (hasPdf(p)) return <a href={p.curriculum} target="_blank" rel="noopener" className={className} data-curriculum="pdf">{label}<span className="sr-only"> (PDF, opens in a new tab)</span></a>;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={className}>{label}</button>
+      <button type="button" onClick={() => setOpen(true)} className={className} data-curriculum="outline">{label}</button>
       {open && <CurriculumModal p={p} onClose={close} />}
     </>
   );

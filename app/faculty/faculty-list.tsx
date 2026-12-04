@@ -18,10 +18,14 @@ export function FacultyList({ programme }: { programme?: string }) {
     return () => { live = false; };
   }, [programme]);
   // Until profiles arrive (and when there are none) the page says plainly how profiles are published: no spinner.
-  if (!list || !list.length) return (
-    <p className="max-w-2xl border-t border-ink/10 pt-6 text-lg leading-relaxed text-ink/70">{programme
-      ? "Your instructor is assigned after enrolment, from the verified faculty for this discipline. Faculty profiles appear here once instructors have completed verification and agreed to be listed."
-      : "Individual faculty profiles are published here once an instructor has completed verification and agreed to be listed. We publish only qualifications and experience we have verified."}</p>
+  // Prompt 08: on the Faculty page a short, plain status instead of an empty section.
+  if (!list || !list.length) return programme ? (
+    <p className="max-w-2xl border-t border-ink/10 pt-6 text-lg leading-relaxed text-ink/70">Your instructor is assigned after enrolment, from the verified faculty for this discipline. Faculty profiles appear here once instructors have completed verification and agreed to be listed.</p>
+  ) : (
+    <div className="max-w-2xl border-t border-ink/10 pt-6" data-faculty-pending>
+      <p className="font-display text-xl font-semibold">Faculty profiles are being verified</p>
+      <p className="mt-2 text-lg leading-relaxed text-ink/70">Profiles appear here once an instructor has completed verification and agreed to be listed. We publish only qualifications and experience we have verified.</p>
+    </div>
   );
   return (
     <ul className={`grid gap-6 ${programme ? "" : "lg:grid-cols-2"}`} data-faculty>

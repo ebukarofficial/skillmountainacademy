@@ -154,7 +154,7 @@ export function ServerPayment({ p, d, payments, onBack, onDone }: {
             </tbody>
           </table>
           <p className="mt-3">We email a secure Paystack link for parts 2 and 3 on their due dates, with a reminder 3 days before.</p>
-          <p className="mt-1 font-semibold">Live-session access is paused if a payment is more than 2 weeks late.</p>
+          <p className="mt-1 font-semibold">Learning content is paused if a payment is more than 2 weeks late, until it is paid.</p>
         </div>
       )}
 
