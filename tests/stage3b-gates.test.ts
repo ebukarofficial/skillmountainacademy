@@ -52,7 +52,8 @@ test("deploy:pin pins the real wrangler.jsonc (comments kept), is idempotent, an
 });
 
 // ------------------------------------------------------------------ deployment gate ----
-const goodEnv: GateEnv = { APPROVED_ACCOUNT_ID: ACC, APPROVED_D1_UUID: UUID, APPROVED_KV_ID: KVID, RELEASE_TAG: "v2026.11.30-1", COMMIT_SHA: SHA, APPROVER: "Owner Name", SITE_URL: "https://skillmountainacademy.com", CSP_MODE: "report" };
+// Prompt 02: production wrangler.jsonc binds R2 (owner-approved), so an approved release states R2_APPROVED=true.
+const goodEnv: GateEnv = { APPROVED_ACCOUNT_ID: ACC, APPROVED_D1_UUID: UUID, APPROVED_KV_ID: KVID, RELEASE_TAG: "v2026.11.30-1", COMMIT_SHA: SHA, APPROVER: "Owner Name", SITE_URL: "https://skillmountainacademy.com", CSP_MODE: "report", R2_APPROVED: "true" };
 function liveFakes(o: { identityOk?: boolean; member?: boolean; worker?: boolean; migration?: string | null | Error } = {}) {
   const reads: Identity[] = [];
   const resolve = (i: Identity): ResolvedIdentity => ({ ok: o.identityOk ?? true, at: "", approved: i, byId: null, byName: null, accountAccessible: true, failures: o.identityOk === false ? ["database: in the approved account the name resolves to a DIFFERENT UUID"] : [] });
@@ -121,8 +122,14 @@ test("deploy gate: release, approver and scope (no Paystack or R2 activation thr
   await gateRefused({ ...goodEnv, APPROVER: "" }, d, /APPROVER must name the owner/);
   await gateRefused({ ...goodEnv, NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_test_123" }, d, /Paystack activation is not approved/);
   assert.equal((await deployGate({ ...goodEnv, NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_test_123", PAYSTACK_APPROVED: "true" }, d)).ok, true);
-  const r2 = cfgFile(pin3().replace(/\n\}\s*$/, ',\n  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "x" }]\n}\n'));
-  await gateRefused(goodEnv, { ...d, wranglerConfig: r2 }, /binds R2 but R2 activation is not approved/);
+  // The real configuration binds R2: a deployment is refused unless R2_APPROVED is "true".
+  assert.match(pin3(), /"r2_buckets"/, "the real wrangler.jsonc binds R2");
+  await gateRefused({ ...goodEnv, R2_APPROVED: "false" }, d, /binds R2 but R2 activation is not approved/);
+  await gateRefused({ ...goodEnv, R2_APPROVED: undefined }, d, /binds R2 but R2 activation is not approved/);
+  // Without an R2 binding, the approval switch is not needed.
+  const noR2 = cfgFile(pin3().replace(/^\s*"r2_buckets".*\n/m, ""));
+  assert.doesNotMatch(readFileSync(noR2, "utf8"), /"r2_buckets"/, "fixture really removed R2");
+  assert.equal((await deployGate({ ...goodEnv, R2_APPROVED: undefined }, { ...d, wranglerConfig: noR2 })).ok, true);
   // Stage 3B.1: a Paystack key placed in wrangler.jsonc "define" is refused too; CSP_MODE must be stated.
   const defined = cfgFile(pin3().replace('"process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY": "\\"\\""', '"process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY": "\\"pk_live_abc\\""'));
   assert.notEqual(readFileSync(defined, "utf8"), pin3(), "fixture really changed the define");
@@ -190,7 +197,8 @@ function backupDir(o: { plain?: boolean; encCount?: number; encrypted?: boolean;
 const shipFails = (o: Parameters<typeof backupDir>[0], re: RegExp, extra: object = {}) => { const r = inspectBackup({ dir: backupDir(o), approved: { accountId: ACC, databaseUuid: UUID }, ...extra }); assert.equal(r.ok, false); assert.ok(r.failures.some((f) => re.test(f)), r.failures.join(" | ")); };
 
 test("backup shipping: only a fresh, encrypted, identity-matched backup with records is shipped, under a write-once key", () => {
-  const r = inspectBackup({ dir: backupDir(), approved: { accountId: ACC, databaseUuid: UUID }, prefix: "sma-d1" });
+  // The folder comes from the manifest's creation time, so pin it (and "now") instead of depending on today's date.
+  const r = inspectBackup({ dir: backupDir({ createdAt: "2026-11-22T02:17:00.000Z" }), approved: { accountId: ACC, databaseUuid: UUID }, prefix: "sma-d1", now: new Date("2026-11-22T03:00:00.000Z") });
   assert.deepEqual([r.ok, r.failures], [true, []]);
   assert.deepEqual(r.keys, { enc: "sma-d1/2026/11/skillmountainacademy-db-20261122T021700Z-m0010.sql.enc", manifest: "sma-d1/2026/11/skillmountainacademy-db-20261122T021700Z-m0010.sql.manifest.json" });
   shipFails({ plain: true }, /plaintext backup present/);
@@ -314,8 +322,13 @@ test("staging configuration: separate Worker, database (by UUID), cache and sett
   const { stripJsonc } = await import("../scripts/db/migrate-remote.mts");
   const prod = JSON.parse(stripJsonc(REAL_CFG));
   const staging = JSON.parse(stripJsonc(readFileSync("wrangler.staging.jsonc", "utf8")));
-  // As shipped: isolated by design but not usable until the owner fills in its own ids.
-  const shipped = checkStaging(staging, prod, { productionUuid: UUID });
+  // As shipped: the owner has filled in staging's own account, database, cache and address (Stage 3B.2), and staging
+  // binds its own R2 bucket (Prompt 02). Given production's ids, it is fully isolated.
+  assert.deepEqual(checkStaging(staging, prod, { productionUuid: UUID, productionKv: "prodkv" }), []);
+  assert.deepEqual(staging.r2_buckets, [{ binding: "BUCKET", bucket_name: "sma-files-staging" }]);
+  // Unfilled (as first shipped): refused until every id is filled in.
+  const blank = { ...staging, account_id: undefined, d1_databases: [{ ...staging.d1_databases[0], database_id: "" }], kv_namespaces: [{ binding: "KV" }], vars: { ...staging.vars, SITE_URL: "" } };
+  const shipped = checkStaging(blank, prod, { productionUuid: UUID });
   for (const re of [/account_id is not pinned/, /database_id \(exact UUID\) is not filled in/, /KV namespace id is not filled in/, /SITE_URL is not filled in/]) assert.ok(shipped.some((f) => re.test(f)), String(re));
   assert.ok(!shipped.some((f) => /not a separate|routes|crons|Paystack|R2/.test(f)), shipped.join(" | "));
   const filled = { ...staging, account_id: ACC, d1_databases: [{ ...staging.d1_databases[0], database_id: OTHER }], kv_namespaces: [{ binding: "KV", id: "stagingkv" }],
@@ -331,6 +344,10 @@ test("staging configuration: separate Worker, database (by UUID), cache and sett
   bad({ vars: { ...filled.vars, OWNER_EMAIL: "bookebukar@gmail.com" } }, /production owner address/);
   bad({ triggers: { crons: ["*/5 * * * *"] } }, /crons/);
   bad({ define: { "process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY": "\"pk_test_1\"" } }, /Paystack/);
+  // R2: staging may bind only its own bucket, never production's.
+  bad({ r2_buckets: [{ binding: "BUCKET", bucket_name: "sma-files" }] }, /not a separate staging bucket/);
+  const shared = checkStaging({ ...filled, r2_buckets: [{ binding: "BUCKET", bucket_name: "shared-staging" }] }, { ...prod, r2_buckets: [{ binding: "BUCKET", bucket_name: "shared-staging" }] }, { productionUuid: UUID, productionKv: "prodkv" });
+  assert.ok(shared.some((f) => /IS THE PRODUCTION BUCKET/.test(f)), shared.join(" | "));
   assert.equal(prod.name, "skillmountainacademy");
   assert.equal(prod.account_id, undefined, "production wrangler.jsonc not pinned or changed by this stage");
 });

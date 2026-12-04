@@ -38,13 +38,16 @@
   // Workers AI for the students' learning assistant (no setup needed; free daily allowance, then pay per use).
   "ai": { "binding": "AI" },
 
-  // R2 bucket for uploads (assignment files, learning materials, profile photos). Turn R2 on in the Cloudflare
-  // dashboard, create the bucket, then REMOVE the two slashes in front of the next line:
-  //   npx wrangler r2 bucket create skillmountainacademy-files
-  // "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "skillmountainacademy-files" }],
+  // R2 bucket for uploads (assignment files, learning materials, profile photos, recruitment documents).
+  // PROMPT 02: the binding is ON. The bucket MUST EXIST before this file is pushed, or `wrangler deploy` stops with
+  // "bucket not found" and the previous version stays live. Create it once (docs/upgrade/OWNER-CHECKLIST.md, section P1):
+  //   npx wrangler r2 bucket create sma-files
+  // "sma-files" is the default name; if you chose another, change bucket_name below to match it exactly.
+  // Every upload path already refuses with a clear message when this binding is missing.
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "sma-files" }],
 
   // Public settings (not secrets). Secrets are set with `npx wrangler secret put NAME`, never in this file:
-  //   TURNSTILE_SECRET, PAYSTACK_SECRET_KEY, RESEND_API_KEY, HOLD_SIGNING_KEY, SHEET_WEBHOOK_URL
+  //   TURNSTILE_SECRET, PAYSTACK_SECRET_KEY, RESEND_API_KEY, HOLD_SIGNING_KEY, IP_HASH_SALT, MFA_ENCRYPTION_KEY, SHEET_WEBHOOK_URL
   "vars": {
     "SITE_URL": "https://skillmountainacademy.com",
     "EMAIL_FROM": "Skill Mountain Academy <admission@skillmountainacademy.com>",

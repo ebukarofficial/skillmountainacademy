@@ -32,6 +32,10 @@
     { "binding": "KV", "id": "57cc4f7a1ce6427d92ef9aa47f65a10d" }
   ],
 
+  // Staging's OWN R2 bucket (Prompt 02). Never the production bucket "sma-files": `npm run staging:check` refuses a
+  // shared or non-staging bucket. Create it before deploying staging:  npx wrangler r2 bucket create sma-files-staging
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "sma-files-staging" }],
+
   // No schedule in staging by default: no reminders, no payment links, no rate refreshes.
   "triggers": { "crons": [] },
 
