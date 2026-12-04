@@ -174,23 +174,32 @@ export const quoteFigure = (q: Quote, i?: number) => {
 };
 const updated = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "");
 
-// The programme investment: the visitor's own currency is the main figure. For currencies other than naira, a short
-// line explains that it is a guide at a dated exchange rate and that the exact naira charge is shown before payment.
+// The programme investment (Prompt 06). The naira tuition is in the static HTML, so search engines, slow phones and
+// visitors without JavaScript always see a price. In the browser the server's quote then ADDS the amount in the
+// visitor's own currency underneath (and refreshes the naira figure if the published price changed since the build).
 export function QuotePrice({ slug, fallbackNaira, size = "lg" }: { slug: string; fallbackNaira: number; size?: "md" | "lg" }) {
   const q = useQuote(slug);
   const big = `font-display font-extrabold tabular-nums ${size === "lg" ? "text-3xl" : "text-2xl"}`;
-  if (q === null) return <span className={`${big} text-ink/25`} aria-busy="true">…</span>;
-  if (q === "unavailable") return <span className={big}>{money(fallbackNaira, "NGN")}</span>;
+  const live = q && q !== "unavailable" ? q : null;
+  const international = live?.display.kind === "international_tuition" || live?.display.kind === "international_benchmark_fallback";
+  // The live naira tuition when the quote carries it (local visitors, or a guide converted from naira); otherwise the
+  // figure from the build.
+  const naira = live && live.currency === "NGN" ? quoteFigure(live) : live && !international && live.charge.total > 0 ? money(live.charge.total, "NGN") : money(fallbackNaira, "NGN");
   return (
-    <div data-quote={q.currency} data-quote-kind={q.display.kind ?? ""}>
-      <span className={big}>{quoteFigure(q)}</span>
-      {q.display.kind === "international_tuition" || q.display.kind === "international_benchmark_fallback" ? (
-        <p className="mt-1 text-xs leading-relaxed text-ink/65">{q.display.note} {q.charge.available === false ? "Online payment of international tuition is not available yet; Admissions will confirm how to pay." : ""}</p>
-      ) : q.currency !== "NGN" ? (
-        <p className="mt-1 text-xs leading-relaxed text-ink/65">
-          Guide amount in {q.currency}, converted from the naira tuition at the exchange rate of {updated(q.ratesUpdatedAt)}. This programme&apos;s tuition is charged in naira by {q.charge.provider}; the exact amount charged is shown before you pay.
-        </p>
-      ) : null}
+    <div data-quote={live?.currency ?? "NGN"} data-quote-kind={live?.display.kind ?? ""}>
+      <span className={big} data-naira-price>{naira}</span>
+      {live && live.currency !== "NGN" && (
+        <div data-local-price className="mt-1">
+          <p className="font-display text-lg font-bold tabular-nums">{international ? "Tuition for your country: " : ""}{quoteFigure(live)}</p>
+          {international ? (
+            <p className="mt-1 text-xs leading-relaxed text-ink/65">{live.display.note} {live.charge.available === false ? "Online payment of international tuition is not available yet; Admissions will confirm how to pay." : ""}</p>
+          ) : (
+            <p className="mt-1 text-xs leading-relaxed text-ink/65">
+              Guide amount in {live.currency}, converted from the naira tuition at the exchange rate of {updated(live.ratesUpdatedAt)}. This programme&apos;s tuition is charged in naira by {live.charge.provider}; the exact amount charged is shown before you pay.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

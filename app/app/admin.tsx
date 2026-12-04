@@ -20,6 +20,7 @@ import { MfaSettings } from "./mfa";
 import { OwnerConsole } from "./owner";
 import { RetentionSettings } from "./security-admin";
 import { CareersWorkspace, recruitmentVisible, useRecruitmentAccess } from "./recruitment-admin";
+import { SiteCopyAdmin } from "./site-content-admin";
 
 const TABS = ["overview", "students", "instructors", "programmes", "admissions", "payments", "records", "allocation", "attendance", "assessments", "materials", "content", "reports", "recruitment", "notifications", "institution", "security", "owner"] as const;
 type Tab = (typeof TABS)[number];
@@ -443,9 +444,10 @@ function Reports() {
   );
 }
 
-// The parts of the public website that are controlled from administration. Programme names, prices and page wording
-// are part of the website itself and change with a site update, so they are listed but not editable here.
-function WebsiteContent({ go }: { go: (t: Tab) => void }) {
+// The parts of the public website that are controlled from administration. Prompt 06: the FAQ and the admissions steps
+// are edited here (site-content-admin.tsx); programmes are edited under Programmes > Catalogue. Other page wording and
+// the legal pages change with a site update.
+function WebsiteContent({ go, access }: { go: (t: Tab) => void; access: Access }) {
   const adm = useLoad<{ programmes: Record<string, PublicStatus & { listed?: boolean }> }>("/api/admissions");
   const fac = useLoad<{ faculty: { id: string; fullName: string; programmes: string[] }[] }>("/api/faculty");
   return (
@@ -462,9 +464,13 @@ function WebsiteContent({ go }: { go: (t: Tab) => void }) {
       <Card title="Programme curricula" action={<Btn small kind="ghost" onClick={() => go("programmes")}>Manage</Btn>}>
         <p className="text-sm text-ink/70">Modules and topics you add under Programmes appear in students&apos; learning space and drive their progress.</p>
       </Card>
-      <Card title="Fixed website content">
-        <p className="text-sm text-ink/70">Programme names, descriptions, prices, the homepage and the legal pages are part of the website itself. They change through a website update, so a mistake cannot be published by accident from this dashboard.</p>
+      <Card title="Programmes and prices" action={<Btn small kind="ghost" onClick={() => go("programmes")}>Manage</Btn>}>
+        <p className="text-sm text-ink/70">Programme names, prices, crossed-out prices, durations, level, audience, descriptions and outcomes are edited under Programmes, with a preview. Prices apply at checkout as soon as a change is published; the public pages update at the next deployment.</p>
       </Card>
+      <Card title="Fixed website content">
+        <p className="text-sm text-ink/70">The rest of the homepage wording and the legal pages are part of the website itself. They change through a website update, so a mistake cannot be published by accident from this dashboard.</p>
+      </Card>
+      {mayRead(access, ["catalogue"]) ? <SiteCopyAdmin canEdit={mayWrite(access, ["catalogue"])} /> : <Card title="Editable website text"><p className="text-sm text-ink/70">The FAQ and the admissions steps are edited by Academic and Super Administrators.</p></Card>}
     </div>
   );
 }
@@ -481,7 +487,7 @@ const TITLES: Record<Tab, [string, string?]> = {
   attendance: ["Attendance", "Class outcomes across the Academy."],
   assessments: ["Assessments", "Assignments, quizzes and assessments across the Academy."],
   materials: ["Learning materials", "Approve and publish materials submitted by instructors."],
-  content: ["Website content", "What the public website shows that is controlled from here, and where to change it."],
+  content: ["Website content", "What the public website shows that is controlled from here: the FAQ, the admissions steps, and where to change everything else."],
   reports: ["Reports", "Figures from the Academy's records, with downloads for your own analysis."],
   recruitment: ["Careers and recruitment", "Vacancies, applications, role assessments, interviews and hiring decisions. AI scores support people; they never decide."],
   notifications: ["Notifications", ""],
@@ -497,6 +503,7 @@ const TAB_AREAS: Partial<Record<Tab, string[]>> = {
   admissions: ["admissions"], payments: ["finance", "orders"], records: ["academic", "records"], allocation: ["academic"], attendance: ["academic"],
   assessments: ["academic"], materials: ["academic"], content: ["academic", "admissions"], reports: ["overview"], owner: ["owner"],
 };
+const mayWrite = (access: Access, areas: string[]) => !access || areas.some((a) => access.areas.write.includes(a));
 const mayRead = (access: Access, areas: string[]) => (areas.includes("owner") ? !!access?.owner : !access || areas.some((a) => access.areas.read.includes(a)));
 
 export function AdminDashboard({ me, access = null }: { me: Me; access?: Access }) {
@@ -561,7 +568,7 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
       {tab === "attendance" && <Attendance />}
       {tab === "assessments" && <Assessments />}
       {tab === "materials" && <Materials />}
-      {tab === "content" && <WebsiteContent go={setTab} />}
+      {tab === "content" && <WebsiteContent go={setTab} access={access} />}
       {tab === "reports" && <Reports />}
       {tab === "recruitment" && (rec && recruitmentVisible(rec) ? <CareersWorkspace access={rec} /> : <Card><Empty>Recruitment access is granted by the Owner. You do not have it.</Empty></Card>)}
       {tab === "owner" && <OwnerConsole />}

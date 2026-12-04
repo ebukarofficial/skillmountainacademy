@@ -1,6 +1,6 @@
 "use client";
 // Admin > Programmes > Catalogue (Expansion Stage B). Schools and every programme (live and draft), missing-price flags,
-// editing drafts (text, durations, international USD and local NGN tuition), order, preview, status and who last
+// editing drafts (text, durations, international USD and local NGN tuition, crossed-out price), order, preview, status and who last
 // changed it. Publishing, pausing and retiring are shown only to the owner or a delegated Super Administrator, and the
 // server checks every request again (routes/catalogue.ts). Amounts are typed in whole dollars / naira and sent to the
 // server as integer minor units; nothing is converted between USD and NGN.
@@ -11,7 +11,7 @@ import { approx } from "@/lib/pricing";
 
 type Fields = {
   name: string; schoolSlug: string | null; blurb: string | null; description: string | null; learn: string[]; curriculum: string[]; finalProject: string | null;
-  trainingMonths: number; internshipMonths: number; priceUsdCents: number | null; priceNgnKobo: number | null; level: string | null; audience: string | null;
+  trainingMonths: number; internshipMonths: number; priceUsdCents: number | null; priceNgnKobo: number | null; wasNgnKobo: number | null; level: string | null; audience: string | null;
   fullPaymentOnly: boolean; position: number;
 };
 type Item = {
@@ -131,6 +131,7 @@ function Detail({ item, data, reload }: { item: Item; data: Data; reload: () => 
           <p><strong>School:</strong> {school?.name ?? "none (current catalogue)"}</p>
           <p><strong>International tuition:</strong> {usd(f.priceUsdCents)}{item.international.GBP != null && item.international.EUR != null && ` (${approx(item.international.GBP, "GBP")}, ${approx(item.international.EUR, "EUR")} at current rates)`}</p>
           <p><strong>Local NGN tuition:</strong> {ngn(f.priceNgnKobo)}{item.hasDraft && item.live && item.live.priceNgnKobo !== f.priceNgnKobo && ` (published: ${ngn(item.live.priceNgnKobo)})`}</p>
+          <p><strong>Crossed-out price:</strong> {f.wasNgnKobo ? ngn(f.wasNgnKobo) : "none"}{item.hasDraft && item.live && (item.live.wasNgnKobo ?? null) !== (f.wasNgnKobo ?? null) && ` (published: ${item.live.wasNgnKobo ? ngn(item.live.wasNgnKobo) : "none"})`}</p>
           <p><strong>Level:</strong> {f.level || "not set"}</p>
           {f.finalProject && <p><strong>Final project:</strong> {f.finalProject}</p>}
           {f.curriculum.length > 0 && <><p className="mt-2 font-semibold">Curriculum</p><ul className="list-disc pl-5">{f.curriculum.map((c) => <li key={c}>{c}</li>)}</ul></>}
@@ -167,6 +168,8 @@ function Preview({ f, item, tone, tab }: { f: Fields; item: Item; tone: string; 
       <div className="space-y-2 p-4 text-sm text-ink/80">
         <p>{f.blurb || <em className="text-ink/50">No short description yet.</em>}</p>
         <p className="text-ink/60">{duration(p as Programme)} · {f.level || "level not set"}</p>
+        <p data-preview-price>{f.wasNgnKobo ? <s className="mr-2 text-ink/60">{ngn(f.wasNgnKobo)}</s> : null}<b className="font-display text-lg">{ngn(f.priceNgnKobo)}</b></p>
+        {f.audience && <p className="text-ink/60">{f.audience}</p>}
         {f.learn.length > 0 && <ul className="list-disc pl-5">{f.learn.map((l) => <li key={l}>{l}</li>)}</ul>}
       </div>
     </div>
@@ -179,15 +182,16 @@ function Editor({ schools, item, onDone }: { schools: School[]; item: Item | nul
     slug: "", name: f?.name ?? "", schoolSlug: f?.schoolSlug ?? "", blurb: f?.blurb ?? "", description: f?.description ?? "", learn: (f?.learn ?? []).join("\n"),
     curriculum: (f?.curriculum ?? []).join("\n"), finalProject: f?.finalProject ?? "", trainingMonths: String(f?.trainingMonths ?? 1), internshipMonths: String(f?.internshipMonths ?? 0),
     usd: f?.priceUsdCents != null ? String(f.priceUsdCents / 100) : "", ngn: f?.priceNgnKobo != null ? String(Math.round(f.priceNgnKobo / 100)) : "",
+    was: f?.wasNgnKobo != null ? String(Math.round(f.wasNgnKobo / 100)) : "",
     level: f?.level ?? "", audience: f?.audience ?? "", fullPaymentOnly: f?.fullPaymentOnly ?? false,
   });
   const act = useAction();
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
   const save = () => {
-    const usdMinor = toMinor(v.usd), ngnMinor = toMinor(v.ngn);
-    if (usdMinor === "bad" || ngnMinor === "bad") return act.run(async () => { throw new Error("Tuition must be a whole number (no decimals or currency symbols)."); });
+    const usdMinor = toMinor(v.usd), ngnMinor = toMinor(v.ngn), wasMinor = toMinor(v.was);
+    if (usdMinor === "bad" || ngnMinor === "bad" || wasMinor === "bad") return act.run(async () => { throw new Error("Tuition must be a whole number (no decimals or currency symbols)."); });
     const body = { name: v.name, schoolSlug: v.schoolSlug, blurb: v.blurb, description: v.description, learn: lines(v.learn), curriculum: lines(v.curriculum), finalProject: v.finalProject,
-      trainingMonths: Number(v.trainingMonths), internshipMonths: Number(v.internshipMonths), priceUsdCents: usdMinor, priceNgnKobo: ngnMinor, level: v.level, audience: v.audience,
+      trainingMonths: Number(v.trainingMonths), internshipMonths: Number(v.internshipMonths), priceUsdCents: usdMinor, priceNgnKobo: ngnMinor, wasNgnKobo: wasMinor, level: v.level, audience: v.audience,
       fullPaymentOnly: v.fullPaymentOnly };
     return act.run(() => item
       ? api(`/api/app/admin/catalogue/programmes/${item.slug}`, { method: "PATCH", body })
@@ -203,6 +207,7 @@ function Editor({ schools, item, onDone }: { schools: School[]; item: Item | nul
       <Field label="Internship months"><input type="number" min={0} max={12} className={inputCls} value={v.internshipMonths} onChange={set("internshipMonths")} /></Field>
       <Field label="International tuition (USD, whole dollars)"><input inputMode="numeric" className={inputCls} value={v.usd} onChange={set("usd")} /></Field>
       <Field label="local NGN tuition (₦, whole naira; set by the owner, never converted)"><input inputMode="numeric" className={inputCls} value={v.ngn} onChange={set("ngn")} /></Field>
+      <Field label="Crossed-out price (₦, optional; must be a price really charged before)"><input inputMode="numeric" className={inputCls} value={v.was} onChange={set("was")} placeholder="Leave empty for none" /></Field>
       <div className="sm:col-span-2"><Field label="Short description (card)"><textarea rows={2} className={inputCls} value={v.blurb} onChange={set("blurb")} /></Field></div>
       <div className="sm:col-span-2"><Field label="Full description"><textarea rows={4} className={inputCls} value={v.description} onChange={set("description")} /></Field></div>
       <Field label="Learning outcomes (one per line, at least 3)"><textarea rows={6} className={inputCls} value={v.learn} onChange={set("learn")} /></Field>

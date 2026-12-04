@@ -6,7 +6,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PROGRAMMES, duration, type Programme } from "@/lib/config";
 import { focusFor, photoFor } from "@/lib/photos";
+import { money } from "@/lib/pricing";
 import { ListedOnly } from "./admissions-status";
+
+const nairaText = (n: number) => money(n, "NGN");
 
 // Serif headline face (loaded in app/layout.tsx as --font-serif).
 export const SERIF = "font-(family-name:--font-serif) font-medium tracking-[-0.01em]";
@@ -56,8 +59,8 @@ export function NumberedList({ items, light = false, cols = 2 }: { items: [strin
   );
 }
 
-// Programme card for discovery: image, discipline, name, one short description, duration and one action.
-// No price, no topic list, no repeated claims.
+// Programme card for discovery: image, discipline, name, one short description, duration, the naira tuition (in the
+// static HTML, Prompt 06) and one action. No topic list, no repeated claims.
 export function ProgrammeCard({ p, priority = false }: { p: Programme; priority?: boolean }) {
   const href = `/programmes/${p.slug}/`;
   return (
@@ -70,7 +73,7 @@ export function ProgrammeCard({ p, priority = false }: { p: Programme; priority?
           <p className="text-sm font-semibold text-brand-red">{p.tag}</p>
           <h3 className={`${SERIF} mt-1.5 text-[1.7rem] leading-tight`}><Link href={href} className="after:absolute after:inset-0">{p.name}</Link></h3>
           <p className="mt-2 flex-1 leading-relaxed text-ink/75">{p.blurb}</p>
-          <p className="mt-4 flex items-center gap-2 border-t border-ink/10 pt-4 text-sm text-ink/70"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" /></svg>{duration(p)}</p>
+          <p className="mt-4 flex items-center gap-2 border-t border-ink/10 pt-4 text-sm text-ink/70"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" /></svg>{duration(p)}<span className="ml-auto font-display font-semibold tabular-nums text-ink" data-card-price>{nairaText(p.price)}</span></p>
           <span className="mt-3 inline-flex items-center gap-2 font-display text-[0.95rem] font-semibold text-indigo transition group-hover:gap-3">Explore Programme <Arrow /></span>
         </div>
       </article>

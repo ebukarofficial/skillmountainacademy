@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BANK, BUSINESS, PAY_PLAN } from "@/lib/config";
+import { ADMISSION_STEPS, BANK, BUSINESS, PAY_PLAN } from "@/lib/config";
 import { Arrow, PageHero, SERIF, btnOutline, btnPrimary } from "../brand";
 import { BookCallButton } from "../book-call";
 import { SiteFooter, SiteHeader } from "../site-parts";
@@ -12,17 +12,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/admissions/" },
 };
 
-const STEPS: [string, string][] = [
-  ["Admission availability", "Each programme admits students in periods, and only while a verified instructor is available to teach them. The current status is shown above and on each programme page."],
-  ["Requirements", "Most programmes begin at beginner level; each programme page states its level and who it suits. You need a computer and a reliable internet connection. Learners under 18 apply with a parent or guardian."],
-  ["Choosing a programme", "Read the programme page: the discipline, curriculum, duration, weekly commitment, internship and investment. Admissions can advise if you are unsure."],
-  ["Application", "Complete the admission form on the programme page. It asks for your details, country of residence and learning background."],
-  ["Payment", "Pay on the same page, online with Paystack or by bank transfer. The fee is shown in the currency of your country of residence and charged in naira."],
-  ["Confirmation", "Once your payment is verified, you receive your registration number and admission confirmation by email."],
-  ["Onboarding", "A separate email gives you access to your learning space, where your programme, materials and weekly checklist are waiting."],
-  ["Instructor allocation", "The Academy assigns your instructor and confirms your fixed weekly session time."],
-  ["First session", "You join your first live session from your learning space, and your programme begins."],
-];
+// "How admission works": edited in Admin > Website content (Prompt 06); the build bakes in the saved copy.
+const STEPS = ADMISSION_STEPS;
 
 export default function AdmissionsPage() {
   return (
