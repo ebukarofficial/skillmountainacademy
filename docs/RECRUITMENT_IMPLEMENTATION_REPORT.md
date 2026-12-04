@@ -1,270 +1,331 @@
-# Careers, Recruitment and Hiring Funnel: Implementation Report (Phases B–G)
+# Recruitment, Careers Portal and Talent Assessment: Final Delivery Report
 
-Status: **built and tested locally only.** Nothing has been deployed, no production migration has been applied, no vacancy is public, no email has been sent to a real applicant, no staff account has been created, and no grant of recruitment access exists anywhere. Production changes: **zero** (§10).
+Built and tested locally only. Production has not been modified (§20). This report follows the 20 delivery items of the master implementation prompt ("AI-powered recruitment, careers portal and talent assessment system"). That prompt replaces the earlier careers brief wherever the two differ. The changes made because of it are flagged **(new brief)**.
 
-The Owner's decisions D-R1 to D-R9 were taken as recommended (see `RECRUITMENT_PHASE_A_AUDIT_AND_PLAN.md`):
+---
 
-| Decision | What was built |
+## 1. Architecture audit findings
+
+The full audit is in `docs/RECRUITMENT_PHASE_A_AUDIT_AND_PLAN.md`. The points that shaped the build:
+
+- **Platform.** A Cloudflare Worker with a D1 database and a statically exported Next.js site. Migrations ran up to `0018_payment_reconciliation.sql`; recruitment adds `0019_recruitment.sql`.
+- **Authentication.** Email-link sessions with an optional authenticator (MFA). "Strong" actions call `requireStrongAuth`. The Owner is identified by `OWNER_EMAIL` together with the owner record.
+- **Permissions.** Default-deny, with administrator groups by area (`permissions.ts`). **There was no HR group.** Recruitment is therefore a new **closed** area. It is held only by the Owner and by people the Owner grants a role to (§11).
+- **Existing pieces reused:**
+  - departments;
+  - staff invitations (the only way accounts are created for staff);
+  - Resend email through `sendEmail`;
+  - Workers AI through `runModel`;
+  - R2 private storage with upload content checks;
+  - `audit_log`;
+  - Turnstile and rate limits;
+  - the cron schedule.
+- **Programme catalogue.** The catalogue holds **22 distinct programmes** today: 9 published and 13 drafts that are not yet published. That is not 30, and several names in the brief's list (for example AI Video Production and AI Data Annotation) are not in the live catalogue. The live catalogue stays the source of truth. Nothing is hard-coded or duplicated.
+
+## 2. All implemented features
+
+- **Public portal at `/career`, unlisted** (new brief):
+  - The page contains:
+    - the brief's heading and supporting text;
+    - the educational philosophy and what we expect of employees;
+    - "How we assess applications", which explains auto-scoring, AI-assisted review, human review and that candidates' own statements are unverified;
+    - values;
+    - the vacancy directory, with search, filters (category, department, employment type, arrangement, experience level) and teaching/staff chips;
+    - a general expression of interest and secure tracking.
+  - It is not linked from the navigation, footer or sitemap, and it is marked `noindex, nofollow`.
+  - It invents no awards, accreditation, partners, benefits or salaries.
+- **Vacancy management.** Owners and managers can create, edit, publish, pause, close, reopen, **archive** and **duplicate** vacancies (new brief). Each vacancy has a **job category**, a department, positions, employment type, work arrangement, experience level, minimum qualifications, required and preferred skills, responsibilities, an assessment rubric, interview stages, a deadline, and pay wording that is shown only when the Owner approves it. It also has an ID, slug, version, created and modified by, publication date, and a **vacancy history** read from the audit log.
+- **Instructor recruitment by programme.** A vacancy can cover one or many programmes from the live catalogue.
+- **Applications.** The applicant works through the brief's stages with save-and-resume:
+  1. Personal information, including a GitHub profile.
+  2. Professional background: profile, employment history, education, years of experience, certifications.
+  3. Skills and experience: technical skills, professional competencies, motivation or cover letter, adjustments, how they heard about the role.
+  4. Teaching, for instructor roles: programmes, teaching and professional experience, **teaching methodology**, **evidenced outcomes**, availability, **preferred arrangement**, portfolio.
+  5. CV and portfolio uploads, with an **upload progress bar**.
+  6. Review and consent.
+  7. The role-specific assessment.
+  8. A confirmation showing the application reference.
+
+  Duplicates are prevented: one application per vacancy, and one open general expression of interest. Candidates can still apply to different vacancies.
+- **Role-specific AI-assisted assessment** (§7), including **AI-drafted questions** that a person edits and approves (new brief).
+- **Scoring, ranking, human review, correction, reassessment, appeals** (§9). Rankings now have filters and an append-only **ranking history** (new brief).
+- **Pipeline.** All 18 stages in the brief are covered (§10 lists the mapping). New stages: **offer prepared**, **offer declined** and **additional information requested**. Every move records the previous stage, the new stage, who made it, when, and a reason where one is required.
+- **Additional information requested** (new brief). The applicant sees the request, edits their application, and sends it back. The application then returns to the stage it was at.
+- **Interviews.** Rounds, confirmed or proposed times, duration, location and an assigned panel. Also **interview questions** and **evaluation document uploads** (new brief), a 5-criterion evaluation form, recommendations and follow-up interviews.
+- **Offer workflow.** A recommendation moves the application to "offer prepared". The Owner approves or rejects it. Approval issues the existing staff invitation and moves the application to "offer sent". After that come "offer accepted" or "offer declined", then "hired".
+- **Accommodations** (new brief). A reviewer can grant extra assessment time before the attempt starts. The server deadline includes it.
+- **Communication.** Every applicant email is individual and recorded. There are templates for each status the brief lists. Status emails are **held until the Owner switches recruitment emails on**, and each kind can be switched off (§14).
+- **Analytics** (§10).
+- **Retention.** Anonymisation is an Owner action. Clean-up schedules are configurable and are off where approval is still pending (§13).
+- **Position transfer.** Design only, in `docs/RECRUITMENT_POSITION_TRANSFER_DESIGN.md`. Nothing for it is built.
+
+## 3. Public careers URL and local preview instructions
+
+**URL.** `https://skillmountainacademy.com/career/` once deployed. Applicants continue at `/career/apply/`. **It is not live; nothing has been deployed.**
+
+**Local preview.** Use your own local machine and a local database only. Nothing below touches production.
+
+```sh
+npm ci && npm run build
+npx wrangler d1 migrations apply skillmountainacademy-db --local --persist-to .wrangler/preview
+npx wrangler dev --persist-to .wrangler/preview --var OWNER_EMAIL:you@example.com
+# open http://127.0.0.1:8787/career/  (vacancies appear once one is published locally)
+```
+
+For staff screens, sign in locally as the Owner (email link, printed to the console when Resend is not configured), then go to Administration → **Careers and recruitment**. The screenshots delivered with this report came from such a local preview, using **demonstration records inserted into the local database only**. Those records are not in the code, the migration or the tests.
+
+## 4. Vacancy management functionality
+
+- **States.** Draft → published → paused → closed → archived. Reopening a closed or archived vacancy returns it to draft. Every change is compare-and-set and audited; pausing, closing, reopening and archiving need a reason.
+- **Publishing.** Needs an authenticator-verified session, a department, an active assessment, programmes (for teaching roles) and a future closing date.
+- **Duplicating.** Creates a new draft. The details, programmes and latest assessment are copied as a draft version 1. Dates and pay approval are not copied.
+- **Archived vacancies.** Hidden from the working list, available under "Archived", and read-only.
+- **History.** Each vacancy has a history panel listing created, edited, published, paused, closed, reopened, archived and duplicated events, plus team changes, with who and when.
+
+## 5. Programme catalogue integration
+
+- **Source of options.** Teaching options come from the live `programmes` table, plus `programme_drafts` when the Owner allows drafts. Published and paused programmes are offered by default; retired programmes never are.
+- **New programmes.** A new programme appears automatically, with no code change.
+- **Snapshots.** Each application stores the programme name and lifecycle state as they were when chosen, so later catalogue changes don't rewrite history.
+- **Reporting and ranking.** Ranking can be filtered by programme expertise, and the reports show instructor applications per programme.
+
+## 6. Candidate application functionality
+
+See §2. In addition:
+- Applicants never see scores, rankings, answer keys, scoring guides or reviewer notes.
+- The assessment shows its countdown **only when a time limit is configured**. Answers autosave every 15 seconds, and the attempt is submitted automatically at the deadline. The server also expires overdue attempts.
+- Withdrawal, review requests and appeals are available, with a confirmation email for withdrawal (held while emails are off).
+- No passwords, bank or payment details, identity documents, photos, or protected characteristics are requested.
+
+## 7. AI assessment capabilities
+
+- **Per-vacancy, versioned assessments.** Each has a rubric of competencies whose weights must total 100 and are fully configurable. Question types:
+  - multiple choice;
+  - short answer;
+  - written explanation;
+  - scenario, case study or problem-solving;
+  - practical task, portfolio or teaching demonstration.
+- **Practical work.** Can also be uploaded as a work sample or linked in the answer.
+- **Templates.** Eight starter templates are included: instructor, software developer, cloud/DevOps, cybersecurity, marketing, admissions, finance and management. A manager copies one and adapts it.
+- **AI-drafted questions** (new brief). Workers AI drafts 3–6 questions from the vacancy's own description, skills, programmes and rubric.
+  - The output is validated: competencies are mapped to the rubric, points are clamped to 5–20, and too-short drafts are dropped.
+  - Drafts are shown marked "AI draft" and **nothing is saved** until a person saves and activates the version.
+  - Managers only, and draft versions only.
+  - Counts against the daily cap.
+- **Scoring:**
+  - Multiple-choice and keyed short answers are marked in code.
+  - Each written, scenario or practical answer gets one AI call against its scoring guide and must return strict JSON. The score is clamped, and every evidence quote must appear in the answer.
+  - Uncertain results are flagged for a person. The flags are: unanswered, unreadable reply, out of range, evidence not found, no evidence, low confidence, possible injection, AI unavailable and incomplete.
+  - A summary call adds strengths, gaps and interview questions. These are advisory.
+- **AI failure and retry** (new brief). A failed call is retried once at once. If it fails again, the attempt goes back in the queue (`score_tries`). After 3 failures, the affected answers are flagged "AI unavailable" for people to score. No score is invented.
+- **Transparency.** Candidates are told before applying, in the consent step and in the assessment invitation. Staff screens show "AI-assisted" or "reviewed by a person" on every score. They also list the candidate's own statements under "not verified", and record the model and prompt version.
+
+## 8. AI provider and model used
+
+- **Provider and model.** The existing **Cloudflare Workers AI** binding (`AI`), model `@cf/meta/llama-3.1-8b-instruct-fast`, called through the existing `runModel`. No new provider, key, account or paid service was added.
+- **Connected?** **No, not in any live environment.** In this workspace, every AI path was tested only against a **mock model** in the automated tests. Treat the AI scoring and drafting as a **tested prototype, not an operating service**, until the Worker is deployed and the Owner reviews real results.
+- **Cost.** About US$0.0007 per application, from roughly six calls (≈6,500 input and 1,150 output tokens, at Cloudflare's published $0.045 per million input and $0.384 per million output tokens for this model).
+- **Daily cap.** 150 AI calls a day by default, about 25 applications, which is about 1,700 neurons. That sits well inside Workers AI's free 10,000 neurons a day, which are **shared with the student Revision Assistant**. A cap of 0 switches AI off, and people then score every written answer.
+
+## 9. Scoring and ranking methodology
+
+- **Scoring.**
+  - Item points become competency percentages.
+  - The weighted sum gives an overall score out of 100, using the rubric version the candidate took.
+  - A competency with nothing scorable makes the result incomplete, and it is flagged.
+- **Ranking.**
+  - Rankings cover **one vacancy and one assessment version** at a time, never across roles.
+  - Only completed, unflagged evaluations are ranked. Incomplete or flagged ones are listed as "Not ranked: incomplete or awaiting human review".
+  - Order: overall score, then each competency from the highest weight down. Candidates equal on every figure share a rank and are marked tied.
+- **Ranking display:**
+  - rank and name;
+  - reference;
+  - overall score and each competency score (the competencies are the vacancy's own, for example technical, communication or practical);
+  - stated experience;
+  - AI summary;
+  - completion date;
+  - stage and interview status.
+- **Filters** (new brief):
+  - order: highest, lowest, most experience, application date;
+  - stage;
+  - programme expertise;
+  - interview status;
+  - minimum years of experience;
+  - application date range.
+
+  Filters narrow what is shown and never renumber ranks. The applications list adds filters for assessment completion and score order.
+- **Corrections and history.**
+  - A person's correction is a **new score row** with a reason. The AI row cannot be changed or deleted (database triggers).
+  - The ranking is recalculated whenever it is read.
+  - **Each recalculation after a score is added is kept as an append-only snapshot** (`recruitment_rankings`, new brief), visible as "Ranking history".
+- **Never automatic.** No one is rejected or advanced automatically. After scoring, an application moves only to "awaiting human review".
+
+## 10. Dashboard integrations by role
+
+All recruitment screens sit in the existing administration dashboard (a "Careers and recruitment" tab). There is no separate dashboard.
+
+| Role | What they get |
 |---|---|
-| D-R1 HR access | A closed "recruitment" area. Only the Owner holds it; anyone else needs a per-person Owner grant (manager or reviewer). No administrator, including Super Administrators, gains anything automatically. |
-| D-R2 Applicant identity | Applicants use one-time email links (30 minutes) and a 2-hour applicant session. No user account, no password, no second authentication system. |
-| D-R3 Teaching options | Published and paused programmes from the catalogue; draft programmes only if the Owner switches on "recruit ahead of launch". Retired programmes never. |
-| D-R4 AI provider | The existing Workers AI binding and model (`@cf/meta/llama-3.1-8b-instruct-fast`). No new provider, key or account. |
-| D-R5 CV handling | CVs and documents are reviewed by people only. They are never sent to AI. |
-| D-R6 Publishing | Publishing a vacancy needs a manager or the Owner, with an authenticator-verified session. |
-| D-R7 Storage | Uploads use the existing R2 `BUCKET` binding. Tested locally (Miniflare); R2 is not activated in production. Without a bucket, applicants give links instead. |
-| D-R8 Retention | Applicant link and session clean-up is on (short-lived rows). Clean-up of the email record is off until the Owner approves. Anonymisation is a manual Owner action. |
-| D-R9 Pay | Compensation wording is shown publicly only after the Owner approves that exact wording. Any edit withdraws the approval. |
+| **Owner** | Everything. The overview shows: open vacancies, applications, completed assessments with the completion rate, awaiting review, average score, shortlisted, interviews, offers and **offers accepted** (with the acceptance rate), hires, **interview conversion**, **time to shortlist and time to hire**, **score distribution**, **applications by programme**, **source and department activity**, results by vacancy and country, and stalled stages. Also: filters, CSV export, pending hiring decisions, access grants, recruitment settings, the email record and anonymisation. |
+| **Super Admin** | **Only with an Owner grant**, like any administrator. With a manager grant they manage vacancies, review and compare candidates, shortlist, schedule interviews, record feedback, recommend hires and manage stages. They can never grant access, approve hires or change Owner authority. |
+| **HR / recruitment staff** | The same workspace, scoped by grant. **Managers** create and manage vacancies and assessments, set every stage short of an approved offer, recommend hires and export. **Reviewers** review candidates, correct scores with a reason, shortlist, request information, schedule interviews, and handle reference checks, accommodations and appeals. Both see only vacancies whose team they are on, and they get no financial, academic or student data. |
+| **Other administrators** | Nothing. There is no tab, and every API call is refused (403), including direct calls. |
+| **Instructors and evaluators** | Only interviews they are assigned to, in a "Recruitment Interviews" tab. They see the candidate's application, the assessment summary and the interview questions, and can record an evaluation and upload evaluation documents. They never see rankings, other evaluations or notes. |
+| **Students** | Nothing. |
 
-## 1. What was implemented
+**Stage mapping** (the brief's 18 stages to stored stages):
 
-**Public careers page (`/careers/`).** The page has:
-- the hero with the brief's headline and copy, and the two calls to action, "Explore Opportunities" and "Become an Instructor" (the second filters to teaching roles);
-- a "how hiring works" section and the values section;
-- the vacancy catalogue, with search and filters for department, employment type, work arrangement and experience level, plus instructor/staff chips;
-- a general expression of interest and secure application tracking.
+| Brief stage | Stored stage |
+|---|---|
+| Application received | submitted |
+| Application validation | server checks at submission, plus "additional information requested" |
+| AI assessment pending | awaiting_assessment |
+| AI assessment completed | assessment_completed |
+| Awaiting human review | awaiting_review |
+| Shortlisted | shortlisted |
+| Interview scheduled | interview_invited / interview_scheduled |
+| First interview completed | interview_completed |
+| Technical or teaching demonstration | practical_evaluation |
+| Final interview | final_review |
+| Reference verification | reference_check |
+| Offer prepared | offer_prepared |
+| Offer sent | offer_issued |
+| Offer accepted | offer_accepted |
+| Offer declined | offer_declined |
+| Hired | hired |
+| Unsuccessful | not_selected |
+| Withdrawn | withdrawn |
 
-The catalogue lists only vacancies that are published and inside their opening window. Today there are none, so the page shows an honest empty state. A Careers link was added to the site footer and `/careers/` to the sitemap.
+## 11. Permission changes
 
-**Applicant journey (`/careers/apply/`).** The page is not indexed. The journey runs:
-1. **Sign-in by email link.** Protected by Turnstile, limited per IP and per address, and every request gets the same answer whatever the address.
-2. **Application in five saved steps:** details, experience, teaching (instructor roles), documents, then review and submit. Applicants can save and come back later.
-3. **Teaching evidence.** For each programme chosen: teaching and professional experience, years, qualifications, tools, projects, industry experience, availability and a portfolio link. The programme's name and lifecycle state are stored as they were at that moment.
-4. **Documents.** PDF, DOC, DOCX, PNG and JPG files, up to 10 MB each and 8 in total. Each file's content must match its extension.
-5. **Five required consents,** with optional marketing consent kept separate.
-6. **The role assessment.** It has a start screen and a visible countdown. Answers autosave every 15 seconds and when the applicant leaves a field. Answers are submitted automatically at the deadline, and the server also expires overdue attempts.
-7. **After submitting:** a status view, withdrawal, and a request for human review of an assessment issue.
+- **New area.** `recruitment`, which is in **no** administrator group, so no one gains access automatically.
+- **Who has access.** Each handler checks for the Owner, or for an active grant in `recruitment_access` (manager or reviewer) together with vacancy-team membership.
+- **Grants.** Granting and revoking are Owner-only, need an authenticator-verified session, need a reason, and are audited.
+- **Instructors.** Can reach only their own interviews, the evaluation and the interview documents.
+- **New routes.** Seven staff routes were added (duplicate, history, draft questions, ranking history, accommodation, and interview document upload and download). They are in the permission table under the same closed area.
+- **No existing administrator received any access.** HR access is **not operational until the Owner grants it** to named people.
 
-Applicants never see scores, rankings, answer keys, scoring guides or internal notes.
+## 12. Database migrations
 
-**Vacancy management.**
-- Vacancies have the fields the brief lists: department, type, employment type, arrangement, location, level, summary, description, responsibilities, education, required and desirable skills, selection stages, positions, opening and closing dates, and compensation (subject to D-R9).
-- Every edit increases the vacancy's version.
-- The states are draft, published, paused and closed. Changes use compare-and-set, so two people cannot apply conflicting changes. Pausing, closing and reopening need a reason.
-- Publishing needs an authenticator-verified session, a department, an active assessment, programmes (for teaching roles) and a closing date in the future.
-- Each vacancy has its own team. Only team members (and the Owner) see its applications.
+**`0019_recruitment.sql`** is additive. It creates **24 new tables**, their indexes and **6 append-only triggers**, on scores, stage history and ranking snapshots. **No existing table is altered**, and it contains no data changes.
 
-**Instructor recruitment linked to the catalogue.** Teaching options come from the live catalogue (programmes plus drafts, as D-R3 allows). The catalogue holds 22 distinct programmes today (9 published and 13 drafts not yet published), not 30. The list grows automatically as programmes are published, with no code change.
+**Revised before release.** For the new brief, 0019 was extended in place, not followed by a 0020. It now includes: archived status, category, duplicated_from, the new stages, the new candidate fields, extra minutes, score tries, appeal kind, interview questions, interview documents, held emails and ranking snapshots.
+- **Why this is safe.** 0019 has **never been applied anywhere except disposable local test databases**: not production and not staging. The rule against editing applied migrations is therefore not broken. If you prefer, I can split the additions into a separate 0020 before release.
+- **Updated alongside:** the schema file, the rollback compatibility checks, the anonymisation rules for every new table and column, and the backup classes.
 
-**Role-specific assessments.**
-- Each vacancy has its own versioned assessment, with a rubric of competencies whose weights must total 100.
-- Question types: multiple choice, short answer, written, scenario and practical. Each question has points, an optional answer key (multiple choice and short answer) and a scoring guide that applicants never see.
-- An optional time limit, passing score and opening/closing window.
-- An active version never changes. Applicants are scored against the version they took, and a new version starts as a copy.
-- Eight starter templates are included: instructor, software developer, cloud/DevOps, cybersecurity, marketing, admissions, finance and management. A manager copies one and adapts it; nothing is applied automatically.
+## 13. Security controls
 
-**Scoring, ranking and fairness.**
-- Multiple-choice and keyed short answers are marked automatically.
-- Each written, scenario and practical answer is scored separately by Workers AI against its guide. The model must reply in strict JSON. The server then:
-  - clamps the score to the question's range;
-  - checks that every evidence quote really appears in the answer.
-- Uncertain results are **flagged for human review**. The flags are: unanswered, unreadable reply, out of range, evidence not found, no evidence, low confidence, possible instruction injection, AI unavailable and incomplete score.
-- A summary call adds strengths, gaps and suggested interview questions. These are advisory.
-- Rankings cover **one vacancy and one assessment version** at a time. The order is overall score, then each competency from the highest weight down. Equal candidates share a rank and are marked as tied.
-- Flagged evaluations are listed under "awaiting human review" and are **not ranked** until a person reviews them.
-- A person's correction is a **new score row** with a reason, linked to the row it supersedes. The original AI row cannot be changed or deleted (database triggers), and every correction is audited.
-- After scoring, an application moves only to "awaiting review". Nothing advances, rejects or hires automatically.
-
-**Pipeline.**
-- All 19 stages, with an append-only stage history (database triggers).
-- Reviewers can move applications through the review and interview stages.
-- Managers can also move them to final review, not selected and closed. "Not selected" and "closed" need a reason.
-- "Offer issued" can be reached **only** through an Owner-approved hiring decision.
-- "Offer accepted" and "hired" need that approval to exist.
-
-**Interviews.**
-- Interviews have rounds, proposed or confirmed times (Lagos time), a duration, a location and a panel drawn from active administrators and verified instructors.
-- Applicants receive individual invitation and rescheduling emails.
-- Panel members, including instructors, get a "Recruitment Interviews" view. It shows the candidate's application and the assessment summary, never the rankings or internal notes.
-- The evaluation form rates five criteria from 1 to 5 and records a recommendation (progress, hold or do not progress) and notes.
-
-**Hiring and onboarding.**
-1. A manager recommends a hire: job title, department, arrangement, start date, and account type (instructor, or administrator with a group; Super Administrator cannot be chosen).
-2. The Owner approves or rejects it with an authenticator-verified session.
-3. Approval records the decision, creates an **existing staff invitation** (72 hours), links the two and moves the application to "offer issued", all in one database batch. It then sends the standard invitation email and an offer email.
-4. No account exists until the person accepts through the existing `/api/auth/invitations/accept`. An instructor then starts unverified ("application received"); verification and programme eligibility stay with Faculty Management.
-5. Approval is refused if an account or a pending invitation already exists for that email.
-
-**Dashboards.** One "Careers and recruitment" workspace serves the Owner, managers, reviewers and panel members. It has:
-- **Overview:** the Owner's pending hiring decisions; filters (vacancy, department, stage, assessment state, country, date range); figures for published vacancies, applications, assessments completed with a completion rate, average score, shortlisted, interviews scheduled, offers and hires; the pipeline by stage; applications not moved for 7 days; results by vacancy and by country; and a CSV export (managers and the Owner, authenticator-verified, protected against spreadsheet formula injection).
-- **Vacancies:** editor, team, assessment builder with templates, and ranking.
-- **Applications:** filters, search and pagination; the full record with documents, answers and evidence; scores and their history; corrections; scoring again; stage changes with history; review requests; interviews; the hire recommendation; internal notes; and, for the Owner, anonymisation.
-- **My interviews.**
-- **Access and settings** (Owner only): grant and revoke recruitment roles, the recruitment settings, and the record of applicant emails.
-
-The tab appears only for the Owner, people holding a recruitment role, and interview panel members. The planned-workspaces note on the Owner's overview now points to it.
-
-**Notifications.** Every email to an applicant is individual and recorded in `recruitment_outbox`; there is no bulk sending.
-- **Emails sent:** application received, assessment received, interview invitation and rescheduling, not selected, closed, offer, and the assessment reminder (off by default).
-- **Emails never include** scores or rankings.
-- **Sign-in link emails** are stored with the link removed.
-- **Staff alerts** about new applications go only to the vacancy's team.
-
-**Scheduled work (every 5 minutes, existing cron).** Each run expires up to 3 overdue attempts and scores 1 waiting attempt. One claim on a compare-and-set means only one scorer works on an attempt at a time. Reminders go out in the morning, only if the Owner has switched them on, and at most once per application.
-
-## 2. Files
-
-New:
-- `migrations/0019_recruitment.sql`
-- `src/server/lms/recruitment.ts`: pure rules (stages, permissions, rubric checks, combining, ranking, auto-marking, reply validation)
-- `src/server/lms/recruitment-ai.ts`: prompts, policy and `scoreAttempt`
-- `src/server/lms/data/recruitment.ts`: all SQL
-- `src/server/lms/routes/careers.ts`: public and applicant routes
-- `src/server/lms/routes/recruitment.ts`: staff routes and `recruitmentTick`
-- `app/careers/page.tsx`, `app/careers/careers-client.tsx`, `app/careers/apply/page.tsx`, `app/careers/apply/apply-client.tsx`
-- `app/app/recruitment-admin.tsx` (staff workspace and interview views), `app/app/recruitment-templates.ts`
-- `tests/recruitment.test.ts` (REC.1–REC.16)
-- `docs/RECRUITMENT_IMPLEMENTATION_REPORT.md` (this report)
-
-Changed:
-- **Server:**
-  - `src/server/lms/index.ts`: registers the routes;
-  - `permissions.ts`: the recruitment area and its route rows;
-  - `retention.ts`: three categories and a not-automated entry;
-  - `routes/coursework.ts`: exports `readCapped`;
-  - `src/server/cron.ts`: calls `recruitmentTick`;
-  - `src/server/schema-version.ts`: expected migration 0019.
-- **Frontend:**
-  - `app/app/admin.tsx`: the recruitment tab;
-  - `app/app/instructor.tsx`: an Interviews tab shown only to panel members;
-  - `app/app/admin-home.tsx`: the HR note;
-  - `app/site-parts.tsx`: footer link;
-  - `app/sitemap.ts`.
-- **Database tooling:**
-  - `scripts/db/rollback.mts`: compatibility entry for 0019 with two read-only checks;
-  - `scripts/db/anonymise.mts`: a rule for every new table and column, and the new append-only triggers handled in the isolated copy only;
-  - `scripts/db/classification.mts`: backup class for every new table;
-  - `db/schema.expected.json`: regenerated;
-  - `docs/lms/API.md`: regenerated.
-- **Tests, updated for the new migration and not weakened:**
-  - migration and trigger lists in `db-preflight`, `db-recovery`, `db-gate`, `stage3b-gates`, `stage3c-staging`, `stageB-catalogue`, `stageD-pricing`, `stageD1-integrity` and `stageE4-payment-race`. The placeholder "future" migration moved from 0019 to 0020.
-  - `db-anonymise`: the re-created protective trigger count is now 8.
-  - `lms7`: the public careers routes are listed explicitly, and the test now also requires every `/api/careers/me*` route to refuse requests without an applicant session.
-  - `stage3c-staging`: the upgrade rehearsal now expects the 23 new, empty recruitment tables.
-  - `db-preflight`: expects the two applicant short-lived tables in the disposable class, and the new record tables as institutional.
-
-## 3. Migrations
-
-One migration: `0019_recruitment.sql`. It is **additive**: 23 new tables, their indexes and 4 append-only triggers (no update or delete on `assessment_scores` and `recruitment_stage_history`). No existing table is altered. It holds no data changes and no UPDATE statements; `npm run db:check` passes. It was applied only to local test databases and the local preview database. Rollback: an older Worker would leave careers unreachable, so the rollback tool asks for two read-only checks before going below 0019 (open applications, assessments in progress).
-
-## 4. Endpoints
-
-**Public:**
-- `GET /api/careers/vacancies`
-- `GET /api/careers/vacancies/:slug`
-- `GET /api/careers/programmes`
-- `POST /api/careers/link`
-- `POST /api/careers/verify`
-- `POST /api/careers/logout`
-
-**Applicant session only** (`/api/careers/me…`):
-- the profile;
-- applications: create, read, update, documents (upload and delete), submit, withdraw, review request;
-- the assessment: read, start, answers, submit.
-
-**Staff** (`/api/app/recruitment/…`, 37 routes, area "recruitment", every handler checks the grant and the team):
-- me, access (grant and revoke), policy, options;
-- vacancies (list, create, read, edit, status, team, new assessment version, rankings);
-- assessments (save, activate);
-- applications (list, read, document, stage, notes, override, rescore, interviews, hire);
-- reviews (resolve);
-- interviews (edit, read, evaluation), my-interviews;
-- decisions (list, decide);
-- reports and export;
-- outbox;
-- anonymising an applicant.
-
-The full list is in `docs/lms/API.md`.
-
-## 5. AI provider and cost
-
-**Provider.** The existing Workers AI binding (`AI`) and model `@cf/meta/llama-3.1-8b-instruct-fast`, called through the existing `runModel`. No new provider, key or paid service was added, and **AI scoring has not run in production**. Locally it was exercised only against a mock model in the tests. Until the Worker with this code is deployed and the Owner publishes a vacancy, scoring is a **tested prototype, not an operating service**.
-
-**Cost per application.** An application with five written answers makes about six calls: five item calls (about 900 input and 150 output tokens each) and one summary call (about 2,000 input and 400 output tokens). That is roughly 6,500 input and 1,150 output tokens, about 67 neurons, or **about US$0.0007 per application** at Cloudflare's published rate for this model ($0.045 per million input tokens and $0.384 per million output tokens).
-
-**Daily cap and free allowance.** The cap is 150 AI calls a day by default, about 25 applications, which is about 1,700 neurons. Workers AI includes 10,000 free neurons a day per account. That allowance is **shared with the student Revision Assistant**, so the cap keeps recruitment well inside it.
-- When the day's cap is used up, the attempt waits, and the 5-minute schedule scores it once the next day's allowance starts.
-- The Owner can change the cap. A cap of 0 switches AI scoring off: written answers are then flagged "AI unavailable" and people score them.
-
-**What reaches AI.** Only the assessment answers, the question and the scoring guide. The prompt fences the answer as untrusted data. CVs, documents, contact details and names are never sent.
-
-## 6. Permission changes
-
-- A new area, `recruitment`, that is **not** part of any administrator group's areas, so no group gains access. Each handler checks the Owner, or an active grant, and team membership.
-- New table `recruitment_access`. Grants and revocations are Owner-only, need an authenticator-verified session, need a reason, and are audited.
-- Instructors can reach only `my-interviews`, `interviews/:id` and their own evaluation, and only for interviews they sit on.
-- **No existing administrator received any new access.** HR access is not operational until the Owner grants it to named people.
-
-## 7. Tests
-
-`tests/recruitment.test.ts` covers REC.1–REC.17 (17 of 17 pass). It runs the real Worker on an isolated local D1 and R2, with mocked email and a mocked Workers AI model:
-- REC.1: recruitment is closed to Super, unassigned and group administrators without an Owner grant.
-- REC.2: catalogue programme options (9 published by default; drafts only with the Owner's switch; 22 distinct).
-- REC.3: the vacancy lifecycle and publish rules, all audited.
-- REC.4: the public catalogue, its filters, and that drafts, closed and expired vacancies are never offered.
-- REC.5: a complete instructor application, including programme evidence snapshots, the CV, an upload with the wrong content (rejected) and consent.
-- REC.6: applicants see only their own records, never scores, rankings or notes; applicant and staff sessions are separate.
-- REC.7: scoring with the vacancy's own weights, with evidence and versions recorded. The AI never sees the name, email or location, and answer keys and guides never reach the applicant.
-- REC.8: incomplete, unreadable and injected answers are flagged for human review.
-- REC.9: ranking per vacancy and version, with the tie-break; reviewers see only their own vacancies.
-- REC.10: a human override is a new row with a reason; the AI row cannot be edited.
-- REC.11: stage rules by role, reasons and history; interviewers see only their own interview.
-- REC.12: a manager recommends; only the Owner approves (with the authenticator code); the existing invitation is created, with no account until it is accepted.
-- REC.13: reports with filters and scope; the export needs the code and escapes formulas.
-- REC.14: anonymisation.
-- REC.15: the pure rules.
-- REC.16: 0019 applies over 0018 and keeps existing records.
-- REC.17: a daily cap of 0 hands written answers to people (no model call); the stored link email holds no link; applicant emails carry no score.
-
-Not covered by an automated test: a concurrent second scorer (the guard is a compare-and-set on `score_status`, checked by code review) and the next-day retry after the cap is used up.
-
-Full-suite results, lint, type checks, build, CSP, secret scan, `db:check` and the bundle size are recorded in §11.
-
-## 8. Security
-
-- No second authentication system. Applicant links and sessions are separate, hashed, single-purpose tokens:
-  - the cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and scoped to `/api/careers`;
-  - links expire in 30 minutes and work once; sessions last 2 hours.
-- Every change request is checked for the same origin (CSRF protection). Link requests use Turnstile and rate limits, and the answer is the same whatever the address, so it does not reveal who has applied.
-- **Prompt injection.**
-  - Answers are fenced as untrusted data and the rules tell the model to ignore instructions inside them.
-  - Any score must be supported by quotes that really appear in the answer.
-  - Suspected injection is flagged for a person, never trusted.
-  - Scores outside the question's range are clamped and flagged.
-- Server-side permission checks on every route, a team scope on every record and Owner-only sensitive actions. Publishing, grants, the policy, export, hiring decisions and anonymisation also need an authenticator-verified session.
-- Append-only scores and stage history (database triggers), and audit entries for every staff action, including each document opened.
-- Uploads are checked for extension, size and real content type, stored under private keys and served only to the team.
-- **Retention policy:**
+- **Applicant access.** A separate, single-purpose system that creates no accounts:
+  - hashed one-time links that expire after 30 minutes;
+  - a 2-hour applicant session, `HttpOnly; Secure; SameSite=Strict`, limited to `/api/careers`;
+  - Turnstile, and rate limits per IP and per address;
+  - the same answer whatever the address, so it reveals nothing about who has applied.
+- **Requests.** Same-origin checks on every change request (CSRF protection), and a rate limit on assessment autosave.
+- **Permissions.** Checked on the server for every route and every record (team scope). Sensitive actions also need an authenticator-verified session: publishing, grants, settings, export, hiring decisions and anonymisation.
+- **Prompt injection and AI safety:**
+  - Answers are fenced as untrusted data, and the rules tell the model never to follow instructions inside them.
+  - Evidence must be real quotes from the answer.
+  - Suspected injection is flagged for a person.
+  - The AI never receives CVs, documents, names, contact details or location.
+  - The AI has no tools and no database access. It only returns text, which the server checks.
+- **Records.** Scores, stage history and ranking snapshots are append-only. Every staff action is audited, including each document download.
+- **Files.** Private R2 keys, checks on extension, size and real content type, and downloads only through permission-checked routes. There are no predictable public URLs.
+- **Logs and email.** No AI prompts or candidate data go to logs. Applicant emails never include scores, rankings or reviewer comments.
+- **Retention:**
   - applicant link and session clean-up: on;
-  - clean-up of the email record: off (default 365 days, minimum 90) until the Owner approves;
-  - applicant records: never deleted automatically. The Owner anonymises them once every application is closed or decided. Anonymising removes personal details, answers, documents, sessions and the email record; the staging copy is anonymised the same way.
+  - clean-up of the email record: off until you approve it;
+  - unsuccessful applicants: never deleted automatically. The Owner can anonymise a person once all their applications are closed or decided.
 
-## 9. Limitations (honest status)
+## 14. Email integration status
 
-- **AI scoring:** a tested prototype (mock model), not an operating service (§5). Accuracy and fairness have not been measured on real answers. The Owner should review the first real evaluations before relying on rankings.
-- **HR access:** not operational until the Owner grants roles. Today only the Owner can use the workspace.
-- **Live vacancies:** none. The careers page shows an empty state until a vacancy is published.
-- **Emails:** applicant emails use the existing Resend integration. They were tested against a mock only; none were sent.
-- **Document uploads:** need R2 to be activated in production (a separate, gated decision). Until then, applicants give links instead.
-- **Interviews:** times are proposed and confirmed by email. There is no calendar integration or video-meeting creation.
-- **Not built:** bias auditing across groups (no protected characteristics are collected, by design), offer letters as documents, and reference collection.
-- **Duplicate check:** the duplicate-account check at approval is by email only.
+- **Provider.** Uses the existing Resend integration.
+- **Not tested live.** Only tested against a **mock** in this workspace. **No recruitment email has been sent.**
+- **New switch, off by default** (new brief): "Send recruitment emails to applicants". While it is off, every status email is recorded as **held** and not sent. Each kind (application received, assessment invitation and reminder, assessment completed, shortlisted, interview invitation and rescheduling, additional information, offer issued and accepted, unsuccessful, withdrawn, closed) can also be switched off on its own.
+- **Exception: sign-in links.** These always go out, because without one an applicant cannot reach their application.
+- **The existing staff invitation.** It is sent only when you explicitly approve a hire.
 
-## 10. Production changes
+## 15. File upload and storage implementation
 
-**Zero.** No deployment, no production D1 migration, no secret or configuration change, no DNS change, no production authentication change, no vacancy published, no email sent, no account or invitation created, no AI provider connected, no paid usage. The workspace also contains other changes not yet approved for production. **Do not deploy the whole workspace.** Recruitment needs its own reviewed release and migration 0019 applied through the gated procedure.
+- **Applicant documents.** CV, certificates, portfolio, references and work samples. Allowed types are PDF, DOC, DOCX, PNG and JPG, up to 10 MB each and 8 per application. Content must match the extension.
+- **Interview evaluation documents** (new brief). Up to 10 per interview, uploaded by the team or panel. They are never shown to the applicant.
+- **Storage.** The existing R2 `BUCKET` binding, under `recruitment/<application>/…`. **R2 is not activated in production.** Until it is, applicants give links instead of uploading files.
 
-## 11. Verification
+## 16. Automated test results
 
-- **Full suite:** 497 tests, run once on this workspace, with 6 failures:
-  - two known failures that were there before this work and are unrelated: "3B.1 staging configuration … account_id is not pinned", and a backup-shipping test that hard-codes the November folder (`/2026/11/`) and fails since December;
-  - one failure I caused myself: I stopped a local process during the run, which broke an owner-transition test;
-  - three test expectations that needed updating for 0019. I updated them and re-ran those files: `db-anonymise`, `owner-transition`, `stage3c-staging` (25 of 25 pass), `recruitment` (17 of 17), `db-gate` (14 of 14).
+- **`tests/recruitment.test.ts`: 26 of 26 pass** (REC.1–REC.26). It runs the real Worker on an isolated local D1 and R2, with mocked email and a mocked Workers AI. The new tests (REC.18–26) cover:
+  - categories, duplication, archiving and vacancy history;
+  - more information requested and resubmitted, appeals, and extra-time accommodations;
+  - an AI outage: retry, then hand-off to people, with no invented score; ranking history that cannot be edited; ranking filters that do not renumber;
+  - interview questions and evaluation documents, limited to the panel and team and audited;
+  - emails held until the switch is on, and per-kind switches;
+  - AI-drafted questions that are validated, never saved, limited to managers and draft versions, and capped;
+  - "offer prepared", the Owner's rejection, and the offer-declined rules;
+  - direct API attempts by students, unassigned instructors, unauthorised administrators, signed-out callers, other sites and link floods;
+  - `/career` unlisted and not indexed.
+- **Earlier tests (REC.1–17)** still cover: closed access, catalogue options, the vacancy lifecycle, the public catalogue, a full application, applicant isolation, scoring with keys hidden from applicants, flagging, ranking with ties, overrides, stage rules, hiring through the existing invitation, reports and export, anonymisation, the pure rules, the migration, and the AI cap.
+- **Not covered by an automated test:** a concurrent second scorer (guarded by compare-and-set and checked by code review) and the next-day retry after the cap is used up.
+- **Full suite:** see §21.
+
+## 17. Build and bundle measurements
+
 - **Lint and type checks** (app and Worker): clean.
-- **`npm run build`:** passes, with `/careers` and `/careers/apply` built as static pages; CSP check passes (33 pages).
+- **`npm run build`:** passes, with `/career` and `/career/apply` as static pages. The CSP check passes (33 pages).
 - **Secret scan:** passes. **`db:check`:** passes (19 migration files). **API docs:** regenerated.
-- **Worker bundle:** 445.7 KiB minified, within the internal 512 KiB budget (370,175 bytes before recruitment).
-- **Local preview** (wrangler dev on a local database with demonstration data; nothing remote): the careers page at desktop and mobile size, the instructor filter, signed-out apply, the applicant hub and status, the Owner workspace (overview, vacancies, vacancy editor with ranking, applications, a scored application with evidence, interviews, access and settings) and the instructor interview evaluation.
-  - No horizontal overflow at any size.
-  - An administrator without a grant sees no recruitment tab, and the API refuses them (403).
-  - The only console messages were the CSP report-only notice, the expected 401 from the signed-out check, the Turnstile script being unreachable in this sandbox, and an existing owner-console 403 for the audit summary.
+- **Worker bundle:** **465.3 KiB** minified, against the internal 512 KiB budget. It was 361.5 KiB before recruitment.
+- **Local preview:**
+  - No horizontal overflow at desktop or mobile size.
+  - An administrator without a grant sees no tab and gets 403 from the API.
+  - `out/career/index.html` carries `noindex, nofollow`, no other page links to it, and it is not in `sitemap.xml`.
+
+## 18. Known limitations
+
+- **AI is not operating** (§8). Its accuracy and fairness have not been measured on real answers. Review the first real evaluations before relying on rankings.
+- **No HR access yet.** None exists until you grant it, so today only you can use the workspace.
+- **Emails** are held until you switch them on, and the email service has not been verified in production.
+- **Uploads** need R2 to be activated in production.
+- **Interviews** have no calendar or video-meeting integration; times are agreed by email.
+- **Not built:** bias auditing across groups (no protected characteristics are collected, by design), offer letters as documents, and reference collection forms.
+- **Duplicate check.** At hire approval, existing accounts are detected by email only.
+- **Programme count.** The catalogue holds 22 programmes, not 30 (§1).
+
+## 19. Outstanding Owner decisions
+
+1. **Deployment.** Approve a separate recruitment release and apply 0019 through the gated procedure. **Do not deploy the whole workspace**: it contains other unapproved work.
+2. **People.** Who should receive recruitment manager or reviewer roles, including any Super Admin.
+3. **Emails.** When to switch recruitment emails on, after verifying Resend in production, and whether any kind should stay off.
+4. **Uploads.** Whether to activate R2 in production.
+5. **Retention.** The schedule for the email record and for anonymising unsuccessful applicants. Both are off now.
+6. **Pay.** Wording to approve for any vacancy.
+7. **AI.** Whether to keep the daily cap at 150, and review of the first real AI evaluations.
+8. **Migration.** Keep the revised single 0019, or split the additions into 0020.
+9. **Position transfer.** Approve or adjust the design in `RECRUITMENT_POSITION_TRANSFER_DESIGN.md` before any build.
+
+## 20. Confirmation that production was not modified
+
+None of the following happened:
+- deployment;
+- production D1 access or migration;
+- change to secrets, DNS, Owner identity or production configuration;
+- email sent to a real applicant;
+- vacancy published;
+- staff account or invitation created;
+- AI provider connected;
+- payment;
+- paid service.
+
+Everything ran on local, disposable databases and mocked services.
+
+## 21. Full-suite run
+
+**506 tests: 504 pass, 2 fail.** Both failures were there before this work and are unrelated to recruitment:
+- "3B.1 staging configuration … account_id is not pinned";
+- a backup-shipping test that hard-codes the November folder (`/2026/11/`) and has failed since December.
+
+**There are no new failures.** I updated some existing tests for the revised 0019 and the new behaviour, without weakening them:
+- migration and trigger lists;
+- the anonymisation trigger count (now 10);
+- staging-rehearsal table lists;
+- REC.7: an applicant's own "competencies" field is now named `capabilities` in the API, so it isn't confused with assessment scores;
+- REC.11: the applicant email kind is now `not_selected`;
+- REC.12: a recommendation now moves the application to "offer prepared";
+- the application-received email is now held by default.
