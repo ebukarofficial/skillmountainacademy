@@ -7,7 +7,7 @@ import { ok, requireStrongAuth, route } from "../api";
 import { mfaKeyUsable } from "../mfa-crypto";
 import { CATEGORIES, cleanSettings, LAST_RUN_KEY, loadSettings, NOT_AUTOMATED, saveSettings, type LastRun } from "../retention";
 import { getSetting } from "../data/engagement";
-import { policyFor } from "../session-policy";
+import { mfaEnforced, policyFor } from "../session-policy";
 
 route("GET", "/api/app/admin/settings/retention", ["admin"], async (c) => {
   const settings = await loadSettings(c.db);
@@ -18,7 +18,7 @@ route("GET", "/api/app/admin/settings/retention", ["admin"], async (c) => {
     security: {
       ipHashKey: await ipKeySource(c.env), // "secret" (recommended), "d1", "ephemeral" or "missing"; never the key itself
       mfaConfigured: await mfaKeyUsable(c.env.MFA_ENCRYPTION_KEY),
-      mfaEnforced: c.env.MFA_ENFORCE_ADMINS === "true",
+      mfaEnforced: mfaEnforced(c.env),
       sessions: { student: policyFor("student", c.env), instructor: policyFor("instructor", c.env), admin: policyFor("admin", c.env) },
     },
   });

@@ -6,7 +6,7 @@ import { ipPseudonym } from "../privacy";
 import { audit, canSignIn, deleteSession, isApproved, logError, sessionWithUser, touchSession, type Role, type SessionRow, type User } from "./data/users";
 import { adminMay, areaFor, isOwner, type OwnerRef } from "./permissions";
 import { getOwnerPolicy, resolveOwner, type OwnerState } from "./data/owner";
-import { MFA_PENDING_MINUTES, policyFor, type SessionPolicy } from "./session-policy";
+import { MFA_PENDING_MINUTES, mfaEnforced, policyFor, type SessionPolicy } from "./session-policy";
 
 export type Ctx = {
   req: Request; env: AppEnv; exec: ExecutionContext; url: URL; params: Record<string, string>;
@@ -125,9 +125,9 @@ export async function handleLms(req: Request, env: AppEnv, exec: ExecutionContex
     // Administrator two-step sign-in: a session that has not passed the authenticator code can do nothing else.
     if (auth.session?.mfa_pending && !MFA_PENDING_PATHS.test(url.pathname))
       throw new ApiError(403, "mfa_required", "Enter the code from your authenticator app to finish signing in.");
-    // Two-step sign-in required: for every administrator when MFA_ENFORCE_ADMINS is on, and always for an administrator
+    // Two-step sign-in required: for every administrator when enforced (mfaEnforced: on by default once MFA_ENCRYPTION_KEY is set), and always for an administrator
     // whose factor was reset (users.mfa_required) until they enrol again.
-    const mustEnrol = user.role === "admin" && !auth.session?.mfa_verified_at && !auth.session?.legacy && (env.MFA_ENFORCE_ADMINS === "true" || Number(user.mfa_required) === 1);
+    const mustEnrol = user.role === "admin" && !auth.session?.mfa_verified_at && !auth.session?.legacy && (mfaEnforced(env) || Number(user.mfa_required) === 1);
     if (mustEnrol && !MFA_SETUP_PATHS.test(url.pathname))
       throw new ApiError(403, "mfa_setup_required", "Set up two-step sign-in with an authenticator app to use administration.");
     // Administrator permission groups (default deny for scoped groups). The owner may do everything.

@@ -21,7 +21,7 @@ import { ALL, clearCookie, ok, publicRoute, route, SESSION_COOKIE } from "../api
 import { audit, canSignIn, isApproved, logError, consumeToken, revokeTokens, createSession, createToken, createUser, deleteSession, deleteUserSessions, getUser, getUserByEmail, recordActivity, updateUser, type User } from "../data/users";
 import { activeFactor } from "../data/mfa";
 import { areasFor, ownerEmail } from "../permissions";
-import { ACTIVITY_THROTTLE_SECONDS, policyFor } from "../session-policy";
+import { ACTIVITY_THROTTLE_SECONDS, mfaEnforced, policyFor } from "../session-policy";
 import { selfView } from "../views";
 import { newStaffNo } from "../ids";
 import { getOwnerRecord } from "../data/owner";
@@ -227,8 +227,8 @@ route("GET", "/api/me", ALL, async (c) => {
       expiresAt: new Date(Math.min(Date.parse(s.expires_at), Date.parse(s.created_at) + p.absoluteHours * 3600_000)).toISOString(),
     } : null,
     mfa: c.user.role === "admin" ? {
-      enabled: !!mfa, pending: !!s?.mfa_pending, enforced: c.env.MFA_ENFORCE_ADMINS === "true",
-      setupRequired: c.env.MFA_ENFORCE_ADMINS === "true" && !s?.mfa_verified_at && !s?.legacy,
+      enabled: !!mfa, pending: !!s?.mfa_pending, enforced: mfaEnforced(c.env),
+      setupRequired: mfaEnforced(c.env) && !s?.mfa_verified_at && !s?.legacy,
     } : null,
     admin: c.user.role === "admin" ? { role: c.user.admin_role ?? null, applied: c.effectiveAdminRole, owner: c.isOwner, areas: areasFor(c.effectiveAdminRole, c.isOwner) } : null,
   });

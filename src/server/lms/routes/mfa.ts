@@ -23,6 +23,7 @@ import { accountChangeRefusal, canManageAdmins } from "../permissions";
 import { isBootstrapped } from "../data/owner";
 import { newSessionToken, sessionCookie } from "./auth";
 import { siteUrl } from "../../env";
+import { mfaEnforced } from "../session-policy";
 
 const PER_ACCOUNT = 5;      // code attempts per account per 10 minutes
 const PER_ADDRESS = 20;     // code attempts per network address per 10 minutes
@@ -57,7 +58,7 @@ async function notify(c: Ctx, userId: string, title: string, text: string) {
 route("GET", "/api/auth/mfa/status", ["admin"], async (c) => {
   const f = await getFactor(c.db, c.user.id);
   return ok({ configured: await mfaKeyUsable(c.env.MFA_ENCRYPTION_KEY), enabled: f?.status === "active", pendingSetup: f?.status === "pending",
-    recoveryCodesLeft: f?.status === "active" ? await recoveryLeft(c.db, c.user.id) : 0, enforced: c.env.MFA_ENFORCE_ADMINS === "true" });
+    recoveryCodesLeft: f?.status === "active" ? await recoveryLeft(c.db, c.user.id) : 0, enforced: mfaEnforced(c.env) });
 });
 
 route("POST", "/api/auth/mfa/setup", ["admin"], async (c) => {

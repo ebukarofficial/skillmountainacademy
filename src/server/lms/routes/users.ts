@@ -10,6 +10,7 @@ import { adminView, selfView } from "../views";
 import { sendSignInLink } from "./auth";
 import { newStaffNo, newStudentNo } from "../ids";
 import { ruleFor } from "../institution";
+import { Repo } from "../../repo";
 
 const ROLES: Role[] = ["student", "instructor", "admin"];
 
@@ -192,6 +193,23 @@ route("PATCH", "/api/app/admin/users/:id", ["admin"], async (c) => {
   if (accessChange) await c.audit("staff.access_changed", "user", u.id, { reason, authority: c.isOwner ? "owner_direct" : "group",
     from: { status: u.status, role: u.role, adminRole: u.admin_role ?? null }, to: { status: patch.status ?? u.status, role: patch.role ?? u.role, adminRole: adminRole ?? (becameAdmin ? "reporting" : u.admin_role ?? null) } });
   return ok({ user: adminView((await getUser(c.db, u.id))!) });
+});
+
+// Prompt 03: sign a person out of every device without suspending them (a lost phone, a shared computer). Their sessions
+// end at once; they can sign in again with a new email link (and the authenticator code, for administrators). Same
+// authority rules as suspension: the owner's account only by the owner; administrators only by the owner or a Super
+// Administrator, with a session that passed the authenticator code. Rate limited per actor and audited.
+route("POST", "/api/app/admin/users/:id/sign-out", ["admin"], async (c) => {
+  await new Repo(c.db).limitOrThrow(`admin-signout:${c.user.id}`, 30, 3600);
+  const u = await getUser(c.db, c.params.id);
+  if (!u) throw notFound("That user");
+  if (u.id === c.user.id) throw new ApiError(400, "self", "Use \"Sign out everywhere\" in your own profile instead.");
+  const why = accountChangeRefusal(c.user, u, c.owner, await isBootstrapped(c.db));
+  if (why) { await c.audit("admin.signout_refused", "user", u.id, { why }); throw new ApiError(403, "forbidden", why); }
+  if (u.role === "admin") await requireStrongAuth(c, "admin.sign_out_user", u.id);
+  const ended = await deleteUserSessions(c.db, u.id);
+  await c.audit("user.signed_out_everywhere", "user", u.id, { sessionsEnded: ended, by: "admin" });
+  return ok({ sessionsEnded: ended });
 });
 
 route("POST", "/api/app/admin/users/:id/invite", ["admin"], async (c) => {

@@ -26,7 +26,7 @@ export interface AppEnv {
   OWNER_EMAIL?: string;           // Stage 2B/2C: the platform owner; bound to one account at the owner's one-time set-up
   IP_HASH_STRICT?: string;        // Stage 2B: "true" = refuse to run without IP_HASH_SALT (recommended once the secret is set)
   // Stage 2 session and MFA switches (plain vars). Unset = today's behaviour for staff; see docs/SMA_STAGE_2C_FINAL_SECURITY_GATE.md.
-  MFA_ENFORCE_ADMINS?: string;    // "true" = every administrator must set up an authenticator app before using the dashboard
+  MFA_ENFORCE_ADMINS?: string;    // Prompt 03: administrators must use two-step sign-in whenever MFA_ENCRYPTION_KEY is set; "false" opts out
   ADMIN_IDLE_MINUTES?: string;    // e.g. "15"
   ADMIN_SESSION_HOURS?: string;   // absolute administrator session lifetime, e.g. "12"
   INSTRUCTOR_IDLE_MINUTES?: string; // e.g. "60"
