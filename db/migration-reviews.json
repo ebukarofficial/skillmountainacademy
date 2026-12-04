@@ -58,5 +58,11 @@
     "reviewedBy": "Claude (Stage E.4 engineering review, 28 Nov 2026)",
     "reviewedAt": "2026-11-28",
     "summary": "Adds nullable evidence/outcome columns and a version counter (default 0) to payment_attempts, and seven triggers. The three triggers that write data change only the new columns of payment_attempts: the version counter after any update, and the outcome ('paid' or 'reconcile') when a payment row is inserted. The migration itself updates no row; no existing value (attempt, payment, instalment, order) is overwritten. The other triggers only refuse unsafe changes (an unsettled release, a checkout for a paid or unreconciled part, removing an outcome, un-paying an instalment). 0014 was never applied in production."
+  },
+  "0021_catalogue_was_price.sql": {
+    "sha256": "643c1873a61387ee9e2f2dc84ce84b2d23fffffa17cb5663c1e65b2a242da67d",
+    "reviewedBy": "Claude (Prompt 06 engineering review, 4 Dec 2026)",
+    "reviewedAt": "2026-12-04",
+    "summary": "Adds a nullable was_kobo column to programme_drafts. The UPDATE only fills that new column on existing drafts (WHERE was_kobo IS NULL) with the live crossed-out price when the draft's local tuition equals the live tuition, which is what the previous publish rule would have kept. No live programme, price, order or payment row is changed; drafts are never public."
   }
 }

@@ -1,5 +1,5 @@
 {
-  "migration": "0020_operations.sql",
+  "migration": "0021_catalogue_was_price.sql",
   "migrations": [
     "0001_init.sql",
     "0002_seed_programmes.sql",
@@ -20,7 +20,8 @@
     "0017_execution_fencing.sql",
     "0018_payment_reconciliation.sql",
     "0019_recruitment.sql",
-    "0020_operations.sql"
+    "0020_operations.sql",
+    "0021_catalogue_was_price.sql"
   ],
   "schema": [
     {
@@ -531,7 +532,7 @@
       "type": "table",
       "name": "programme_drafts",
       "tbl_name": "programme_drafts",
-      "sql": "CREATE TABLE programme_drafts (\n  slug TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  school_slug TEXT NOT NULL REFERENCES schools(slug),\n  blurb TEXT,\n  description TEXT,\n  learn_json TEXT NOT NULL DEFAULT '[]',\n  curriculum_json TEXT NOT NULL DEFAULT '[]',\n  final_project TEXT,\n  training_months INTEGER NOT NULL CHECK (training_months BETWEEN 1 AND 24),\n  internship_months INTEGER NOT NULL CHECK (internship_months BETWEEN 0 AND 12),\n  price_usd_cents INTEGER CHECK (price_usd_cents IS NULL OR price_usd_cents > 0),\n  price_kobo INTEGER CHECK (price_kobo IS NULL OR price_kobo > 0),\n  level TEXT,\n  audience TEXT,\n  full_payment_only INTEGER NOT NULL DEFAULT 0,\n  position INTEGER NOT NULL DEFAULT 0,\n  source TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  updated_by TEXT\n)"
+      "sql": "CREATE TABLE programme_drafts (\n  slug TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  school_slug TEXT NOT NULL REFERENCES schools(slug),\n  blurb TEXT,\n  description TEXT,\n  learn_json TEXT NOT NULL DEFAULT '[]',\n  curriculum_json TEXT NOT NULL DEFAULT '[]',\n  final_project TEXT,\n  training_months INTEGER NOT NULL CHECK (training_months BETWEEN 1 AND 24),\n  internship_months INTEGER NOT NULL CHECK (internship_months BETWEEN 0 AND 12),\n  price_usd_cents INTEGER CHECK (price_usd_cents IS NULL OR price_usd_cents > 0),\n  price_kobo INTEGER CHECK (price_kobo IS NULL OR price_kobo > 0),\n  level TEXT,\n  audience TEXT,\n  full_payment_only INTEGER NOT NULL DEFAULT 0,\n  position INTEGER NOT NULL DEFAULT 0,\n  source TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  updated_by TEXT\n, was_kobo INTEGER)"
     },
     {
       "type": "index",
