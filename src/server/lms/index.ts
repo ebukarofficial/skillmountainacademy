@@ -23,4 +23,5 @@ import "./routes/careers";
 import "./routes/recruitment";
 import "./routes/ops";
 import "./routes/site-content";
+import "./routes/payment-ops";
 export { handleLms } from "./api";

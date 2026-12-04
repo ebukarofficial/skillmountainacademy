@@ -44,6 +44,7 @@ export const CLASSIFICATION: Record<string, TableClass> = {
   execution_fences: { class: "security", note: "proof that an approved action committed, one row per committed run (Stage E.2)" },
   instalments: { class: "financial" },
   payments: { class: "financial" },
+  payment_exceptions: { class: "financial" },
   webhook_events: { class: "financial", note: "payment-provider events already processed (prevents double crediting)" },
   holds: { class: "financial", note: "timed price holds" },
   programme_admissions: { class: "admissions", seeded: true },

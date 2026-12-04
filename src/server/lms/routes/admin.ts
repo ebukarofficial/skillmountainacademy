@@ -149,8 +149,8 @@ route("GET", "/api/app/admin/orders", ["admin"], async (c) => {
   const rows = await ordersList(c.db, { status: st && ["pending", "part_paid", "paid", "cancelled"].includes(st) ? st : undefined, q: c.url.searchParams.get("q")?.slice(0, 80) || undefined, ...page(c.url, 200) });
   const inst = await orderInstalments(c.db, rows.map((r) => r.id));
   return ok({ orders: rows.map((o) => ({ id: o.id, reference: o.reference, createdAt: o.created_at, programme: progName(o.programme_slug), plan: o.plan, method: o.method, totalNaira: naira(o.total_kobo), paidNaira: naira(o.paid_kobo),
-    outstandingNaira: naira(o.total_kobo - o.paid_kobo), status: o.status, name: `${o.first_name} ${o.surname ?? ""}`.trim(), email: o.email, phone: o.phone, accountId: o.account_id,
-    parts: inst.filter((i) => i.order_id === o.id).map((i) => ({ seq: i.seq, naira: naira(i.amount_kobo), due: i.due_date, status: i.status })) })) });
+    outstandingNaira: naira(o.total_kobo - o.paid_kobo), status: o.status, expiredAt: o.expired_at ?? null, name: `${o.first_name} ${o.surname ?? ""}`.trim(), email: o.email, phone: o.phone, accountId: o.account_id,
+    parts: inst.filter((i) => i.order_id === o.id).map((i) => ({ seq: i.seq, naira: naira(i.amount_kobo), due: i.due_date, extendedTo: i.extended_to ?? null, status: i.status })) })) });
 });
 
 // Admin confirms a bank transfer for one part. Same effect as a Paystack payment (and creates the account on the first part).

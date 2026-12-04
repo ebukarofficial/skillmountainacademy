@@ -140,6 +140,12 @@ const TABLE: [string, string, Area][] = [
   // Stage D.1.1: Finance reconciles uncertain Paystack checkout attempts (release also needs the authenticator code).
   ["GET", "/api/app/admin/payments/attempts", "finance"], ["POST", "/api/app/admin/payments/attempts/:id/check", "finance"],
   ["POST", "/api/app/admin/payments/attempts/:id/release", "finance"],
+  // Prompt 09: payment exceptions, reconciliation, bank statement matching, extensions (Finance); children's enquiries (Admissions).
+  ["GET", "/api/app/admin/payments/exceptions", "finance"], ["POST", "/api/app/admin/payments/exceptions/:id/match", "finance"], ["POST", "/api/app/admin/payments/exceptions/:id/refund", "finance"],
+  ["POST", "/api/app/admin/payments/exceptions/:id/dismiss", "finance"],
+  ["GET", "/api/app/admin/payments/reconciliation", "finance"], ["GET", "/api/app/admin/payments/reconciliation/export", "finance"],
+  ["GET", "/api/app/admin/payments/open-parts", "finance"], ["POST", "/api/app/admin/orders/:reference/parts/:part/extension", "finance"],
+  ["GET", "/api/app/admin/children-enquiries", "admissions"], ["PATCH", "/api/app/admin/children-enquiries/:id", "admissions"],
   // Stage E: institution. "users" routes are further limited in their handlers to the owner, or a Super Administrator
   // the owner has authorised by policy. Approvals are "any" because each handler checks the specific authority
   // (requester, approver, owner); the department view shows a person only their own department.

@@ -17,6 +17,7 @@ import { programmeCourses, programmeLessons } from "../data/teaching";
 import { runModel, type ChatMessage } from "../ai-client";
 import { lagosDate, lagosToIso } from "../time";
 import { progressFor } from "./coursework";
+import { assertContentOpen } from "../payment-standing";
 
 export const DAILY_QUESTIONS = 20;
 // Revision modes (Stage 1 dashboard brief): how the assistant should help this time. Practice only: nothing is recorded
@@ -52,6 +53,7 @@ route("GET", "/api/app/student/assistant", ["student"], async (c) => {
 });
 
 route("POST", "/api/app/student/assistant", ["student"], async (c) => {
+  await assertContentOpen(c); // Prompt 09: paused while a part is more than 14 days overdue
   if (!c.env.AI) throw new ApiError(503, "not_configured", "The learning assistant is not switched on yet. Please message your instructor.");
   const b = await c.body();
   const ch = new Checker();

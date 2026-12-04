@@ -122,6 +122,8 @@ export const COMPAT: Record<string, MigrationCompat> = {
       remediation: "wait until no assessment is in progress before rolling back below 0019" }] },
   "0020_operations.sql": { olderWorker: "safe",
     areas: { schema: "additive operations tables only (backup_runs, ops_alerts)", data: "an older Worker simply stops taking the daily R2 backups and sending operations alerts; existing backups in R2 stay readable by scripts/ops/r2-backup.mts" } },
+  "0022_payment_operations.sql": { olderWorker: "safe",
+    areas: { schema: "new table payment_exceptions; nullable or defaulted columns on orders, instalments and children_enquiries", data: "an older Worker ignores the exception queue, expiry, overdue reminders, extensions and enquiry status; its own payment handling is unchanged" } },
   "0021_catalogue_was_price.sql": { olderWorker: "safe",
     areas: { schema: "one nullable column on programme_drafts (was_kobo)", data: "an older Worker ignores a crossed-out price saved on a draft and, when publishing, keeps its old rule (a price change clears the crossed-out price); live prices are unaffected" } },
 };
