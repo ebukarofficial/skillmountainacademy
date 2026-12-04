@@ -93,6 +93,7 @@ const TABLE: [string, string, Area][] = [
 
   ["GET", "/api/app/admin/users", "people"], ["GET", "/api/app/admin/users/:id", "people"],
   ["POST", "/api/app/admin/users", "users"], ["PATCH", "/api/app/admin/users/:id", "users"], ["POST", "/api/app/admin/users/:id/invite", "users"],
+  ["GET", "/api/app/admin/ops", "security"],
   ["POST", "/api/app/admin/users/:id/mfa-reset", "users"], ["POST", "/api/app/admin/users/:id/sign-out", "users"],
   ["GET", "/api/app/admin/settings/retention", "security"], ["PUT", "/api/app/admin/settings/retention", "security"],
 

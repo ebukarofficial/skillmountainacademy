@@ -5,7 +5,7 @@ import { FLAGS } from "../lib/config.ts";
 import { paystackMode, readiness, type AppEnv } from "./server/env";
 import { ApiError, fail, json } from "./server/http";
 import { Repo } from "./server/repo";
-import { runSchedule } from "./server/cron";
+import { recordCronFailure, runSchedule } from "./server/cron";
 import { handleRegister } from "./server/routes/register";
 import { handleChildrenEnquiry } from "./server/routes/children";
 import { handleGeo, handleQuote } from "./server/routes/geo";
@@ -82,6 +82,7 @@ export default {
 
   async scheduled(controller: ScheduledController, env: AppEnv, ctx: ExecutionContext): Promise<void> {
     recordEmailFailures(env);
-    ctx.waitUntil(runSchedule(env, new Date(controller.scheduledTime), controller.cron).then((r) => console.log("schedule", JSON.stringify(r))));
+    ctx.waitUntil(runSchedule(env, new Date(controller.scheduledTime), controller.cron).then((r) => console.log("schedule", JSON.stringify(r)))
+      .catch((e) => recordCronFailure(env, "job", e)));
   },
 } satisfies ExportedHandler<AppEnv>;

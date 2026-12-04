@@ -32,6 +32,12 @@ export interface AppEnv {
   INSTRUCTOR_IDLE_MINUTES?: string; // e.g. "60"
   INSTRUCTOR_SESSION_HOURS?: string; // absolute instructor session lifetime, e.g. "24"
   SHEET_WEBHOOK_URL?: string;
+  // Prompt 04 operations (plain variables; all optional):
+  D1_BACKUP?: string;             // "off" stops the daily in-Worker D1 backup to R2 (on whenever DB and BUCKET exist)
+  BACKUP_KEEP_DAILY?: string;     // daily copies kept (default 30)
+  BACKUP_KEEP_MONTHLY?: string;   // monthly copies kept (default 12)
+  ALERT_ERRORS_PER_HOUR?: string; // alert when more errors than this in an hour (default 20)
+  ALERT_EMAIL?: string;           // alert address (default: the first of ADMIN_EMAILS)
 }
 
 export const siteUrl = (env: AppEnv) => (env.SITE_URL || "https://skillmountainacademy.com").replace(/\/$/, "");

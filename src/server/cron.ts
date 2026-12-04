@@ -13,24 +13,39 @@ import { refreshRates } from "./routes/geo";
 import { payLink } from "./routes/payments";
 import { runLmsSchedule } from "./lms/schedule";
 import { recruitmentTick } from "./lms/routes/recruitment";
+import { backupTick } from "./ops/backup";
+import { alertTick } from "./ops/alerts";
+import { logError } from "./lms/data/users";
+
+// Prompt 04: a failing part of the scheduled job is recorded in error_log as "cron:<part>", which the operations alert
+// reports (at most one email an hour). The message is the error text only (never request data).
+export async function recordCronFailure(env: AppEnv, part: string, e: unknown) {
+  console.error(`schedule ${part}`, e);
+  if (!env.DB) return;
+  await logError(env.DB, `cron:${part}`, String((e as Error)?.message ?? e)).catch(() => undefined);
+}
 
 export const MAX_NOTICES_PER_RUN = 20;
 
 export async function runSchedule(env: AppEnv, now = new Date(), _cron = "*/5 * * * *") {
   void _cron;
-  const out = { rates: false, overdue: 0, links: 0, reminders: 0, lms: null as unknown, recruitment: null as unknown };
+  const out = { rates: false, overdue: 0, links: 0, reminders: 0, lms: null as unknown, recruitment: null as unknown, backup: null as unknown, alerts: null as unknown };
   const firstSlot = now.getUTCMinutes() < 5;
-  if (env.DB) out.lms = await runLmsSchedule(env, now, firstSlot && now.getUTCHours() === 5).catch((e) => { console.error("lms schedule", e); return null; });
+  if (env.DB) out.lms = await runLmsSchedule(env, now, firstSlot && now.getUTCHours() === 5).catch(async (e) => { await recordCronFailure(env, "lms", e); return null; });
   // Recruitment: expire overdue assessment attempts, score waiting ones (within the daily AI cap), optional reminders.
-  if (env.DB) out.recruitment = await recruitmentTick(env, firstSlot && now.getUTCHours() === 7).catch(() => null);
-  if (firstSlot && (now.getUTCHours() === 5 || now.getUTCHours() === 17)) out.rates = !!(await refreshRates(env));
+  if (env.DB) out.recruitment = await recruitmentTick(env, firstSlot && now.getUTCHours() === 7).catch(async (e) => { await recordCronFailure(env, "recruitment", e); return null; });
+  if (firstSlot && (now.getUTCHours() === 5 || now.getUTCHours() === 17)) out.rates = !!(await refreshRates(env).catch(async (e) => { await recordCronFailure(env, "rates", e); return null; }));
   const morning = firstSlot && now.getUTCHours() === 5;
+  // Prompt 04: one step of the daily D1 backup to R2 (skipped in the busy first slots), then the operations alert check.
+  const busy = firstSlot && [5, 7, 17].includes(now.getUTCHours());
+  if (env.DB && !busy) out.backup = await backupTick(env, now).catch(async (e) => { await recordCronFailure(env, "backup", e); return null; });
+  if (env.DB) out.alerts = await alertTick(env, now).catch(async (e) => { console.error("alerts", e); return null; });
   if (!morning || !env.DB) return out;
   const repo = new Repo(env.DB);
   try {
     // Retention (Stage 2): one audited, batch-limited pass over the allow-listed categories (src/server/lms/retention.ts).
     // Rate-limit counters and assistant questions are purged as before; new categories stay off until approved.
-    await runRetention(env.DB, now).catch((e) => console.error("retention", e));
+    await runRetention(env.DB, now).catch((e) => recordCronFailure(env, "retention", e));
     const today = lagosDate(now);
     out.overdue = await repo.markOverdue(today);
     const canLink = !!env.PAYSTACK_SECRET_KEY;
@@ -61,7 +76,7 @@ export async function runSchedule(env: AppEnv, now = new Date(), _cron = "*/5 * 
       });
     }
   } catch (e) {
-    console.error("schedule failed", e);
+    await recordCronFailure(env, "morning", e);
   }
   return out;
 }
