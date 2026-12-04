@@ -21,7 +21,21 @@ export function unsafeName(raw: string): string | null {
   return null;
 }
 
-export type UploadCheck = { ok: true; name: string; type: string } | { ok: false; status: number; code: string; message: string };
+// Per-type size caps (Prompt 05, audit F6). The smaller of this and the route's own limit applies, so a text file or an
+// image cannot use the full 25 MB allowance meant for documents and archives.
+export const TYPE_MAX_MB: Record<string, number> = {
+  txt: 5, md: 5, csv: 5,
+  png: 10, jpg: 10, jpeg: 10, webp: 10, gif: 10,
+  pdf: 25, doc: 25, docx: 25, xls: 25, xlsx: 25, ppt: 25, pptx: 25, zip: 25,
+};
+const TYPE_LABEL: Record<string, string> = { jpg: "JPEG", jpeg: "JPEG", md: "Markdown", txt: "Text", doc: "Word", docx: "Word", xls: "Excel", xlsx: "Excel", ppt: "PowerPoint", pptx: "PowerPoint" };
+export const typeLabel = (ext: string) => TYPE_LABEL[ext] ?? ext.toUpperCase();
+/** The size limit in MB for this extension under a route limit of routeMaxMb. */
+export const capFor = (ext: string, routeMaxMb: number) => Math.min(routeMaxMb, TYPE_MAX_MB[ext] ?? routeMaxMb);
+
+export const tooLarge = (ext: string, maxBytes: number) => `${typeLabel(ext)} files can be up to ${maxBytes / 1024 / 1024} MB.`;
+
+export type UploadCheck = { ok: true; name: string; type: string; ext: string; maxBytes: number } | { ok: false; status: number; code: string; message: string };
 export function checkUpload(rawName: string, length: number, types: Record<string, string>, maxMb: number): UploadCheck {
   const bad = unsafeName(rawName || "");
   if (bad) return { ok: false, status: 400, code: "file_name", message: bad };
@@ -29,8 +43,9 @@ export function checkUpload(rawName: string, length: number, types: Record<strin
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   if (!name || !types[ext]) return { ok: false, status: 400, code: "file_type", message: `This file type is not allowed. Allowed: ${Object.keys(types).join(", ")}.` };
   if (!length) return { ok: false, status: 411, code: "length_required", message: "The upload size is missing." };
-  if (length > maxMb * 1024 * 1024) return { ok: false, status: 413, code: "too_large", message: `Files can be up to ${maxMb} MB.` };
-  return { ok: true, name, type: types[ext] };
+  const cap = capFor(ext, maxMb);
+  if (length > cap * 1024 * 1024) return { ok: false, status: 413, code: "too_large", message: `${typeLabel(ext)} files can be up to ${cap} MB. This one is ${(length / 1024 / 1024).toFixed(1)} MB.` };
+  return { ok: true, name, type: types[ext], ext, maxBytes: cap * 1024 * 1024 };
 }
 
 // ---- content checks (Stage 2): the bytes must match the extension. Browser-supplied types are never trusted. ----
@@ -68,7 +83,14 @@ function textOk(b: Uint8Array): boolean {
 }
 
 export type ContentCheck = { ok: true } | { ok: false; message: string };
+// A file whose bytes don't match its name gets a message that says so and what to do (Prompt 05, audit F6).
 export function checkContent(ext: string, b: Uint8Array): ContentCheck {
+  const r = contentOf(ext, b);
+  if (r.ok || !/^This (is not a valid|file is not plain)/.test(r.message)) return r;
+  return { ok: false, message: `${r.message} Its contents do not match the .${ext} name. Save or export it again as a real .${ext} file and try again.` };
+}
+
+function contentOf(ext: string, b: Uint8Array): ContentCheck {
   const no = (message: string): ContentCheck => ({ ok: false, message });
   if (!b.length) return no("The file is empty.");
   if (looksExecutable(b)) return no("This file is a program and cannot be uploaded.");

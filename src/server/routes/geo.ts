@@ -7,6 +7,7 @@ import { getFxPolicy, ipCountry, quoteTuition, resolveCountry, validCountry } fr
 import { LIFECYCLE_MESSAGE, lifecycleOf, resolveProgramme } from "../catalogue";
 import type { AppEnv } from "../env";
 import { json } from "../http";
+import { logError } from "../lms/data/users";
 
 const KEY = "fx:NGN";
 let lastTry = 0;
@@ -41,6 +42,21 @@ async function fromJsDelivr(): Promise<Rates | null> {
   return { base: "NGN", rates: { NGN: 1, ...rates }, fetchedAt: new Date().toISOString(), source: "currency-api (jsDelivr)" };
 }
 
+// Largest allowed move between the stored rate and a new one (Prompt 05, audit F9).
+export const MAX_RATE_MOVE = 0.15;
+
+/** The first currency whose rate moved more than MAX_RATE_MOVE from the stored one, or null when all are within range. */
+export function rateJump(prev: Rates, next: Rates): { currency: Currency; change: number } | null {
+  for (const c of CURRENCIES) {
+    if (c === "NGN") continue;
+    const a = prev.rates[c], b = next.rates[c];
+    if (!(typeof a === "number" && a > 0)) continue; // nothing usable stored: accept the new rate
+    const change = Math.abs(b - a) / a;
+    if (change > MAX_RATE_MOVE) return { currency: c, change };
+  }
+  return null;
+}
+
 // Cron: fetch fresh rates. Keeps the previous rates when every source fails.
 export async function refreshRates(env: AppEnv): Promise<Rates | null> {
   if (!env.KV) return null;
@@ -48,6 +64,16 @@ export async function refreshRates(env: AppEnv): Promise<Rates | null> {
     try {
       const r = await src();
       if (r) {
+        const prev = await readRates(env);
+        const jump = prev ? rateJump(prev, r) : null;
+        if (prev && jump) {
+          // A move this large in 12 hours is far more likely a bad feed than the market. Keep the stored rates and log it;
+          // an admin can see it in Admin > Security > Recent errors (route "fx").
+          const msg = `Rejected ${r.source} rates: ${jump.currency} moved ${(jump.change * 100).toFixed(1)}% (stored ${prev.rates[jump.currency]}, new ${r.rates[jump.currency]}). Kept the stored rates.`;
+          console.warn("fx:", msg);
+          if (env.DB) await logError(env.DB, "fx", msg).catch(() => undefined);
+          return prev;
+        }
         await env.KV.put(KEY, JSON.stringify(r));
         return r;
       }

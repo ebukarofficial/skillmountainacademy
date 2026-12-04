@@ -31,7 +31,7 @@ import { CATEGORIES, combine, NEEDS_REASON, parseJson, rubricProblems, stageRefu
 import { NOTIFICATION_KINDS, recruitmentPolicy, scoreAttempt } from "../recruitment-ai";
 import { RECRUIT_MAX_MB, RECRUIT_TYPES, teachingOptions, tellApplicant } from "./careers";
 import { readCapped } from "./coursework";
-import { checkContent, checkUpload } from "../upload-rules";
+import { checkContent, checkUpload, tooLarge } from "../upload-rules";
 import { runModel } from "../ai-client";
 import { Repo } from "../../repo";
 
@@ -611,9 +611,9 @@ route("PUT", "/api/app/recruitment/interviews/:id/documents", ["admin", "instruc
   const chk = checkUpload(c.url.searchParams.get("name") || "", Number(c.req.headers.get("content-length") || 0), RECRUIT_TYPES, RECRUIT_MAX_MB);
   if (!chk.ok) { await c.req.body?.cancel().catch(() => undefined); throw new ApiError(chk.status, chk.code, chk.message); }
   if (!c.req.body) throw new ApiError(400, "empty", "The file is empty.");
-  const bytes = await readCapped(c.req.body, RECRUIT_MAX_MB * 1024 * 1024);
-  if (!bytes) throw new ApiError(413, "too_large", `Files can be up to ${RECRUIT_MAX_MB} MB.`);
-  const content = checkContent(chk.name.split(".").pop()!.toLowerCase(), bytes);
+  const bytes = await readCapped(c.req.body, chk.maxBytes);
+  if (!bytes) throw new ApiError(413, "too_large", tooLarge(chk.ext, chk.maxBytes));
+  const content = checkContent(chk.ext, bytes);
   if (!content.ok) throw new ApiError(400, "file_content", content.message);
   const id = crypto.randomUUID();
   const key = `recruitment/${app.id}/interviews/${i.id}/${id}`;

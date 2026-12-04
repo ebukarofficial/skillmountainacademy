@@ -19,7 +19,7 @@ import { addDays, lagosDate, lagosText, lagosToIso, weekdayOf } from "../time";
 import { studentForInstructor } from "../views";
 import { indexResource, removeResourceIndex } from "../ai-index";
 import { Repo } from "../../repo";
-import { checkContent, checkUpload, DOC_TYPES, MAX_FILE_MB, MAX_PHOTO_MB, PHOTO_TYPES } from "../upload-rules";
+import { checkContent, checkUpload, tooLarge, DOC_TYPES, MAX_FILE_MB, MAX_PHOTO_MB, PHOTO_TYPES } from "../upload-rules";
 
 const progName = (s: string) => findProgramme(s)?.name ?? s;
 
@@ -55,9 +55,9 @@ export async function putUpload(c: Ctx, prefix: string, types: Record<string, st
   const { name, type } = chk;
   if (!c.req.body) throw new ApiError(400, "empty", "The file is empty.");
   await new Repo(c.db).limitOrThrow(`upload:${c.user.id}`, UPLOADS_PER_HOUR, 3600);
-  const bytes = await readCapped(c.req.body, maxMb * 1024 * 1024);
-  if (!bytes) throw new ApiError(413, "too_large", `Files can be up to ${maxMb} MB.`);
-  const content = checkContent(name.split(".").pop()!.toLowerCase(), bytes);
+  const bytes = await readCapped(c.req.body, chk.maxBytes);
+  if (!bytes) throw new ApiError(413, "too_large", tooLarge(chk.ext, chk.maxBytes));
+  const content = checkContent(chk.ext, bytes);
   if (!content.ok) { await c.audit("upload.rejected", "upload", prefix, { reason: content.message }); throw new ApiError(400, "file_content", content.message); }
   const key = `${prefix}/${crypto.randomUUID()}`;
   await c.env.BUCKET.put(key, bytes, { httpMetadata: { contentType: type }, customMetadata: { name, by: c.user.id } });

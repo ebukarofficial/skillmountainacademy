@@ -3,7 +3,7 @@
 import { schemaStatus } from "./server/schema-version";
 import { FLAGS } from "../lib/config.ts";
 import { paystackMode, readiness, type AppEnv } from "./server/env";
-import { ApiError, fail, json } from "./server/http";
+import { ApiError, fail, json, withApiSecurity } from "./server/http";
 import { Repo } from "./server/repo";
 import { recordCronFailure, runSchedule } from "./server/cron";
 import { handleRegister } from "./server/routes/register";
@@ -57,27 +57,32 @@ const ROUTES: Record<string, Partial<Record<"GET" | "POST", Handler>>> = {
   "/api/csp-report": { POST: handleCspReport },
 };
 
+async function api(req: Request, env: AppEnv, ctx: ExecutionContext, url: URL): Promise<Response> {
+  recordEmailFailures(env); // safety net: the website
+  const path = url.pathname.replace(/\/+$/, "");
+  const route = ROUTES[path];
+  const handler = route?.[req.method as "GET" | "POST"];
+  try {
+    if (!route || !handler) {
+      // Learning platform routes (/api/auth/*, /api/me, /api/app/*).
+      const lms = await handleLms(req, env, ctx);
+      if (lms) return lms;
+      return fail(route ? new ApiError(405, "method_not_allowed", "Method not allowed.") : new ApiError(404, "not_found", "Unknown address."));
+    }
+    return await handler(req, env, ctx);
+  } catch (e) {
+    if (e instanceof ApiError) return fail(e);
+    console.error("unhandled", path, e);
+    return fail(new ApiError(500, "server_error", "Something went wrong on our side. Please try again, or contact us on WhatsApp."));
+  }
+}
+
 export default {
   async fetch(req: Request, env: AppEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
-    recordEmailFailures(env); // safety net: the website
-    const path = url.pathname.replace(/\/+$/, "");
-    const route = ROUTES[path];
-    const handler = route?.[req.method as "GET" | "POST"];
-    try {
-      if (!route || !handler) {
-        // Learning platform routes (/api/auth/*, /api/me, /api/app/*).
-        const lms = await handleLms(req, env, ctx);
-        if (lms) return lms;
-        return fail(route ? new ApiError(405, "method_not_allowed", "Method not allowed.") : new ApiError(404, "not_found", "Unknown address."));
-      }
-      return await handler(req, env, ctx);
-    } catch (e) {
-      if (e instanceof ApiError) return fail(e);
-      console.error("unhandled", path, e);
-      return fail(new ApiError(500, "server_error", "Something went wrong on our side. Please try again, or contact us on WhatsApp."));
-    }
+    // Every API answer carries a strict CSP and nosniff (Prompt 05, audit F2).
+    return withApiSecurity(await api(req, env, ctx, url));
   },
 
   async scheduled(controller: ScheduledController, env: AppEnv, ctx: ExecutionContext): Promise<void> {

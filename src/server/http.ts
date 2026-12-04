@@ -11,12 +11,30 @@ export class ApiError extends Error {
   }
 }
 
+export const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
 const BASE_HEADERS: Record<string, string> = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
+  // API answers are data, never pages: nothing in them may load, run or be framed (Prompt 05, audit F2).
+  "content-security-policy": API_CSP,
 };
+
+/** Adds the API security headers to any Worker response that does not set its own (file downloads set a sandbox CSP). */
+export function withApiSecurity(res: Response): Response {
+  if (res.headers.has("content-security-policy") && res.headers.has("x-content-type-options")) return res;
+  let out = res;
+  try {
+    res.headers.set("x-content-type-options", "nosniff");
+  } catch {
+    out = new Response(res.body, res); // immutable headers (a passed-through fetch): copy
+  }
+  if (!out.headers.has("content-security-policy")) out.headers.set("content-security-policy", API_CSP);
+  out.headers.set("x-content-type-options", "nosniff");
+  return out;
+}
 
 export function json(data: unknown, status = 200, extra: HeadersInit = {}): Response {
   const h = new Headers(BASE_HEADERS);

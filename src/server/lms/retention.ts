@@ -6,8 +6,10 @@
 //  - only categories in this file, each a fixed SQL statement (no table or column comes from settings or requests);
 //  - each run deletes at most BATCH rows per category, oldest first, so a wrong setting cannot empty a table at once;
 //  - idempotent (deleting what is already gone deletes nothing) and every run with deletions is written to audit_log;
-//  - categories proposed in Stage 2 are OFF until the owner approves them (Admin > Security > retention settings).
-//    The purges that already existed before Stage 2 stay on with their current periods.
+//  - Prompt 05 (audit F7): the owner approved these periods, now on by default and stated in the Privacy Policy
+//    (lib/legal.ts): messages 2 years, AI conversations 1 year, notifications 1 year, contact records 2 years,
+//    error log 90 days, audit log 3 years. A saved setting in Admin > Security still overrides a default.
+//    The recruitment message outbox stays off until the owner approves a period.
 import { getSetting, putSetting } from "./data/engagement";
 import { audit } from "./data/users";
 
@@ -30,13 +32,17 @@ export const CATEGORIES = {
     sql: "DELETE FROM rate_limits WHERE rowid IN (SELECT rowid FROM rate_limits WHERE window_start < CAST(strftime('%s', ?1) AS INTEGER) ORDER BY window_start LIMIT ?2)" },
   assistant_enquiries: { label: "Public admissions assistant questions", group: "Admissions enquiries", defaultDays: 180, minDays: 30, defaultOn: true,
     sql: "DELETE FROM assistant_enquiries WHERE rowid IN (SELECT rowid FROM assistant_enquiries WHERE created_at < ?1 ORDER BY created_at LIMIT ?2)" },
-  error_log:       { label: "Technical error records", group: "Operational error logs", defaultDays: 90, minDays: 30, defaultOn: false,
+  error_log:       { label: "Technical error records", group: "Operational error logs", defaultDays: 90, minDays: 30, defaultOn: true,
     sql: "DELETE FROM error_log WHERE rowid IN (SELECT rowid FROM error_log WHERE at < ?1 ORDER BY at LIMIT ?2)" },
-  notifications:   { label: "Dashboard notifications already read", group: "Communications", defaultDays: 365, minDays: 90, defaultOn: false,
-    sql: "DELETE FROM notifications WHERE rowid IN (SELECT rowid FROM notifications WHERE read_at IS NOT NULL AND created_at < ?1 ORDER BY created_at LIMIT ?2)" },
-  ai_messages:     { label: "Student AI study-assistant conversations", group: "AI conversations", defaultDays: 365, minDays: 90, defaultOn: false,
+  notifications:   { label: "Dashboard notifications", group: "Communications", defaultDays: 365, minDays: 90, defaultOn: true,
+    sql: "DELETE FROM notifications WHERE rowid IN (SELECT rowid FROM notifications WHERE created_at < ?1 ORDER BY created_at LIMIT ?2)" },
+  messages:        { label: "Student-instructor messages", group: "Communications", defaultDays: 730, minDays: 365, defaultOn: true,
+    sql: "DELETE FROM messages WHERE rowid IN (SELECT rowid FROM messages WHERE created_at < ?1 ORDER BY created_at LIMIT ?2)" },
+  contact_log:     { label: "Student and guardian contact records", group: "Communications", defaultDays: 730, minDays: 365, defaultOn: true,
+    sql: "DELETE FROM contact_log WHERE rowid IN (SELECT rowid FROM contact_log WHERE created_at < ?1 ORDER BY created_at LIMIT ?2)" },
+  ai_messages:     { label: "Student AI study-assistant conversations", group: "AI conversations", defaultDays: 365, minDays: 90, defaultOn: true,
     sql: "DELETE FROM ai_messages WHERE rowid IN (SELECT rowid FROM ai_messages WHERE created_at < ?1 ORDER BY created_at LIMIT ?2)" },
-  audit_log:       { label: "Security audit log", group: "Security logs", defaultDays: 730, minDays: 365, defaultOn: false,
+  audit_log:       { label: "Security audit log", group: "Security logs", defaultDays: 1095, minDays: 365, defaultOn: true,
     sql: "DELETE FROM audit_log WHERE rowid IN (SELECT rowid FROM audit_log WHERE at < ?1 ORDER BY at LIMIT ?2)" },
   // Recruitment (migration 0019). Expired applicant links and sessions are purged like sign-in links; the message
   // outbox is off until the Owner approves a period (D-R8). Applicants themselves are anonymised by the Owner's
@@ -52,8 +58,6 @@ export type CategoryId = keyof typeof CATEGORIES;
 
 // Kept on purpose, with no automatic deletion (recommendations in docs/SMA_SECURITY_REMEDIATION.md).
 export const NOT_AUTOMATED = [
-  { table: "messages", group: "Student-instructor conversations", why: "Part of the teaching record; recommend review 2 years after the enrolment ends, by hand." },
-  { table: "contact_log", group: "Student and guardian contact records", why: "Evidence of support given; recommend 3 years after the student leaves." },
   { table: "call_bookings", group: "Admissions enquiries", why: "Recommend 2 years; needs owner approval first." },
   { table: "orders, instalments, payments, webhook_events", group: "Financial records", why: "Kept for accounting and legal purposes; never deleted automatically." },
   { table: "enrolments, timetables, class_sessions, assignments, submissions, quizzes, quiz_attempts, lesson_progress, weekly_items", group: "Academic records", why: "The student's academic record; never deleted automatically." },

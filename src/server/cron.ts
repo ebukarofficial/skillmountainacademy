@@ -44,7 +44,7 @@ export async function runSchedule(env: AppEnv, now = new Date(), _cron = "*/5 * 
   const repo = new Repo(env.DB);
   try {
     // Retention (Stage 2): one audited, batch-limited pass over the allow-listed categories (src/server/lms/retention.ts).
-    // Rate-limit counters and assistant questions are purged as before; new categories stay off until approved.
+    // Periods (Prompt 05): the owner-approved defaults in retention.ts, stated in the Privacy Policy.
     await runRetention(env.DB, now).catch((e) => recordCronFailure(env, "retention", e));
     const today = lagosDate(now);
     out.overdue = await repo.markOverdue(today);
