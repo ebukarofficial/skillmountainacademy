@@ -17,8 +17,9 @@ import { AdminHome, roleLabelOf } from "./admin-home";
 import { MfaSettings } from "./mfa";
 import { OwnerConsole } from "./owner";
 import { RetentionSettings } from "./security-admin";
+import { CareersWorkspace, recruitmentVisible, useRecruitmentAccess } from "./recruitment-admin";
 
-const TABS = ["overview", "students", "instructors", "programmes", "admissions", "payments", "records", "allocation", "attendance", "assessments", "materials", "content", "reports", "notifications", "institution", "security", "owner"] as const;
+const TABS = ["overview", "students", "instructors", "programmes", "admissions", "payments", "records", "allocation", "attendance", "assessments", "materials", "content", "reports", "recruitment", "notifications", "institution", "security", "owner"] as const;
 type Tab = (typeof TABS)[number];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 type U = { id: string; email: string; role: string; status: string; fullName: string; studentNo: string | null; lastLoginAt: string | null; adminRole?: string | null };
@@ -479,6 +480,7 @@ const TITLES: Record<Tab, [string, string?]> = {
   materials: ["Learning materials", "Approve and publish materials submitted by instructors."],
   content: ["Website content", "What the public website shows that is controlled from here, and where to change it."],
   reports: ["Reports", "Figures from the Academy's records, with downloads for your own analysis."],
+  recruitment: ["Careers and recruitment", "Vacancies, applications, role assessments, interviews and hiring decisions. AI scores support people; they never decide."],
   notifications: ["Notifications", ""],
   institution: ["Institution", "Departments, heads, staff invitations and approvals. Departments organise people; access still comes only from administrator groups."],
   security: ["Security and audit", "Accounts, sign-in access, email delivery, errors and the audit log."],
@@ -515,12 +517,16 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
     { id: "materials", label: "Learning materials", icon: "folder" },
     { id: "content", label: "Website content", icon: "school" },
     { id: "reports", label: "Reports", icon: "chart" },
+    { id: "recruitment", label: "Careers and recruitment", icon: "users" },
     { id: "notifications", label: "Notifications", icon: "bell" },
     { id: "institution", label: "Institution", icon: "users" },
     { id: "security", label: "Security and audit", icon: "shield" },
     { id: "owner", label: "Owner console", icon: "shield" },
   ];
-  const nav = allNav.filter((n) => !TAB_AREAS[n.id] || mayRead(access, TAB_AREAS[n.id]!));
+  // Recruitment is a closed area (Owner grants, not administrator groups): shown only to the Owner, people with a
+  // recruitment role, and interview panel members. The server enforces this on every request.
+  const rec = useRecruitmentAccess();
+  const nav = allNav.filter((n) => (n.id === "recruitment" ? recruitmentVisible(rec) : !TAB_AREAS[n.id] || mayRead(access, TAB_AREAS[n.id]!)));
   const [title, sub] = TITLES[tab];
   return (
     <AppShell me={me} nav={nav} tab={tab} setTab={setTab} roleLabel={roleLabelOf(access)}>
@@ -554,6 +560,7 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
       {tab === "materials" && <Materials />}
       {tab === "content" && <WebsiteContent go={setTab} />}
       {tab === "reports" && <Reports />}
+      {tab === "recruitment" && (rec && recruitmentVisible(rec) ? <CareersWorkspace access={rec} /> : <Card><Empty>Recruitment access is granted by the Owner. You do not have it.</Empty></Card>)}
       {tab === "owner" && <OwnerConsole />}
       {tab === "institution" && <InstitutionAdmin access={access} meId={me.id} />}
       {tab === "security" && <div className="space-y-6"><MfaSettings />{mayRead(access, ["people"]) && <Users title="All accounts" access={access} meId={me.id} />}{mayRead(access, ["security"]) && <><RetentionSettings /><Platform /></>}</div>}

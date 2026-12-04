@@ -152,7 +152,7 @@ function PlannedWorkspaces({ go }: { go: (t: string) => () => void }) {
     <Panel title="Planned workspaces (owner decision required)">
       <div className="space-y-3">
         <Unavailable title="Human Resources">
-          There is no HR administrator group yet. Today, instructor recruitment and verification belong to the Faculty Management group (<button className="font-semibold text-indigo hover:underline" onClick={go("instructors")}>Instructors</button>); staff invitations and assignments are in <button className="font-semibold text-indigo hover:underline" onClick={go("institution")}>Institution</button>. Leave, performance reviews and HR documents do not exist.
+          There is no HR administrator group. Recruitment now has its own workspace (<button className="font-semibold text-indigo hover:underline" onClick={go("recruitment")}>Careers and recruitment</button>), where you grant recruitment roles person by person; no administrator has access until you do. Instructor verification stays with Faculty Management (<button className="font-semibold text-indigo hover:underline" onClick={go("instructors")}>Instructors</button>) and staff invitations are in <button className="font-semibold text-indigo hover:underline" onClick={go("institution")}>Institution</button>. Leave, performance reviews and HR documents do not exist.
         </Unavailable>
         <Unavailable title="Content Manager / Publisher">
           There is no content group yet. Website content and the programme catalogue are managed today by the Academic and Admissions groups (<button className="font-semibold text-indigo hover:underline" onClick={go("content")}>Website content</button>); publishing a programme still needs you or an authorised Super Administrator.

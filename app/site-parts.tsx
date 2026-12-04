@@ -102,6 +102,7 @@ export function SiteFooter() {
             <Link href="/cookies/" className="hover:text-white">Cookies</Link>
             <Link href="/refunds/" className="hover:text-white">Refunds</Link>
             <Link href="/children/" className="hover:text-white">Children&apos;s package</Link>
+            <Link href="/careers/" className="hover:text-white">Careers</Link>
           </nav>
         </div>
       </div>

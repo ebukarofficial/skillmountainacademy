@@ -8,6 +8,7 @@ import { MaterialsManager, Messages, ProgressView, type Progress } from "./share
 import { api, Avatar, Badge, Btn, Card, Empty, Field, inputCls, Msg, PageTitle, Stat, useAction, useLoad, useNow, useTab, VerifiedBadge, when } from "./ui";
 import { ProgressRing, StatCard, StatGrid, WelcomeHero } from "./dash";
 import { AppShell, useNotifications, type NavItem } from "./shell";
+import { MyInterviews, useRecruitmentAccess } from "./recruitment-admin";
 import { AcademicCalendar, type CalEvent } from "./calendar";
 import { InstructorProfileForm } from "./instructor-profile";
 import { AttendancePanel, ClassSessions, MeetSettings, StudentCards } from "./instructor-records";
@@ -145,7 +146,7 @@ function Marking({ only }: { only?: "assignments" | "quizzes" }) {
   );
 }
 
-const TABS = ["overview", "students", "programmes", "calendar", "sessions", "assignments", "assessments", "attendance", "messages", "resources", "profile"] as const;
+const TABS = ["overview", "students", "programmes", "calendar", "sessions", "assignments", "assessments", "attendance", "messages", "resources", "profile", "interviews"] as const;
 type Tab = (typeof TABS)[number];
 type Perf = { studentsTaught: number; activeStudents: number; sessions: { completed: number; missed: number; cancelled: number; awaitingAttendance: number }; attendancePct: number | null; rating: { average: number | null; count: number }; grading: { waiting: number }; reviews: { rating: number; comment: string | null }[] };
 type Module = { id: string; title: string; description: string | null; lessons: { id: string; title: string }[] };
@@ -201,6 +202,7 @@ function Workspace({ me }: { me: Me }) {
   const today = now ? lagosDay(new Date(now).toISOString()) : null;
   const range = useLoad<{ sessions: S[]; pendingOutcomes: S[] }>(today ? `/api/app/instructor/sessions?from=${addDays(today, -28)}&to=${addDays(today, 34)}` : null);
   const notes = useNotifications();
+  const rec = useRecruitmentAccess();
   const [pick, setPick] = useState<string | null>(null);
   const detail = useLoad<{ student: { fullName: string; email: string; phone: string | null; studentNo: string | null; bio: string | null }; progress: Progress[] }>(pick ? `/api/app/instructor/students/${pick}` : null);
   const students = st.data?.students ?? [];
@@ -237,6 +239,8 @@ function Workspace({ me }: { me: Me }) {
     { id: "messages", label: "Messages", icon: "mail", badge: msgs.data?.unread },
     { id: "resources", label: "Academic Resources", icon: "folder" },
     { id: "profile", label: "Instructor Profile", icon: "user" },
+    // Shown only to instructors who sit on a recruitment interview panel (the server checks every request).
+    ...((rec?.interviews ?? 0) > 0 ? [{ id: "interviews" as Tab, label: "Recruitment Interviews", icon: "check" }] : []),
   ];
   return (
     <AppShell me={me} nav={nav} tab={tab} setTab={setTab} primary={8}>
@@ -333,6 +337,7 @@ function Workspace({ me }: { me: Me }) {
 
       {tab === "messages" && <><PageTitle title="Messages" sub="Private conversations with your students." /><div className="max-w-3xl"><Messages /></div></>}
       {tab === "resources" && <><PageTitle title="Academic Resources" sub="Upload or link materials for your programmes. An administrator approves them before students see them." /><div className="max-w-4xl"><MaterialsManager admin={false} programmes={programmes} /></div></>}
+      {tab === "interviews" && <><PageTitle title="Recruitment Interviews" sub="Interviews you sit on as a panel member, with the evaluation form." /><div className="max-w-4xl"><MyInterviews /></div></>}
       {tab === "profile" && <>
         <PageTitle title="Instructor Profile" sub="Your faculty profile and teaching record." />
         <div className="space-y-6">
