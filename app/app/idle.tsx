@@ -70,10 +70,10 @@ export function IdleGuard({ session }: { session: SessionInfo | null | undefined
 
   if (left === null) return null;
   return (
-    <div role="alertdialog" aria-live="assertive" aria-label="Inactivity warning" className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-xl border border-brand-orange/40 bg-white p-4 shadow-xl shadow-ink/15 sm:inset-x-auto sm:right-6">
+    <div role="alertdialog" aria-live="assertive" aria-label="Inactivity warning" className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-lg border border-brand-orange/40 bg-white p-4 shadow-xl shadow-ink/15 sm:inset-x-auto sm:right-6">
       <p className="font-semibold text-ink">You will be signed out in {left} second{left === 1 ? "" : "s"}</p>
       <p className="mt-1 text-sm text-ink/70">For your security, the learning space signs you out after {session?.idleMinutes} minutes without activity.</p>
-      <button type="button" className="mt-3 rounded-lg bg-indigo px-4 py-2 text-sm font-semibold text-white hover:bg-navy">Stay signed in</button>
+      <button type="button" className="mt-3 rounded-full bg-indigo px-4 py-2 text-sm font-semibold text-white hover:bg-navy">Stay signed in</button>
     </div>
   );
 }

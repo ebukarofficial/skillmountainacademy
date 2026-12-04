@@ -29,12 +29,12 @@ function Confirm() {
   }
   return (
     <main id="main" className="grid min-h-screen place-items-center bg-paper px-5 py-16">
-      <div className="w-full max-w-sm rounded-2xl border border-ink/[0.07] bg-white p-8 text-center shadow-xl shadow-ink/5">
+      <div className="w-full max-w-sm rounded-lg border border-ink/[0.07] bg-white p-8 text-center shadow-xl shadow-ink/5">
         <Image src={logo} alt="Skill Mountain Academy" unoptimized className="mx-auto h-10 w-auto" />
         <p className="mt-6 text-sm font-semibold text-brand-red">{c.eyebrow}</p>
         <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight">{c.title}</h1>
         <p className="mt-2 text-sm text-ink/65">{c.text}</p>
-        <button onClick={go} disabled={busy || !t} className="mt-6 w-full rounded-xl bg-indigo py-3 font-display text-sm font-semibold text-white shadow-lg shadow-indigo/20 transition hover:bg-navy disabled:opacity-60">{busy ? "Signing in…" : c.button}</button>
+        <button onClick={go} disabled={busy || !t} className="mt-6 w-full rounded-full bg-indigo py-3 font-display text-sm font-semibold text-white shadow-lg shadow-indigo/20 transition hover:bg-navy disabled:opacity-60">{busy ? "Signing in…" : c.button}</button>
         <Msg text={err} />
         {err && <button onClick={() => goTo(q.get("p") ? PORTALS[p] : lastPortal())} className="mt-3 inline-block text-sm font-semibold text-indigo hover:underline">Request a new link</button>}
       </div>

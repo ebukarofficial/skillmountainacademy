@@ -31,7 +31,7 @@ export default function FacultyPage() {
               <p className="mt-4 text-lg leading-relaxed text-ink/75">Every candidate passes the same process, and only approved instructors teach. Candidates perform the work they will teach, and then they teach it. A verified badge appears beside an instructor&apos;s name once the Academy has approved their profile.</p>
             </div>
             <ol className="grid gap-x-8 sm:grid-cols-2">
-              {FACULTY_STAGES.map(([t], i) => <li key={t} className="flex gap-4 border-t border-ink/10 py-3.5"><span className="w-6 shrink-0 font-display font-semibold text-ink/50">{i + 1}</span><span className="font-display font-semibold">{t}</span></li>)}
+              {FACULTY_STAGES.map(([t], i) => <li key={t} className="flex gap-4 border-t border-ink/10 py-3.5"><span className="w-6 shrink-0 font-display font-semibold text-ink/70">{i + 1}</span><span className="font-display font-semibold">{t}</span></li>)}
             </ol>
           </div>
         </section>

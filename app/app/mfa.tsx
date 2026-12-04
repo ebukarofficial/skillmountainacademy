@@ -18,7 +18,7 @@ export function MfaChallenge() {
   }
   return (
     <main id="main" className="grid min-h-screen place-items-center bg-paper px-5 py-16">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-ink/[0.07] bg-white p-8 shadow-xl shadow-ink/5">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-lg border border-ink/[0.07] bg-white p-8 shadow-xl shadow-ink/5">
         <Image src={logo} alt="Skill Mountain Academy" unoptimized className="mx-auto h-10 w-auto" />
         <h1 className="mt-6 text-center font-display text-2xl font-semibold">Two-step sign-in</h1>
         <p className="mt-2 text-center text-sm text-ink/70">{recovery ? "Enter one of your recovery codes. Each code works once." : "Enter the 6-digit code from your authenticator app."}</p>
@@ -27,7 +27,7 @@ export function MfaChallenge() {
             pattern={recovery ? undefined : "\\d{6}"} maxLength={recovery ? 20 : 6} className={`${inputCls} text-center font-mono text-lg tracking-widest`} />
         </label>
         <Msg text={err} />
-        <button disabled={busy} className="mt-5 w-full rounded-xl bg-indigo py-3 font-display text-sm font-semibold text-white hover:bg-navy disabled:opacity-60">Continue</button>
+        <button disabled={busy} className="mt-5 w-full rounded-full bg-indigo py-3 font-display text-sm font-semibold text-white hover:bg-navy disabled:opacity-60">Continue</button>
         <button type="button" onClick={() => { setRecovery(!recovery); setCode(""); setErr(""); }} className="mt-3 w-full text-sm font-semibold text-indigo hover:underline">
           {recovery ? "Use my authenticator app instead" : "I cannot use my app: use a recovery code"}
         </button>
@@ -52,7 +52,7 @@ function OwnerRecovery() {
       <button type="button" disabled={!token} onClick={async () => {
         try { const r = await api<{ next: string }>("/api/auth/owner-recovery", { method: "POST", body: { token } }); setMsg(r.next); }
         catch (x) { setMsg((x as Error).message); }
-      }} className="w-full rounded-lg border border-ink/20 py-2 font-semibold disabled:opacity-50">Use recovery token</button>
+      }} className="w-full rounded-md border border-ink/20 py-2 font-semibold disabled:opacity-50">Use recovery token</button>
       {msg && <p role="status" className="text-ink/80">{msg}</p>}
     </div>
   );
@@ -62,7 +62,7 @@ type Status = { configured: boolean; enabled: boolean; pendingSetup: boolean; re
 
 function Codes({ codes }: { codes: string[] }) {
   return (
-    <div className="mt-4 rounded-lg border border-brand-orange/40 bg-brand-orange/[0.06] p-4">
+    <div className="mt-4 rounded-md border border-brand-orange/40 bg-brand-orange/[0.06] p-4">
       <p className="font-semibold">Save these recovery codes now</p>
       <p className="mt-1 text-sm text-ink/75">Each code works once if you lose your phone. They will not be shown again. Store them somewhere safe and offline.</p>
       <ul className="mt-3 grid grid-cols-2 gap-1 font-mono text-sm">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
@@ -97,9 +97,9 @@ export function MfaSettings({ forced = false }: { forced?: boolean }) {
       {!setup ? (
         <Btn small disabled={busy} onClick={() => run(async () => setSetup(await api<{ secret: string; otpauthUrl: string }>("/api/auth/mfa/setup", { method: "POST" })), "")}>Set up two-step sign-in</Btn>
       ) : (
-        <div className="space-y-3 rounded-lg border border-ink/10 bg-paper p-4">
+        <div className="space-y-3 rounded-md border border-ink/10 bg-paper p-4">
           <p className="text-sm"><b className="font-semibold">1.</b> In your authenticator app choose <i>Add account</i> then <i>Enter a setup key</i>, and type this key (time-based):</p>
-          <p className="break-all rounded bg-white px-3 py-2 font-mono text-sm tracking-wider" aria-label="Setup key">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</p>
+          <p className="break-all rounded-md bg-white px-3 py-2 font-mono text-sm tracking-wider" aria-label="Setup key">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</p>
           <p className="text-sm">On a phone you can instead <a href={setup.otpauthUrl} className="font-semibold text-indigo underline">open the key in your authenticator app</a>.</p>
           <p className="text-sm"><b className="font-semibold">2.</b> Enter the 6-digit code the app shows:</p>
           <div className="flex flex-wrap items-end gap-2">

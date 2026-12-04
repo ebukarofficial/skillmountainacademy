@@ -30,12 +30,12 @@ export function OpsSettings() {
       {b.runs.length ? <div className="relative -mx-2 mt-2 overflow-x-auto"><table className="w-full min-w-[40rem] text-left text-sm">
         <thead><tr className="border-b border-ink/10 text-ink/70"><th className="px-2 py-2 font-semibold">Date</th><th className="px-2 py-2 font-semibold">Result</th><th className="px-2 py-2 font-semibold">Tables</th><th className="px-2 py-2 font-semibold">Rows</th><th className="px-2 py-2 font-semibold">Size</th><th className="px-2 py-2 font-semibold">Finished</th></tr></thead>
         <tbody>{b.runs.map((r) => <tr key={r.run_date} className="border-b border-ink/[0.06] last:border-0">
-          <td className="px-2 py-2 font-semibold">{r.run_date}{r.monthly ? <span className="ml-1 text-ink/60">(monthly)</span> : null}</td>
+          <td className="px-2 py-2 font-semibold">{r.run_date}{r.monthly ? <span className="ml-1 text-ink/65">(monthly)</span> : null}</td>
           <td className="px-2 py-2"><Badge s={STATUS[r.status] ?? r.status} /> <span className="text-ink/70">{r.status === "pruned" ? "deleted (past retention)" : r.status}{r.attempts > 1 ? `, attempt ${r.attempts}` : ""}</span>{r.error ? <span className="block text-brand-red">{r.error}</span> : null}</td>
           <td className="px-2 py-2">{r.tables}</td><td className="px-2 py-2">{r.total_rows}</td><td className="px-2 py-2">{r.bytes ? size(r.bytes) : "–"}</td>
           <td className="px-2 py-2">{r.finished_at ? when(r.finished_at) : "–"}</td></tr>)}</tbody></table></div> : <Empty>No backup has run yet. The first one starts after 02:00 UTC once the R2 bucket is connected.</Empty>}
       <h3 className="mt-5 font-display font-semibold text-ink">Recent alerts</h3>
-      {a.recent.length ? <ul className="mt-2 space-y-2 text-sm">{a.recent.map((x) => <li key={x.sentAt} className="rounded-lg bg-ink/[0.03] p-2"><b>{when(x.sentAt)}</b> to {x.to}{x.delivered ? "" : " (not delivered: check the email set-up)"}<ul className="mt-1 list-disc pl-5 text-ink/75">{x.reasons.map((r, i) => <li key={i}>{r.detail}</li>)}</ul></li>)}</ul> : <Empty>No alerts sent.</Empty>}
+      {a.recent.length ? <ul className="mt-2 space-y-2 text-sm">{a.recent.map((x) => <li key={x.sentAt} className="rounded-md bg-ink/[0.03] p-2"><b>{when(x.sentAt)}</b> to {x.to}{x.delivered ? "" : " (not delivered: check the email set-up)"}<ul className="mt-1 list-disc pl-5 text-ink/75">{x.reasons.map((r, i) => <li key={i}>{r.detail}</li>)}</ul></li>)}</ul> : <Empty>No alerts sent.</Empty>}
     </Card>
   );
 }

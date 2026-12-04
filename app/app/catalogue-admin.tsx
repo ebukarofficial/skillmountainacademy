@@ -70,7 +70,7 @@ export function CatalogueAdmin() {
         {creating && <Editor schools={data.schools} item={null} onDone={() => { setCreating(false); reload(); }} />}
       </Card>
       {bySchool.map(({ school, items }) => (
-        <Card key={school.slug || "none"} title={<>{school.code !== "—" && <span className="mr-2 text-ink/50">{school.code}</span>}{school.name}</>}>
+        <Card key={school.slug || "none"} title={<>{school.code !== "—" && <span className="mr-2 text-ink/70">{school.code}</span>}{school.name}</>}>
           {!items.length ? <Empty>No programmes in this school yet.</Empty> : (
             <ul className="divide-y divide-ink/10">
               {items.map((p) => (
@@ -78,10 +78,10 @@ export function CatalogueAdmin() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={() => setOpen(open === p.slug ? null : p.slug)} className="text-left font-semibold text-ink hover:underline">{p.name}</button>
                     <Badge s={p.status} />
-                    {p.status === "published" && p.admissions && <span className="rounded-md bg-ink/5 px-2 py-0.5 text-xs font-semibold text-ink/75">{ADMISSION_LABEL[p.admissions.state]}</span>}
+                    {p.status === "published" && p.admissions && <span className="rounded-full bg-ink/5 px-2 py-0.5 text-xs font-semibold text-ink/75">{ADMISSION_LABEL[p.admissions.state]}</span>}
                     {p.hasDraft && p.status !== "draft" && <Badge s="unpublished changes" />}
-                    {p.missingNgn && <span className="rounded-md bg-brand-red/10 px-2 py-0.5 text-xs font-semibold text-brand-red">NGN price missing</span>}
-                    {p.missingUsd && <span className="rounded-md bg-brand-orange/15 px-2 py-0.5 text-xs font-semibold text-ink">USD price missing</span>}
+                    {p.missingNgn && <span className="rounded-full bg-brand-red/10 px-2 py-0.5 text-xs font-semibold text-brand-red">NGN price missing</span>}
+                    {p.missingUsd && <span className="rounded-full bg-brand-orange/15 px-2 py-0.5 text-xs font-semibold text-ink">USD price missing</span>}
                     <span className="ml-auto flex gap-1">
                       <Btn small kind="ghost" onClick={() => move(p.slug, -1)} disabled={act.busy}>↑</Btn>
                       <Btn small kind="ghost" onClick={() => move(p.slug, 1)} disabled={act.busy}>↓</Btn>
@@ -103,7 +103,7 @@ export function CatalogueAdmin() {
 function OwnerPolicy({ policy, reload }: { policy: Data["policy"]; reload: () => void }) {
   const act = useAction();
   return (
-    <div className="mt-3 rounded-lg border border-ink/10 p-3 text-sm">
+    <div className="mt-3 rounded-md border border-ink/10 p-3 text-sm">
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={policy.superMayPublish} disabled={act.busy}
           onChange={(e) => act.run(() => api("/api/app/owner/catalogue-policy", { method: "PUT", body: { superMayPublish: e.target.checked } }), "Saved.", reload)} />
@@ -122,7 +122,7 @@ function Detail({ item, data, reload }: { item: Item; data: Data; reload: () => 
   const school = data.schools.find((s) => s.slug === f.schoolSlug);
   const post = (path: string, body: unknown, okText: string) => act.run(() => api(`/api/app/admin/catalogue/programmes/${item.slug}/${path}`, { method: "POST", body }), okText, reload);
   return (
-    <div className="mt-3 space-y-4 rounded-xl bg-ink/[0.03] p-4">
+    <div className="mt-3 space-y-4 rounded-md bg-ink/[0.03] p-4">
       {item.problems.length > 0 && <p className="text-sm text-brand-red">Cannot be published yet. Missing: {item.problems.join(", ")}.</p>}
       {item.live?.retiredAt && <p className="text-sm text-ink/70">Retired {when(item.live.retiredAt)}: {item.live.retiredReason}</p>}
       <Lifecycle item={item} reload={reload} />
@@ -160,16 +160,16 @@ function Detail({ item, data, reload }: { item: Item; data: Data; reload: () => 
 function Preview({ f, item, tone, tab }: { f: Fields; item: Item; tone: string; tab: string }) {
   const p: Pick<Programme, "trainingMonths" | "internshipMonths"> = { trainingMonths: f.trainingMonths, internshipMonths: f.internshipMonths };
   return (
-    <div aria-label="Preview" className="overflow-hidden rounded-2xl border border-ink/10 bg-white">
+    <div aria-label="Preview" className="overflow-hidden rounded-lg border border-ink/10 bg-white">
       <div className={`bg-gradient-to-br ${tone} px-4 py-3 text-white`}>
         <p className="text-xs uppercase tracking-[0.18em] opacity-90">{tab} · Preview</p>
         <p className="font-display text-lg font-semibold">{f.name || item.slug}</p>
       </div>
       <div className="space-y-2 p-4 text-sm text-ink/80">
-        <p>{f.blurb || <em className="text-ink/50">No short description yet.</em>}</p>
-        <p className="text-ink/60">{duration(p as Programme)} · {f.level || "level not set"}</p>
-        <p data-preview-price>{f.wasNgnKobo ? <s className="mr-2 text-ink/60">{ngn(f.wasNgnKobo)}</s> : null}<b className="font-display text-lg">{ngn(f.priceNgnKobo)}</b></p>
-        {f.audience && <p className="text-ink/60">{f.audience}</p>}
+        <p>{f.blurb || <em className="text-ink/70">No short description yet.</em>}</p>
+        <p className="text-ink/65">{duration(p as Programme)} · {f.level || "level not set"}</p>
+        <p data-preview-price>{f.wasNgnKobo ? <s className="mr-2 text-ink/65">{ngn(f.wasNgnKobo)}</s> : null}<b className="font-display text-lg">{ngn(f.priceNgnKobo)}</b></p>
+        {f.audience && <p className="text-ink/65">{f.audience}</p>}
         {f.learn.length > 0 && <ul className="list-disc pl-5">{f.learn.map((l) => <li key={l}>{l}</li>)}</ul>}
       </div>
     </div>
@@ -228,7 +228,7 @@ function Lifecycle({ item, reload }: { item: Item; reload: () => void }) {
   const a = item.admissions;
   const setMode = (mode: string) => act.run(() => api(`/api/app/admin/admissions/${item.slug}`, { method: "PATCH", body: { mode } }), mode === "scheduled" ? "Scheduled: add the opening period in the Admissions tab." : "Admissions updated.", reload);
   return (
-    <div className="rounded-lg border border-ink/10 bg-white p-3 text-sm">
+    <div className="rounded-md border border-ink/10 bg-white p-3 text-sm">
       <div className="flex flex-wrap items-center gap-3">
         <span><strong>Lifecycle:</strong> {item.status}</span>
         <span><strong>Admissions:</strong> {a ? (item.status === "published" ? ADMISSION_LABEL[a.state] : `${a.mode} (inactive: the programme is ${item.status})`) : "not set up"}</span>

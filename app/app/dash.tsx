@@ -31,13 +31,13 @@ export function LiveClock({ compact = false }: { compact?: boolean }) {
   const date = now ? d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: TZ }) : "";
   return (
     <time dateTime={now ? d.toISOString() : undefined} aria-label={now ? `${time} ${ampm}, ${date}, West Africa Time` : "Loading the time"} data-live-clock
-      className="flex items-center gap-2.5 rounded-xl border border-ink/[0.08] bg-white px-3 py-1.5 shadow-sm shadow-ink/[0.03]">
+      className="flex items-center gap-2.5 rounded-full border border-ink/[0.08] bg-white px-3 py-1.5 shadow-sm shadow-ink/[0.03]">
       <span className="h-2 w-2 shrink-0 rounded-full bg-brand-orange" aria-hidden="true" />
       <span aria-hidden="true" className="flex items-baseline gap-1 font-display font-semibold tabular-nums text-ink">
-        <span className="text-[0.95rem] leading-none">{time}</span><span className="text-[0.7rem] font-bold leading-none text-indigo">{ampm}</span>
+        <span className="text-[0.95rem] leading-none">{time}</span><span className="text-xs font-bold leading-none text-indigo">{ampm}</span>
       </span>
       {!compact && <span aria-hidden="true" className="border-l border-ink/10 pl-2.5 text-[0.8rem] leading-tight sm:hidden md:block">
-        <span className="block font-semibold text-ink">{date}</span><span className="block text-[0.7rem] font-semibold text-ink/60">WAT · Lagos</span>
+        <span className="block font-semibold text-ink">{date}</span><span className="block text-xs font-semibold text-ink/65">WAT · Lagos</span>
       </span>}
     </time>
   );
@@ -47,7 +47,7 @@ export function LiveClock({ compact = false }: { compact?: boolean }) {
 export function WelcomeHero({ name, title, sub, eyebrow, actions, aside }: { name: string; title?: ReactNode; sub?: ReactNode; eyebrow?: ReactNode; actions?: ReactNode; aside?: ReactNode }) {
   const now = useNow();
   return (
-    <section className="relative mb-6 grid gap-5 overflow-hidden rounded-2xl border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-7 lg:grid-cols-[1fr_auto] lg:items-center" data-dashboard-hero>
+    <section className="relative mb-6 grid gap-5 overflow-hidden rounded-lg border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-7 lg:grid-cols-[1fr_auto] lg:items-center" data-dashboard-hero>
       <span className="absolute inset-y-0 left-0 w-1.5 bg-brand-orange" aria-hidden="true" />
       <div className="min-w-0">
         {eyebrow && <p className="flex items-center gap-2 text-sm font-semibold text-indigo"><span className="h-2 w-2 rounded-full bg-brand-orange" aria-hidden="true" />{eyebrow}</p>}
@@ -69,15 +69,15 @@ export function StatCard({ icon, label, value, note, tone = "plain", onClick }: 
   const tile = tone === "indigo" ? "bg-indigo text-white" : tone === "orange" ? "bg-brand-orange text-ink" : tone === "alert" ? "bg-brand-red/10 text-brand-red" : "bg-brand-orange/[0.12] text-indigo";
   const inner = (
     <>
-      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tile}`}><Icon name={icon} className="h-5 w-5" /></span>
+      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-md ${tile}`}><Icon name={icon} className="h-5 w-5" /></span>
       <span className="min-w-0">
         <span className="block font-display text-[1.6rem] font-semibold leading-none tabular-nums text-ink">{value ?? "–"}</span>
         <span className="mt-1.5 block text-sm font-medium text-ink/70">{label}</span>
-        {note && <span className="mt-0.5 block text-xs text-ink/55">{note}</span>}
+        {note && <span className="mt-0.5 block text-xs text-ink/70">{note}</span>}
       </span>
     </>
   );
-  const cls = "flex w-full items-center gap-4 rounded-2xl border border-ink/[0.07] bg-white p-4 text-left shadow-sm shadow-ink/[0.03] sm:p-5";
+  const cls = "flex w-full items-center gap-4 rounded-lg border border-ink/[0.07] bg-white p-4 text-left shadow-sm shadow-ink/[0.03] sm:p-5";
   return onClick
     ? <button onClick={onClick} className={`${cls} transition hover:-translate-y-px hover:border-brand-orange/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-indigo`}>{inner}</button>
     : <div className={cls}>{inner}</div>;
@@ -90,7 +90,7 @@ export function ProgressRing({ pct, label, sub, size = 132 }: { pct: number | nu
   return (
     <figure className="flex items-center gap-4">
       <svg viewBox="0 0 120 120" width={size} height={size} role="img" aria-label={pct === null ? `${label}: not available yet` : `${label}: ${v}%`} className="shrink-0">
-        <circle cx="60" cy="60" r={r} fill="white" stroke="currentColor" strokeWidth="10" className="text-ink/10" />
+        <circle cx="60" cy="60" r={r} fill="white" strokeWidth="10" className="stroke-ink/10" />
         {v > 0 && <circle cx="60" cy="60" r={r} fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" className="text-brand-orange"
           strokeDasharray={`${(v / 100) * c} ${c}`} transform="rotate(-90 60 60)" />}
         <text x="60" y="66" textAnchor="middle" className="fill-ink font-display text-[22px] font-semibold">{pct === null ? "–" : `${v}%`}</text>
@@ -103,7 +103,7 @@ export function ProgressRing({ pct, label, sub, size = 132 }: { pct: number | nu
 // A titled panel, the standard dashboard surface.
 export function Panel({ title, action, children, className = "" }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6 ${className}`}>
+    <section className={`rounded-lg border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6 ${className}`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2.5 font-display text-[1.05rem] font-semibold text-ink"><span className="h-5 w-1 shrink-0 rounded-full bg-brand-orange" aria-hidden="true" />{title}</h2>{action}</div>
       {children}
     </section>
@@ -126,7 +126,7 @@ export function AttentionList({ items, empty = "Nothing needs attention right no
           </span>
           <span className="flex shrink-0 items-center gap-3">
             <b className="font-display tabular-nums">{i.count}</b>
-            {!!i.count && i.onOpen && <button onClick={i.onOpen} className="min-h-8 rounded-lg border border-ink/15 px-3 text-sm font-semibold hover:border-indigo hover:text-indigo">Open</button>}
+            {!!i.count && i.onOpen && <button onClick={i.onOpen} className="min-h-8 rounded-full border border-ink/15 px-3 text-sm font-semibold hover:border-indigo hover:text-indigo">Open</button>}
           </span>
         </li>
       ))}
@@ -143,16 +143,16 @@ export function ActivityFeed({ items, empty }: { items: { id: string; title: Rea
       {items.map((i) => {
         const body = (
           <>
-            <span className={`mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${i.unread ? "bg-brand-orange text-ink" : "bg-ink/[0.03] text-indigo"}`}><Icon name="bell" className="h-4 w-4" /></span>
+            <span className={`mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-md ${i.unread ? "bg-brand-orange text-ink" : "bg-ink/[0.03] text-indigo"}`}><Icon name="bell" className="h-4 w-4" /></span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold text-ink">{i.title}{i.unread && <span className="sr-only"> (unread)</span>}</span>
               {i.body && <span className="block truncate text-sm text-ink/70">{i.body}</span>}
-              <span className="block text-xs text-ink/55">{time(i.at)}</span>
+              <span className="block text-xs text-ink/70">{time(i.at)}</span>
             </span>
           </>
         );
         return <li key={i.id}>{i.onOpen
-          ? <button onClick={i.onOpen} className="flex w-full gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-ink/[0.03]">{body}</button>
+          ? <button onClick={i.onOpen} className="flex w-full gap-3 rounded-md px-2 py-2 text-left transition hover:bg-ink/[0.03]">{body}</button>
           : <div className="flex gap-3 px-2 py-2">{body}</div>}</li>;
       })}
     </ul>
@@ -178,16 +178,16 @@ export function MiniCalendar({ events, onPick }: { events: { at: string }[]; onP
       <div className="mb-3 flex items-center justify-between">
         <b className="font-display text-ink">{title}</b>
         <span className="flex gap-1">
-          <button onClick={() => setOffset(offset - 1)} aria-label="Previous month" className="grid h-8 w-8 place-items-center rounded-lg border border-ink/10 hover:border-indigo hover:text-indigo"><Icon name="left" className="h-4 w-4" /></button>
-          <button onClick={() => setOffset(offset + 1)} aria-label="Next month" className="grid h-8 w-8 place-items-center rounded-lg border border-ink/10 hover:border-indigo hover:text-indigo"><Icon name="right" className="h-4 w-4" /></button>
+          <button onClick={() => setOffset(offset - 1)} aria-label="Previous month" className="grid h-8 w-8 place-items-center rounded-full border border-ink/10 hover:border-indigo hover:text-indigo"><Icon name="left" className="h-4 w-4" /></button>
+          <button onClick={() => setOffset(offset + 1)} aria-label="Next month" className="grid h-8 w-8 place-items-center rounded-full border border-ink/10 hover:border-indigo hover:text-indigo"><Icon name="right" className="h-4 w-4" /></button>
         </span>
       </div>
-      <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-ink/50">{["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i}>{d}</span>)}</div>
+      <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-ink/70">{["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i}>{d}</span>)}</div>
       <div className="mt-1 grid grid-cols-7 gap-1 text-center text-sm">
         {Array.from({ length: lead }, (_, i) => <span key={`b${i}`} />)}
         {Array.from({ length: days }, (_, i) => {
           const k = key(i + 1), has = marked.has(k), isToday = k === today;
-          const cls = `relative grid h-9 place-items-center rounded-lg tabular-nums ${isToday ? "bg-indigo font-semibold text-white" : has ? "bg-brand-orange/15 font-semibold text-ink" : "text-ink/75"}`;
+          const cls = `relative grid h-9 place-items-center rounded-md tabular-nums ${isToday ? "bg-indigo font-semibold text-white" : has ? "bg-brand-orange/15 font-semibold text-ink" : "text-ink/75"}`;
           return onPick && has
             ? <button key={k} onClick={() => onPick(k)} className={`${cls} hover:ring-1 hover:ring-indigo`} aria-label={`${k}: has scheduled items`}>{i + 1}</button>
             : <span key={k} className={cls}>{i + 1}{has && !isToday && <span className="sr-only"> (scheduled)</span>}</span>;
@@ -200,8 +200,8 @@ export function MiniCalendar({ events, onPick }: { events: { at: string }[]; onP
 // For a capability that does not exist yet: says so plainly. No figures, no buttons that do nothing.
 export function Unavailable({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-ink/20 bg-ink/[0.03] p-4" data-unavailable>
-      <p className="flex items-center gap-2 font-semibold text-ink"><span className="rounded-md bg-ink/10 px-2 py-0.5 text-xs font-semibold text-ink/70">Not available yet</span>{title}</p>
+    <div className="rounded-md border border-dashed border-ink/20 bg-ink/[0.03] p-4" data-unavailable>
+      <p className="flex items-center gap-2 font-semibold text-ink"><span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs font-semibold text-ink/70">Not available yet</span>{title}</p>
       <div className="mt-1.5 text-sm text-ink/70">{children}</div>
     </div>
   );

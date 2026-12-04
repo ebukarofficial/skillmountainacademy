@@ -66,7 +66,7 @@ export function useLoad<T>(path: string | null) {
 
 export function Card({ title, children, action, className = "" }: { title?: ReactNode; children: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6 ${className}`}>
+    <section className={`rounded-lg border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6 ${className}`}>
       {(title || action) && <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2.5 font-display text-lg font-semibold text-ink">{title && <span className="h-5 w-1 shrink-0 rounded-full bg-brand-orange" aria-hidden="true" />}{title}</h2>{action}</div>}
       {children}
     </section>
@@ -77,7 +77,7 @@ export function Btn({ children, onClick, kind = "primary", type = "button", disa
   // "accent" (orange, dark text for contrast) is for the one important action on a screen; indigo stays the default.
   const k = kind === "primary" ? "bg-indigo text-white hover:bg-navy" : kind === "accent" ? "bg-brand-orange text-ink shadow-sm shadow-brand-orange/30 hover:brightness-95" : kind === "dark" ? "bg-ink text-white hover:bg-navy" : "border border-ink/20 bg-white text-ink hover:border-brand-orange hover:text-indigo";
   // Disabled buttons are visibly different (no colour, dashed outline) as well as faded.
-  return <button type={type} onClick={onClick} disabled={disabled} className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-display font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:cursor-not-allowed disabled:border disabled:border-dashed disabled:border-ink/30 disabled:bg-ink/[0.04] disabled:text-ink/60 ${small ? "min-h-9 px-3 py-1.5 text-sm" : "min-h-11 px-4 py-2.5 text-[0.95rem]"} ${k}`}>{children}</button>;
+  return <button type={type} onClick={onClick} disabled={disabled} className={`inline-flex items-center justify-center gap-1.5 rounded-full font-display font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:cursor-not-allowed disabled:border disabled:border-dashed disabled:border-ink/30 disabled:bg-ink/[0.04] disabled:text-ink/60 ${small ? "min-h-9 px-3 py-1.5 text-sm" : "min-h-11 px-4 py-2.5 text-[0.95rem]"} ${k}`}>{children}</button>;
 }
 
 const TONES: Record<string, string> = {
@@ -89,9 +89,9 @@ const TONES: Record<string, string> = {
   assessment_pending: "bg-brand-orange/20 text-ink", interview_pending: "bg-brand-orange/20 text-ink", upcoming: "bg-indigo/10 text-indigo", closed: "bg-ink/10 text-ink/70", full: "bg-brand-red/15 text-brand-red",
 };
 const label = (s: string) => { const t = s.replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
-export const Badge = ({ s }: { s: string }) => <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${TONES[s] ?? "bg-ink/[0.06] text-ink/80"}`}>{label(s)}</span>;
+export const Badge = ({ s }: { s: string }) => <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TONES[s] ?? "bg-ink/[0.06] text-ink/80"}`}>{label(s)}</span>;
 
-export const inputCls = "mt-1.5 w-full rounded-lg border border-ink/25 bg-white px-3 py-2.5 text-[0.95rem] text-ink outline-none transition placeholder:text-ink/50 focus:border-indigo focus:ring-4 focus:ring-indigo/15 aria-[invalid=true]:border-brand-red";
+export const inputCls = "mt-1.5 w-full rounded-lg border border-ink/25 bg-white px-3 py-2.5 text-[0.95rem] text-ink outline-none transition placeholder:text-ink/65 focus:border-indigo focus:ring-4 focus:ring-indigo/15 aria-[invalid=true]:border-brand-red";
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block text-sm font-semibold text-ink">{label}{children}</label>;
 }
@@ -129,7 +129,7 @@ export function useAction() {
 // A headline figure: label, value and an optional note.
 export function Stat({ label, value, note, tone = "plain" }: { label: string; value: ReactNode; note?: ReactNode; tone?: "plain" | "alert" }) {
   return (
-    <div className="rounded-xl border border-ink/[0.07] bg-white p-4 shadow-sm shadow-ink/[0.03]">
+    <div className="rounded-lg border border-ink/[0.07] bg-white p-4 shadow-sm shadow-ink/[0.03]">
       <p className="text-sm font-medium text-ink/70">{label}</p>
       <p className={`mt-1 font-display text-2xl font-semibold ${tone === "alert" ? "text-brand-red" : "text-ink"}`}>{value}</p>
       {note && <p className="mt-0.5 text-sm text-ink/65">{note}</p>}

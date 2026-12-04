@@ -13,7 +13,7 @@ import { CloudBadges, CurriculumModal, focusFor, naira, photoFor } from "../comp
 
 type Data = Record<string, string>;
 
-const input = "mt-1 w-full rounded-md border border-ink/15 bg-white px-4 py-3.5 text-base outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/40";
+const input = "mt-1 w-full rounded-lg border border-ink/15 bg-white px-4 py-3.5 text-base outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/40";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block font-medium">{label}{children}</label>;
@@ -210,7 +210,7 @@ export function EnrolmentFlow({ p, embedded = false }: { p: Programme; embedded?
       </div>
 
       {!embedded && <aside className="h-fit rounded-lg bg-indigo p-6 text-white sm:p-8">
-        <p className="text-sm font-medium text-white/60">Your order</p>
+        <p className="text-sm font-medium text-white/70">Your order</p>
         <div className="mt-4 flex gap-4">
           <div className={`relative h-24 w-20 shrink-0 overflow-hidden rounded-md bg-gradient-to-br ${p.tone}`}>
             <Image src={photoFor(p.slug)} alt={`A learner studying ${p.name}`} fill sizes="80px" className="object-cover" style={{ objectPosition: focusFor(p.slug) }} />

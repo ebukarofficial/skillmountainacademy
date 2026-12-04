@@ -19,9 +19,9 @@ export function Messages() {
       </div>
       {withId && (
         <div className="mt-3">
-          <ul className="max-h-72 space-y-2 overflow-auto rounded-xl bg-ink/[0.03] p-3" aria-live="polite">
-            {conv.data?.messages.map((m) => <li key={m.id} className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${m.mine ? "ml-auto bg-indigo text-white" : "bg-white"}`}>{m.body}<span className={`block text-sm ${m.mine ? "text-white/70" : "text-ink/65"}`}>{when(m.createdAt)}</span></li>)}
-            {!conv.data?.messages.length && <li className="text-sm text-ink/60">No messages yet. Say hello.</li>}
+          <ul className="max-h-72 space-y-2 overflow-auto rounded-md bg-ink/[0.03] p-3" aria-live="polite">
+            {conv.data?.messages.map((m) => <li key={m.id} className={`max-w-[85%] rounded-md px-3 py-2 text-sm ${m.mine ? "ml-auto bg-indigo text-white" : "bg-white"}`}>{m.body}<span className={`block text-sm ${m.mine ? "text-white/70" : "text-ink/65"}`}>{when(m.createdAt)}</span></li>)}
+            {!conv.data?.messages.length && <li className="text-sm text-ink/65">No messages yet. Say hello.</li>}
           </ul>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) run(() => api(`/api/app/messages/${withId}`, { method: "POST", body: { body: text } }), "", () => { setText(""); conv.reload(); }); }}>
             <label className="sr-only" htmlFor="msg">Message</label>
@@ -87,7 +87,7 @@ export function ProgressView({ p }: { p: Progress }) {
       <Bar label={`Quizzes completed (${p.quizzes.done}/${p.quizzes.total})`} pct={p.quizzes.pct} />
       <Bar label={`Attendance (${p.attendance.attended} attended, ${p.attendance.missed} missed)`} pct={p.attendance.pct} />
       <p className="text-sm text-ink/70">Average scores: assignments {pc(p.assignments.avgScorePct)}, quizzes {pc(p.quizzes.avgScorePct)}, assessments {pc(p.assessments.avgScorePct)}</p>
-      {!!p.needsAttention.length && <p className="rounded-xl bg-brand-red/10 p-2 text-sm text-brand-red">Needs attention: {p.needsAttention.join(", ")}</p>}
+      {!!p.needsAttention.length && <p className="rounded-md bg-brand-red/10 p-2 text-sm text-brand-red">Needs attention: {p.needsAttention.join(", ")}</p>}
     </div>
   );
 }
@@ -99,7 +99,7 @@ export function MaterialsManager({ admin, programmes }: { admin: boolean; progra
   return (
     <Card title="Learning materials">
       <ul className="space-y-2 text-sm">{data?.resources.map((r) => (
-        <li key={r.id} className="rounded-xl bg-ink/[0.03] p-2">
+        <li key={r.id} className="rounded-md bg-ink/[0.03] p-2">
           <div className="flex flex-wrap items-center justify-between gap-2"><span><b>{r.title}</b> · {r.programmeName} · {r.kind}{r.hasText ? " · used by the assistant" : ""}{r.file ? <> · <a href={r.file} className="underline">{r.fileName}</a></> : null}</span>
             <span className="flex flex-wrap gap-1">{r.approved ? <span className="rounded-full bg-indigo px-2 py-0.5 text-sm font-bold text-white">approved</span> : admin ? <Btn small disabled={busy} onClick={() => run(() => api(`/api/app/resources/${r.id}`, { method: "PATCH", body: { approved: true } }), "Approved.", reload)}>Approve</Btn> : <span className="rounded-full bg-brand-orange/20 px-2 py-0.5 text-sm font-bold">awaiting approval</span>}
               <label className="cursor-pointer rounded-full border-2 border-indigo/30 px-3 py-1 text-sm font-semibold text-indigo">{r.file ? "Replace file" : "Attach file"}<input type="file" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) run(() => upload(`/api/app/resources/${r.id}/file`, f), "File attached.", reload); }} /></label>
@@ -115,7 +115,7 @@ export function MaterialsManager({ admin, programmes }: { admin: boolean; progra
           <Field label="Link (https://…, optional)"><input name="url" className={inputCls} /></Field>
           <Field label="Text for the AI assistant (optional)"><textarea name="textContent" rows={4} className={inputCls} placeholder="Paste the key content so the assistant can use it" /></Field>
           <Btn type="submit" disabled={busy || !programmes.length}>Add</Btn>
-          <p className="text-sm text-ink/60">Attach a file after adding (PDF, Office, zip or images, up to 25 MB).</p>
+          <p className="text-sm text-ink/65">Attach a file after adding (PDF, Office, zip or images, up to 25 MB).</p>
         </form>
       </details>
       <Msg text={msg.text} kind={msg.kind} />

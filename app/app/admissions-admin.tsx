@@ -26,13 +26,13 @@ export function AdmissionsAdmin() {
         <p className="mb-4 text-sm text-ink/65">Visitors see only &ldquo;Admissions open&rdquo;, &ldquo;Opening soon&rdquo;, &ldquo;Applications closed&rdquo; or &ldquo;Fully subscribed&rdquo;. Capacity counts approved, active instructors assigned to a programme. With the limit on, a full programme stops taking new registrations and payments.</p>
         <div className="relative overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-sm text-ink/60"><th className="py-1">Programme</th><th>Public status</th><th>Mode</th><th className="pl-3 text-right">Capacity</th><th className="pl-3 text-right">Enrolled</th><th className="pl-3 text-right">Reserved</th><th className="text-right">Available</th><th className="pl-4">Use</th><th className="pl-3">Limit</th><th /></tr></thead>
+            <thead><tr className="text-left text-sm text-ink/65"><th className="py-1">Programme</th><th>Public status</th><th>Mode</th><th className="pl-3 text-right">Capacity</th><th className="pl-3 text-right">Enrolled</th><th className="pl-3 text-right">Reserved</th><th className="text-right">Available</th><th className="pl-4">Use</th><th className="pl-3">Limit</th><th /></tr></thead>
             <tbody>
               {data?.programmes.map((p) => (
                 <tr key={p.slug} className="border-t border-ink/10 align-top">
                   <td className="py-2.5"><b>{p.name}</b>{!p.setting.listed && <span className="block text-sm text-ink/65">Hidden from listings</span>}</td>
                   <td className="py-2.5"><Badge s={p.status.state} />{p.status.opensAt && <span className="block text-sm text-ink/65">opens {when(p.status.opensAt)}</span>}{p.status.closesAt && <span className="block text-sm text-ink/65">closes {when(p.status.closesAt)}</span>}</td>
-                  <td className="py-2.5"><select aria-label={`Admissions mode for ${p.name}`} value={p.setting.mode} disabled={busy} onChange={(e) => patch(p.slug, { mode: e.target.value })} className="rounded-md border border-ink/15 px-2 py-1"><option value="open">Open</option><option value="scheduled">By admission period</option><option value="closed">Closed</option></select></td>
+                  <td className="py-2.5"><select aria-label={`Admissions mode for ${p.name}`} value={p.setting.mode} disabled={busy} onChange={(e) => patch(p.slug, { mode: e.target.value })} className="rounded-lg border border-ink/15 px-2 py-1"><option value="open">Open</option><option value="scheduled">By admission period</option><option value="closed">Closed</option></select></td>
                   <td className="py-2.5 text-right">{p.capacity.total}</td>
                   <td className="py-2.5 text-right">{p.capacity.enrolled}</td>
                   <td className="py-2.5 text-right">{p.capacity.reserved}</td>
@@ -66,7 +66,7 @@ export function AdmissionsAdmin() {
                   <li key={a.instructor_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span><b>{a.full_name}</b> <span className="text-sm text-ink/65">{a.students} student(s)</span>{!counts(a) && <span className="ml-2"><Badge s={a.verification ?? a.status} /></span>}</span>
                     <span className="flex items-center gap-2">
-                      <input aria-label={`Maximum students for ${a.full_name}`} type="number" min={0} max={500} defaultValue={a.max_students ?? ""} placeholder={String(p.setting.default_instructor_cap)} className="w-20 rounded-md border border-ink/15 px-2 py-1"
+                      <input aria-label={`Maximum students for ${a.full_name}`} type="number" min={0} max={500} defaultValue={a.max_students ?? ""} placeholder={String(p.setting.default_instructor_cap)} className="w-20 rounded-lg border border-ink/15 px-2 py-1"
                         onBlur={(e) => { const v = e.target.value; if (v !== String(a.max_students ?? "")) run(() => api(`/api/app/admin/instructors/${a.instructor_id}/programmes/${p.slug}`, { method: "PUT", body: { maxStudents: v === "" ? null : Number(v) } }), "Limit saved.", reload); }} />
                       <Btn small kind="ghost" disabled={busy} onClick={() => run(() => api(`/api/app/admin/instructors/${a.instructor_id}/programmes/${p.slug}`, { method: "DELETE" }), "Removed.", reload)}>Remove</Btn>
                     </span>
@@ -74,8 +74,8 @@ export function AdmissionsAdmin() {
                 ))}
               </ul>
               <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const id = String(f.get("ins")); if (!id) return; const max = String(f.get("max") || ""); run(() => api(`/api/app/admin/instructors/${id}/programmes/${p.slug}`, { method: "PUT", body: { maxStudents: max === "" ? null : Number(max) } }), "Instructor assigned.", reload); }}>
-                <select name="ins" aria-label="Approved instructor" className="min-w-0 flex-1 rounded-md border border-ink/15 px-2 py-1.5 text-sm"><option value="">Assign an approved instructor…</option>{approved.data?.candidates.filter((c) => c.status === "active" && !p.assignments.some((a) => a.instructor_id === c.id)).map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}</select>
-                <input name="max" type="number" min={0} max={500} placeholder={`max (${p.setting.default_instructor_cap})`} aria-label="Maximum students" className="w-28 rounded-md border border-ink/15 px-2 py-1.5 text-sm" />
+                <select name="ins" aria-label="Approved instructor" className="min-w-0 flex-1 rounded-lg border border-ink/15 px-2 py-1.5 text-sm"><option value="">Assign an approved instructor…</option>{approved.data?.candidates.filter((c) => c.status === "active" && !p.assignments.some((a) => a.instructor_id === c.id)).map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}</select>
+                <input name="max" type="number" min={0} max={500} placeholder={`max (${p.setting.default_instructor_cap})`} aria-label="Maximum students" className="w-28 rounded-lg border border-ink/15 px-2 py-1.5 text-sm" />
                 <Btn type="submit" small disabled={busy}>Assign</Btn>
               </form>
             </div>
@@ -88,7 +88,7 @@ export function AdmissionsAdmin() {
         <ul className="divide-y divide-ink/10 text-sm">
           {data?.periods.map((pe) => (
             <li key={pe.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span><b>{pe.label || "Admission period"}</b> · {pname(pe.programme_slug)}<span className="block text-sm text-ink/60">{when(pe.opens_at)} to {when(pe.closes_at)}</span></span>
+              <span><b>{pe.label || "Admission period"}</b> · {pname(pe.programme_slug)}<span className="block text-sm text-ink/65">{when(pe.opens_at)} to {when(pe.closes_at)}</span></span>
               {pe.cancelled_at ? <Badge s="cancelled" /> : <Btn small kind="ghost" disabled={busy} onClick={() => run(() => api(`/api/app/admin/admissions/periods/${pe.id}`, { method: "DELETE" }), "Period cancelled.", reload)}>Cancel</Btn>}
             </li>
           ))}
@@ -121,7 +121,7 @@ export function RecruitmentAdmin() {
   return (
     <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-[1.1fr_1.4fr]">
       <div className="space-y-5">
-        <Card title="Instructor candidates" action={<select aria-label="Stage" value={stage} onChange={(e) => setStage(e.target.value)} className="rounded-md border border-ink/15 px-2 py-1 text-sm"><option value="">All stages</option>{VERIFICATION.map((v) => <option key={v} value={v}>{VERIFICATION_LABEL[v]}</option>)}</select>}>
+        <Card title="Instructor candidates" action={<select aria-label="Stage" value={stage} onChange={(e) => setStage(e.target.value)} className="rounded-lg border border-ink/15 px-2 py-1 text-sm"><option value="">All stages</option>{VERIFICATION.map((v) => <option key={v} value={v}>{VERIFICATION_LABEL[v]}</option>)}</select>}>
           <ul className="divide-y divide-ink/10 text-sm">
             {data?.candidates.map((c) => (
               <li key={c.id}><button type="button" onClick={() => setSel(c.id)} className={`flex w-full items-center justify-between gap-2 py-2.5 text-left ${sel === c.id ? "text-brand-red" : ""}`}>
@@ -173,7 +173,7 @@ function Candidate({ id, onChange }: { id: string; onChange: () => void }) {
           return (
             <li key={k} className="flex flex-wrap items-center gap-3 py-2">
               <label className="flex flex-1 items-center gap-2"><input type="checkbox" checked={!!ch?.done} disabled={busy} onChange={(e) => save({ checks: { [k]: { done: e.target.checked, note: ch?.note ?? null } } })} />{label}{REQUIRED_CHECKS.includes(k) && <span className="text-sm text-brand-red">required</span>}</label>
-              <input aria-label={`Note: ${label}`} defaultValue={ch?.note ?? ""} placeholder="Note (e.g. score, reference)" className="w-56 rounded-md border border-ink/15 px-2 py-1 text-sm" onBlur={(e) => { if ((ch?.note ?? "") !== e.target.value) save({ checks: { [k]: { done: !!ch?.done, note: e.target.value } } }, "Note saved."); }} />
+              <input aria-label={`Note: ${label}`} defaultValue={ch?.note ?? ""} placeholder="Note (e.g. score, reference)" className="w-56 rounded-lg border border-ink/15 px-2 py-1 text-sm" onBlur={(e) => { if ((ch?.note ?? "") !== e.target.value) save({ checks: { [k]: { done: !!ch?.done, note: e.target.value } } }, "Note saved."); }} />
               {ch?.done && ch.at && <span className="text-sm text-ink/65">{when(ch.at)}</span>}
             </li>
           );
@@ -200,15 +200,15 @@ function Candidate({ id, onChange }: { id: string; onChange: () => void }) {
 // What the instructor submitted during onboarding, laid out for checking (every link opens in a new tab).
 function SubmittedProfile({ c }: { c: Cand }) {
   const links = Object.entries(c.links ?? {}).filter(([, v]) => v);
-  if (!c.profileSubmittedAt && !c.headline && !c.certifications?.length) return <p className="mt-4 rounded-lg bg-ink/[0.03] p-3 text-sm text-ink/65">The candidate has not submitted their profile yet. They were emailed an invitation to sign in and complete it.</p>;
+  if (!c.profileSubmittedAt && !c.headline && !c.certifications?.length) return <p className="mt-4 rounded-md bg-ink/[0.03] p-3 text-sm text-ink/65">The candidate has not submitted their profile yet. They were emailed an invitation to sign in and complete it.</p>;
   return (
-    <div className="mt-5 rounded-xl border border-ink/[0.08] p-4">
+    <div className="mt-5 rounded-md border border-ink/[0.08] p-4">
       <div className="flex items-start gap-4">
         <Avatar src={c.photo ?? null} name={c.fullName} size={72} />
         <div className="min-w-0 text-sm">
           {c.headline && <p className="font-semibold">{c.headline}</p>}
-          <p className="text-ink/60">{[c.specialization, c.countryOrigin && `From ${c.countryOrigin}`, c.countryResidence && `lives in ${c.countryResidence}`].filter(Boolean).join(" · ")}</p>
-          {!!c.languages?.length && <p className="text-ink/60">Languages: {c.languages.join(", ")}</p>}
+          <p className="text-ink/65">{[c.specialization, c.countryOrigin && `From ${c.countryOrigin}`, c.countryResidence && `lives in ${c.countryResidence}`].filter(Boolean).join(" · ")}</p>
+          {!!c.languages?.length && <p className="text-ink/65">Languages: {c.languages.join(", ")}</p>}
           {c.profileSubmittedAt && <p className="mt-1 text-sm text-ink/65">Submitted {when(c.profileSubmittedAt)}</p>}
         </div>
       </div>

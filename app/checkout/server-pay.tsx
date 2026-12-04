@@ -114,8 +114,8 @@ export function ServerPayment({ p, d, payments, onBack, onDone }: {
             <div className="mt-3 space-y-3">
               {members.map((m, i) => (
                 <div key={i} className="grid gap-2 sm:grid-cols-2">
-                  <input aria-label={`Friend ${i + 1} name`} placeholder={`Friend ${i + 1} name`} value={m.name} maxLength={120} onChange={(e) => setMembers(members.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} className="rounded-md border border-ink/15 bg-white px-4 py-3" />
-                  <input aria-label={`Friend ${i + 1} email`} placeholder={`Friend ${i + 1} email`} type="email" value={m.email} maxLength={120} onChange={(e) => setMembers(members.map((x, k) => (k === i ? { ...x, email: e.target.value } : x)))} className="rounded-md border border-ink/15 bg-white px-4 py-3" />
+                  <input aria-label={`Friend ${i + 1} name`} placeholder={`Friend ${i + 1} name`} value={m.name} maxLength={120} onChange={(e) => setMembers(members.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} className="rounded-lg border border-ink/15 bg-white px-4 py-3" />
+                  <input aria-label={`Friend ${i + 1} email`} placeholder={`Friend ${i + 1} email`} type="email" value={m.email} maxLength={120} onChange={(e) => setMembers(members.map((x, k) => (k === i ? { ...x, email: e.target.value } : x)))} className="rounded-lg border border-ink/15 bg-white px-4 py-3" />
                 </div>
               ))}
               <div className="flex gap-3 text-sm">
@@ -131,7 +131,7 @@ export function ServerPayment({ p, d, payments, onBack, onDone }: {
         <legend className="font-display font-bold">How would you like to pay?</legend>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           {([["full", "Pay in full", `${amount(0)} today`], ["parts", "Pay in 3 parts", "50% today, then 30% and 20%"]] as const).filter(([v]) => v === "full" || !p.fullPaymentOnly).map(([v, t, s]) => (
-            <label key={v} className={`flex cursor-pointer items-start gap-3 rounded-md border-2 px-4 py-3 transition ${plan === v ? "border-indigo bg-white" : "border-transparent bg-[#f8f8f9]"}`}>
+            <label key={v} className={`flex cursor-pointer items-start gap-3 rounded-full border-2 px-4 py-3 transition ${plan === v ? "border-indigo bg-white" : "border-transparent bg-[#f8f8f9]"}`}>
               <input type="radio" name="plan" checked={plan === v} onChange={() => setPlan(v)} className="mt-1 h-5 w-5 accent-indigo" />
               <span><span className="block font-display font-bold">{t}</span><span className="text-sm text-ink/70">{s}</span></span>
             </label>

@@ -76,7 +76,7 @@ export function CountrySelect({ d, compact = false, dark = false }: { d?: Record
   const value = countryName(fromForm ?? country) ?? "";
   const [code, setCode] = useState<string | null>(null);
   const sent = code ?? fromForm ?? (value ? country : null);
-  const cls = `mt-1 w-full rounded-md border px-4 py-3.5 text-base outline-none focus:ring-2 focus:ring-brand-orange/40 ${dark ? "border-white/25 bg-white/10 text-white" : "border-ink/15 bg-white focus:border-brand-orange"}`;
+  const cls = `mt-1 w-full rounded-lg border px-4 py-3.5 text-base outline-none focus:ring-2 focus:ring-brand-orange/40 ${dark ? "border-white/25 bg-white/10 text-white" : "border-ink/15 bg-white focus:border-brand-orange"}`;
   return (
     <label className="block font-medium">
       <span className={compact ? "font-display text-xs font-semibold uppercase tracking-[0.18em] opacity-70" : ""}>Country of residence</span>

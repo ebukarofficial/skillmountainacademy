@@ -39,7 +39,7 @@ export default function AdmissionsPage() {
             <ol className="mt-8 grid gap-x-10 md:grid-cols-2 lg:grid-cols-3">
               {STEPS.map(([t, d], i) => (
                 <li key={t} className="border-t border-ink/10 py-5">
-                  <p className="font-display text-lg font-semibold"><span className="mr-2 text-ink/45">{i + 1}.</span>{t}</p>
+                  <p className="font-display text-lg font-semibold"><span className="mr-2 text-ink/70">{i + 1}.</span>{t}</p>
                   <p className="mt-1.5 leading-relaxed text-ink/75">{d}</p>
                 </li>
               ))}

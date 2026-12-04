@@ -20,10 +20,10 @@ export function Catalogue() {
   }, [d, level, q]);
   return (
     <section aria-label="Programme catalogue" className="mx-auto max-w-6xl px-5 py-12 sm:py-14">
-      <div className="flex flex-col gap-4 rounded-xl border border-ink/10 bg-white p-4 sm:p-5 lg:flex-row lg:items-end">
+      <div className="flex flex-col gap-4 rounded-lg border border-ink/10 bg-white p-4 sm:p-5 lg:flex-row lg:items-end">
         <label className="block flex-1 text-sm font-semibold">Search programmes
           <span className="relative mt-1.5 block">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/60"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5" /></svg>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/65"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5" /></svg>
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="For example: cloud, design, security" className="w-full rounded-lg border border-ink/25 bg-white py-2.5 pl-10 pr-3 font-normal outline-none focus:border-indigo focus:ring-4 focus:ring-indigo/15" />
           </span>
         </label>
@@ -39,7 +39,7 @@ export function Catalogue() {
         ))}
       </div>
       <p className="mt-5 text-sm text-ink/70" aria-live="polite">{list.length} programme{list.length === 1 ? "" : "s"}{d !== "All" ? ` in ${d}` : ""}{q ? ` matching "${q}"` : ""}</p>
-      <div className="mt-4">{list.length ? <ProgrammeGrid list={list} /> : <p className="rounded-xl border border-ink/10 p-6 text-ink/75">No programme matches. Try another word, or clear the filters.</p>}</div>
+      <div className="mt-4">{list.length ? <ProgrammeGrid list={list} /> : <p className="rounded-lg border border-ink/10 p-6 text-ink/75">No programme matches. Try another word, or clear the filters.</p>}</div>
     </section>
   );
 }

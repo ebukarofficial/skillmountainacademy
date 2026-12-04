@@ -42,7 +42,7 @@ const toLocal = (iso: string | null | undefined) => (iso ? new Date(Date.parse(i
 const fromLocal = (v: string) => (v ? new Date(`${v}:00+01:00`).toISOString() : null);
 
 function Seg<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string][] }) {
-  return <div role="tablist" className="mb-5 inline-flex flex-wrap rounded-lg border border-ink/15 p-0.5">{items.map(([v, l]) => <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)} className={`rounded-md px-4 py-2 text-sm font-semibold ${value === v ? "bg-indigo text-white" : "text-ink/75 hover:text-ink"}`}>{l}</button>)}</div>;
+  return <div role="tablist" className="mb-5 inline-flex flex-wrap rounded-full border border-ink/15 p-0.5">{items.map(([v, l]) => <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)} className={`rounded-full px-4 py-2 text-sm font-semibold ${value === v ? "bg-indigo text-white" : "text-ink/75 hover:text-ink"}`}>{l}</button>)}</div>;
 }
 const Sel = ({ label, value, onChange, options, blank }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; blank?: string }) => (
   <Field label={label}><select value={value} onChange={(e) => onChange(e.target.value)} className={inputCls}>{blank !== undefined && <option value="">{blank}</option>}{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
@@ -52,7 +52,7 @@ const Table = ({ head, children, min = "40rem" }: { head: string[]; children: Re
     <thead><tr className="border-b border-ink/10 text-sm text-ink/70">{head.map((h) => <th key={h} className="px-2 py-2 font-semibold">{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>
 );
 const Td = ({ children, className = "" }: { children: ReactNode; className?: string }) => <td className={`px-2 py-2.5 ${className}`}>{children}</td>;
-const Note = ({ children }: { children: ReactNode }) => <p className="rounded-lg border border-brand-orange/30 bg-brand-orange/[0.08] px-3 py-2 text-sm text-ink/80">{children}</p>;
+const Note = ({ children }: { children: ReactNode }) => <p className="rounded-md border border-brand-orange/30 bg-brand-orange/[0.08] px-3 py-2 text-sm text-ink/80">{children}</p>;
 
 type Opts = { departments: { slug: string; name: string }[]; programmes: { slug: string; name: string; status: string }[]; staff: { id: string; name: string; role: string; recruitment: string | null }[]; adminGroups: string[] };
 
@@ -175,7 +175,7 @@ function Vacancies({ access, onOpen }: { access: RecAccess; onOpen: (id: string)
     <Card title={archived ? "Archived vacancies" : "Vacancies"} action={<span className="flex gap-2"><Btn small kind="ghost" onClick={() => setArchived(!archived)}>{archived ? "Current vacancies" : "Archived"}</Btn>{manager && !archived && <Btn small kind="accent" onClick={() => setOpen("new")}>New vacancy</Btn>}</span>}>
       <p className="mb-3 text-sm text-ink/70">A vacancy appears on the public careers page only once published, which needs your authenticator sign-in, a department, an active role assessment and, for teaching roles, the programmes it covers.</p>
       {data?.vacancies.length ? <Table head={["Title", "Category", "Department", "Status", "Applications", "Closes", ""]}>{data.vacancies.map((v) => (
-        <tr key={v.id} className="border-b border-ink/[0.06] last:border-0"><Td className="font-semibold">{v.title}<span className="block text-xs font-normal text-ink/60">{v.kind === "instructor" ? "Teaching role" : "Staff role"}</span></Td><Td className="text-sm">{CATEGORY.find((c) => c[0] === v.category)?.[1] ?? "General"}</Td><Td>{v.department_name ?? v.department_slug ?? "–"}</Td><Td><Badge s={v.status === "published" ? "active" : v.status === "draft" ? "pending" : v.status} /></Td><Td>{v.applications ?? 0}</Td><Td>{day(v.closes_at)}</Td>
+        <tr key={v.id} className="border-b border-ink/[0.06] last:border-0"><Td className="font-semibold">{v.title}<span className="block text-xs font-normal text-ink/65">{v.kind === "instructor" ? "Teaching role" : "Staff role"}</span></Td><Td className="text-sm">{CATEGORY.find((c) => c[0] === v.category)?.[1] ?? "General"}</Td><Td>{v.department_name ?? v.department_slug ?? "–"}</Td><Td><Badge s={v.status === "published" ? "active" : v.status === "draft" ? "pending" : v.status} /></Td><Td>{v.applications ?? 0}</Td><Td>{day(v.closes_at)}</Td>
           <Td><button onClick={() => setOpen(v.id)} className="font-semibold text-indigo hover:underline">Open</button></Td></tr>))}</Table> : <Empty>{data ? "No vacancies yet." : "Loading…"}</Empty>}
     </Card>
   );
@@ -237,7 +237,7 @@ function VacancyEditor({ id, manager, owner, onBack, onCreated, onOpenApp }: { i
           {TA("skillsRequired", "Required skills", " (one per line)")}{TA("skillsDesirable", "Preferred skills", " (one per line)")}
           {TA("interviewStages", "Interview stages", " (one per line)")}
           <div><Field label="Compensation wording (optional)"><textarea rows={2} value={f.compensationText ?? ""} disabled={ro} onChange={(e) => set("compensationText")(e.target.value)} className={inputCls} /></Field>
-            {owner ? <label className="mt-2 flex gap-2 text-sm"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> Approve this wording for public display</label> : <p className="mt-1 text-sm text-ink/60">Shown publicly only once the Owner approves the wording. Any change withdraws the approval.</p>}</div>
+            {owner ? <label className="mt-2 flex gap-2 text-sm"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> Approve this wording for public display</label> : <p className="mt-1 text-sm text-ink/65">Shown publicly only once the Owner approves the wording. Any change withdraws the approval.</p>}</div>
         </div>
         {f.kind === "instructor" && <div className="mt-5"><h3 className="font-display font-semibold text-ink">Programmes this teaching role covers</h3>
           <p className="text-sm text-ink/65">From the programme catalogue: published and paused programmes{opts?.programmes.some((p) => p.status === "draft") ? ", and draft programmes the Owner has allowed for recruitment" : ""}.</p>
@@ -273,7 +273,7 @@ function VacancyHistory({ id, version }: { id: string; version: number }) {
   const { data } = useLoad<{ history: { at: string; action: string; actor_name: string | null; detail: Record<string, unknown> }[] }>(`/api/app/recruitment/vacancies/${id}/history?v=${version}`);
   return (
     <Card title="Vacancy history">
-      {data?.history.length ? <ul className="space-y-1.5 text-sm">{data.history.map((h, i) => <li key={i}><b>{ACTION[h.action] ?? h.action.replace("recruitment.", "").replace(/_/g, " ")}</b> <span className="text-ink/60">· {when(h.at)} · {h.actor_name ?? "System"}</span>{typeof h.detail.reason === "string" && h.detail.reason ? <span className="text-ink/75"> · {h.detail.reason}</span> : null}</li>)}</ul> : <Empty>No history yet.</Empty>}
+      {data?.history.length ? <ul className="space-y-1.5 text-sm">{data.history.map((h, i) => <li key={i}><b>{ACTION[h.action] ?? h.action.replace("recruitment.", "").replace(/_/g, " ")}</b> <span className="text-ink/65">· {when(h.at)} · {h.actor_name ?? "System"}</span>{typeof h.detail.reason === "string" && h.detail.reason ? <span className="text-ink/75"> · {h.detail.reason}</span> : null}</li>)}</ul> : <Empty>No history yet.</Empty>}
     </Card>
   );
 }
@@ -286,7 +286,7 @@ function Team({ vacancyId, team, staff, manager, reload }: { vacancyId: string; 
   return (
     <Card title="Recruitment team">
       <p className="mb-3 text-sm text-ink/70">Only people on this team (and the Owner) see this vacancy&apos;s applications. Members need a recruitment role granted by the Owner.</p>
-      <ul className="divide-y divide-ink/[0.07]">{team.map((t) => <li key={t.user_id} className="flex items-center justify-between py-2 text-[0.95rem]"><span><b>{t.full_name}</b> <span className="text-ink/60">· {t.role ?? "Owner"}</span></span>
+      <ul className="divide-y divide-ink/[0.07]">{team.map((t) => <li key={t.user_id} className="flex items-center justify-between py-2 text-[0.95rem]"><span><b>{t.full_name}</b> <span className="text-ink/65">· {t.role ?? "Owner"}</span></span>
         {manager && <button disabled={busy} onClick={() => put(t.user_id, false)} className="text-sm font-semibold text-brand-red hover:underline">Remove</button>}</li>)}</ul>
       {manager && <div className="mt-3 flex flex-wrap items-end gap-2">
         <select aria-label="Add a team member" value={add} onChange={(e) => setAdd(e.target.value)} className={`${inputCls} mt-0 w-72`}><option value="">{eligible.length ? "Add a team member" : "No one else has a recruitment role"}</option>{eligible.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.recruitment})</option>)}</select>
@@ -307,7 +307,7 @@ function Assessments({ vacancyId, list, manager, reload }: { vacancyId: string; 
   return (
     <Card title="Role assessment" action={manager ? <Btn small kind="ghost" disabled={busy} onClick={() => run(async () => { const r = await api<{ assessment: { id: string } }>(`/api/app/recruitment/vacancies/${vacancyId}/assessments`, { method: "POST", body: { copyFrom: cur?.id } }); setSel(r.assessment.id); }, "New draft version created.", reload)}>{cur ? "New version (copy of this one)" : "Create an assessment"}</Btn> : undefined}>
       <p className="mb-3 text-sm text-ink/70">Each vacancy has its own versioned assessment and scoring rubric. An active version never changes: applicants are always scored against the version they took, and rankings compare one version only.</p>
-      {list.length > 1 && <div className="mb-3 flex flex-wrap gap-2">{list.map((a) => <button key={a.id} onClick={() => setSel(a.id)} className={`rounded-md border px-2.5 py-1 text-sm font-semibold ${a.id === cur?.id ? "border-indigo bg-indigo/10 text-indigo" : "border-ink/15 text-ink/70"}`}>Version {a.version} · {a.status}</button>)}</div>}
+      {list.length > 1 && <div className="mb-3 flex flex-wrap gap-2">{list.map((a) => <button key={a.id} onClick={() => setSel(a.id)} className={`rounded-full border px-2.5 py-1 text-sm font-semibold ${a.id === cur?.id ? "border-indigo bg-indigo/10 text-indigo" : "border-ink/15 text-ink/70"}`}>Version {a.version} · {a.status}</button>)}</div>}
       {cur ? (cur.status === "draft" && manager ? <Builder key={cur.id} a={cur} reload={reload} /> : <AsmView a={cur} />) : <Empty>No assessment yet. A vacancy cannot be published without an active assessment.</Empty>}
       <Msg text={msg.text} kind={msg.kind} />
     </Card>
@@ -319,7 +319,7 @@ function AsmView({ a }: { a: Asm }) {
       <p><b>Version {a.version}</b> · {a.status}{a.activated_at ? ` since ${day(a.activated_at)}` : ""} · {a.time_limit_min ? `${a.time_limit_min} minutes` : "no time limit"} · passing score {a.pass_mark}</p>
       {a.objectives && <p className="mt-1 text-ink/75">{a.objectives}</p>}
       <p className="mt-2 text-sm text-ink/70">Rubric: {a.rubric.map((r) => `${r.label} ${r.weight}%`).join(" · ")}</p>
-      <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm">{a.items.map((i) => <li key={i.id}><span className="text-ink/60">[{i.kind}, {i.competency}, {i.max_points} pts]</span> {i.prompt}</li>)}</ol>
+      <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm">{a.items.map((i) => <li key={i.id}><span className="text-ink/65">[{i.kind}, {i.competency}, {i.max_points} pts]</span> {i.prompt}</li>)}</ol>
     </div>
   );
 }
@@ -343,7 +343,7 @@ function Builder({ a, reload }: { a: Asm; reload: () => void }) {
           setD((x) => ({ ...x, items: [...x.items, ...r.items.map((i) => ({ ...i, optionsText: "", answerKey: "", aiDraft: true }))] }));
         }, "AI suggestions added below, marked \u201cAI draft\u201d. Review and edit each one before saving.")}>Draft questions with AI</Btn>
       </div>
-      <p className="text-xs text-ink/60">AI drafting uses this vacancy&apos;s description, skills and competencies. Suggestions are never used until a person edits, saves and activates the version.</p>
+      <p className="text-sm text-ink/65">AI drafting uses this vacancy&apos;s description, skills and competencies. Suggestions are never used until a person edits, saves and activates the version.</p>
       <div className="grid gap-4 sm:grid-cols-4">
         <div className="sm:col-span-4"><Field label="Objectives (shown to applicants)"><textarea rows={2} value={d.objectives} onChange={(e) => setD({ ...d, objectives: e.target.value })} className={inputCls} /></Field></div>
         <Field label="Time limit (minutes, blank for none)"><input inputMode="numeric" value={d.timeLimitMin} onChange={(e) => setD({ ...d, timeLimitMin: e.target.value })} className={inputCls} /></Field>
@@ -352,7 +352,7 @@ function Builder({ a, reload }: { a: Asm; reload: () => void }) {
         <Field label="Closes (Lagos time, optional)"><input type="datetime-local" value={d.closesAt} onChange={(e) => setD({ ...d, closesAt: e.target.value })} className={inputCls} /></Field>
       </div>
       <div>
-        <h3 className="font-display font-semibold text-ink">Competencies and weights <span className={`text-sm font-normal ${total === 100 ? "text-ink/60" : "text-brand-red"}`}>(total {total}%, must be 100)</span></h3>
+        <h3 className="font-display font-semibold text-ink">Competencies and weights <span className={`text-sm font-normal ${total === 100 ? "text-ink/65" : "text-brand-red"}`}>(total {total}%, must be 100)</span></h3>
         <div className="mt-2 space-y-2">{d.rubric.map((r, n) => <div key={n} className="flex flex-wrap items-center gap-2">
           <input aria-label="Competency key" placeholder="key" value={r.key} onChange={(e) => rub(n, { key: e.target.value })} className={`${inputCls} mt-0 w-36`} />
           <input aria-label="Competency name" placeholder="Competency" value={r.label} onChange={(e) => rub(n, { label: e.target.value })} className={`${inputCls} mt-0 w-72`} />
@@ -363,7 +363,7 @@ function Builder({ a, reload }: { a: Asm; reload: () => void }) {
       <div>
         <h3 className="font-display font-semibold text-ink">Questions</h3>
         <ol className="mt-2 space-y-3">{d.items.map((i, n) => (
-          <li key={n} className={`rounded-xl border p-3 ${i.aiDraft ? "border-brand-orange/50 bg-brand-orange/[0.04]" : "border-ink/[0.08]"}`}>
+          <li key={n} className={`rounded-md border p-3 ${i.aiDraft ? "border-brand-orange/50 bg-brand-orange/[0.04]" : "border-ink/[0.08]"}`}>
             {i.aiDraft && <p className="mb-2 text-xs font-semibold text-ink/70">AI draft: review before saving</p>}
             <div className="grid gap-2 sm:grid-cols-4">
               <Sel label="Type" value={i.kind} onChange={(v) => item(n, { kind: v as TItem["kind"] })} options={[["mcq", "Multiple choice"], ["short", "Short answer"], ["written", "Written response or explanation"], ["scenario", "Scenario, case study or problem-solving"], ["practical", "Practical task, portfolio or teaching demonstration"]]} />
@@ -414,11 +414,11 @@ function Rankings({ vacancyId, assessments, programmes, onOpen }: { vacancyId: s
         <p className="mt-3 text-sm text-ink/65">Version {data.assessment.version} · passing score {data.assessment.passMark}. {data.method} {data.total !== undefined && data.rows.length !== data.total ? `Showing ${data.rows.length} of ${data.total} ranked candidates; ranks are those of the full ranking.` : ""}</p>
         {data.rows.length ? <div className="mt-3"><Table head={["Rank", "Candidate", "Overall", ...data.assessment.rubric.map((r) => `${r.label} (${r.weight}%)`), "Experience", "Completed", "Stage", ""]} min="60rem">{data.rows.map((r) => (
           <tr key={r.id} className="border-b border-ink/[0.06] align-top last:border-0"><Td className="font-semibold">{r.rank}{r.tied ? " (tied)" : ""}</Td>
-            <Td>{r.name ?? r.ref}<span className="block text-xs text-ink/60">{r.ref}{r.source === "human" ? " · reviewed by a person" : " · AI-assisted"}</span>{r.summary && <span className="mt-1 block max-w-xs text-xs text-ink/70">{r.summary}</span>}</Td>
-            <Td className={`font-semibold ${r.overall < data.assessment!.passMark ? "text-brand-red" : ""}`}>{pct(r.overall)}<span className="font-normal text-ink/50">/100</span></Td>{data.assessment!.rubric.map((c) => <Td key={c.key}>{pct(r.competencies[c.key])}</Td>)}
-            <Td className="text-sm">{r.years !== null ? `${r.years} years (stated)` : "–"}</Td><Td className="text-sm">{day(r.completedAt)}</Td><Td className="text-sm">{STAGE[r.status] ?? r.status}{r.interview ? <span className="block text-xs text-ink/60">Interview {r.interview}</span> : null}</Td>
+            <Td>{r.name ?? r.ref}<span className="block text-xs text-ink/65">{r.ref}{r.source === "human" ? " · reviewed by a person" : " · AI-assisted"}</span>{r.summary && <span className="mt-1 block max-w-xs text-xs text-ink/70">{r.summary}</span>}</Td>
+            <Td className={`font-semibold ${r.overall < data.assessment!.passMark ? "text-brand-red" : ""}`}>{pct(r.overall)}<span className="font-normal text-ink/70">/100</span></Td>{data.assessment!.rubric.map((c) => <Td key={c.key}>{pct(r.competencies[c.key])}</Td>)}
+            <Td className="text-sm">{r.years !== null ? `${r.years} years (stated)` : "–"}</Td><Td className="text-sm">{day(r.completedAt)}</Td><Td className="text-sm">{STAGE[r.status] ?? r.status}{r.interview ? <span className="block text-xs text-ink/65">Interview {r.interview}</span> : null}</Td>
             <Td><button onClick={() => onOpen(r.id)} className="font-semibold text-indigo hover:underline">Review</button></Td></tr>))}</Table></div> : <Empty>No ranked candidates match.</Empty>}
-        {!!data.awaitingReview?.length && <div className="mt-4"><h3 className="font-display font-semibold text-ink">Not ranked: incomplete or awaiting human review</h3><ul className="mt-2 text-sm">{data.awaitingReview.map((r) => <li key={r.id}><button onClick={() => onOpen(r.id)} className="font-semibold text-indigo hover:underline">{r.name ?? r.ref}</button> <span className="text-ink/60">· {r.overall === null ? "Incomplete" : `provisional ${pct(r.overall)}, flagged`}</span></li>)}</ul></div>}
+        {!!data.awaitingReview?.length && <div className="mt-4"><h3 className="font-display font-semibold text-ink">Not ranked: incomplete or awaiting human review</h3><ul className="mt-2 text-sm">{data.awaitingReview.map((r) => <li key={r.id}><button onClick={() => onOpen(r.id)} className="font-semibold text-indigo hover:underline">{r.name ?? r.ref}</button> <span className="text-ink/65">· {r.overall === null ? "Incomplete" : `provisional ${pct(r.overall)}, flagged`}</span></li>)}</ul></div>}
         <RankingHistory vacancyId={vacancyId} assessment={f.assessment} />
       </> : <Empty>No assessment version has been used yet.</Empty>}
     </Card>
@@ -431,8 +431,8 @@ function RankingHistory({ vacancyId, assessment }: { vacancyId: string; assessme
   return (
     <details className="mt-5 text-sm" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="cursor-pointer font-semibold text-ink">Ranking history (kept for audit)</summary>
-      {data?.snapshots.length ? <ol className="mt-2 space-y-2">{data.snapshots.map((x) => <li key={x.id} className="rounded-lg border border-ink/[0.08] p-2"><p><b>{when(x.computed_at)}</b> · {x.actor_name ?? "System"} · {x.reason}</p>
-        <p className="mt-1 text-ink/70">{(x.rows.ranked ?? []).map((r) => `${r.rank}${r.tied ? "=" : ""}. ${r.ref} (${pct(r.overall)})`).join(" · ") || "No ranked candidates"}</p></li>)}</ol> : <p className="mt-2 text-ink/60">{data ? "No earlier rankings yet." : "Loading…"}</p>}
+      {data?.snapshots.length ? <ol className="mt-2 space-y-2">{data.snapshots.map((x) => <li key={x.id} className="rounded-md border border-ink/[0.08] p-2"><p><b>{when(x.computed_at)}</b> · {x.actor_name ?? "System"} · {x.reason}</p>
+        <p className="mt-1 text-ink/70">{(x.rows.ranked ?? []).map((r) => `${r.rank}${r.tied ? "=" : ""}. ${r.ref} (${pct(r.overall)})`).join(" · ") || "No ranked candidates"}</p></li>)}</ol> : <p className="mt-2 text-ink/65">{data ? "No earlier rankings yet." : "Loading…"}</p>}
     </details>
   );
 }
@@ -457,7 +457,7 @@ function Applications({ onOpen }: { onOpen: (id: string) => void }) {
         <Sel label="Order" value={f.sort} onChange={set("sort")} blank="Newest first" options={[["oldest", "Oldest first"], ["score_desc", "Highest score"], ["score_asc", "Lowest score"]]} />
       </div>
       {data?.applications.length ? <Table head={["Reference", "Candidate", "Vacancy", "Stage", "Score", "Submitted", ""]} min="52rem">{data.applications.map((a) => (
-        <tr key={a.id} className="border-b border-ink/[0.06] last:border-0"><Td className="text-sm text-ink/70">{a.ref}</Td><Td className="font-semibold">{a.full_name ?? a.email}<span className="block text-xs font-normal text-ink/60">{a.country ?? ""}</span></Td><Td>{a.title ?? "General"}</Td>
+        <tr key={a.id} className="border-b border-ink/[0.06] last:border-0"><Td className="text-sm text-ink/70">{a.ref}</Td><Td className="font-semibold">{a.full_name ?? a.email}<span className="block text-xs font-normal text-ink/65">{a.country ?? ""}</span></Td><Td>{a.title ?? "General"}</Td>
           <Td><span className="text-sm">{STAGE[a.status] ?? a.status}</span></Td><Td>{a.overall !== null ? pct(a.overall) : a.score_status ? <Badge s={a.score_status === "needs_review" ? "overdue" : "pending"} /> : "–"}</Td><Td className="text-sm">{day(a.submitted_at)}</Td>
           <Td><button onClick={() => onOpen(a.id)} className="font-semibold text-indigo hover:underline">Open</button></Td></tr>))}</Table> : <Empty>{data ? "No applications match." : "Loading…"}</Empty>}
       {data && data.total > 25 && <div className="mt-4 flex items-center gap-3 text-sm"><Btn small kind="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>Previous</Btn><span>{offset + 1}–{Math.min(data.total, offset + 25)} of {data.total}</span><Btn small kind="ghost" disabled={offset + 25 >= data.total} onClick={() => setOffset(offset + 25)}>Next</Btn></div>}
@@ -491,16 +491,16 @@ function AppDetail({ id, access, onBack }: { id: string; access: RecAccess; onBa
   return (
     <div className="space-y-6">
       <button onClick={onBack} className="text-sm font-semibold text-indigo hover:underline">← Applications</button>
-      <Card title={`${p?.fullName ?? "Applicant"} · ${d.application.ref}`} action={<span className="rounded-md bg-indigo/10 px-2.5 py-1 text-sm font-semibold text-indigo">{STAGE[d.application.status] ?? d.application.status}</span>}>
+      <Card title={`${p?.fullName ?? "Applicant"} · ${d.application.ref}`} action={<span className="rounded-full bg-indigo/10 px-2.5 py-1 text-sm font-semibold text-indigo">{STAGE[d.application.status] ?? d.application.status}</span>}>
         <dl className="grid gap-3 text-[0.95rem] sm:grid-cols-3">
-          <div><dt className="text-sm text-ink/60">Applying for</dt><dd className="font-semibold">{d.vacancy?.title ?? "General expression of interest"}</dd></div>
-          <div><dt className="text-sm text-ink/60">Contact</dt><dd>{p?.email}<br />{p?.phone}</dd></div>
-          <div><dt className="text-sm text-ink/60">Location</dt><dd>{[p?.city, p?.country].filter(Boolean).join(", ") || "–"}</dd></div>
-          <div><dt className="text-sm text-ink/60">Submitted</dt><dd>{day(d.application.submitted_at)}</dd></div>
-          <div className="sm:col-span-2"><dt className="text-sm text-ink/60">Links</dt><dd className="break-all text-sm">{Object.values(p?.links ?? {}).map((l) => <a key={l} href={l} target="_blank" rel="noopener noreferrer nofollow" className="mr-3 text-indigo underline">{l}</a>)}</dd></div>
+          <div><dt className="text-sm text-ink/65">Applying for</dt><dd className="font-semibold">{d.vacancy?.title ?? "General expression of interest"}</dd></div>
+          <div><dt className="text-sm text-ink/65">Contact</dt><dd>{p?.email}<br />{p?.phone}</dd></div>
+          <div><dt className="text-sm text-ink/65">Location</dt><dd>{[p?.city, p?.country].filter(Boolean).join(", ") || "–"}</dd></div>
+          <div><dt className="text-sm text-ink/65">Submitted</dt><dd>{day(d.application.submitted_at)}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-sm text-ink/65">Links</dt><dd className="break-all text-sm">{Object.values(p?.links ?? {}).map((l) => <a key={l} href={l} target="_blank" rel="noopener noreferrer nofollow" className="mr-3 text-indigo underline">{l}</a>)}</dd></div>
         </dl>
         {p?.anonymised && <Note>This applicant&apos;s personal details were anonymised.</Note>}
-        <p className="mt-5 text-xs font-semibold text-ink/60">The candidate&apos;s own statements (not verified)</p>
+        <p className="mt-5 text-xs font-semibold text-ink/65">The candidate&apos;s own statements (not verified)</p>
         <div className="mt-2 grid gap-5 sm:grid-cols-2 text-[0.95rem]">
           {([["Professional profile", d.application.experience], ["Employment history", d.application.employment_history], ["Educational background", d.application.education], ["Certifications", d.application.certifications],
             ["Professional competencies", d.application.competencies], ["Motivation or cover letter", d.application.motivation], ["Adjustments requested", d.application.accommodation_request]] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => <div key={k}><h3 className="font-display font-semibold text-ink">{k}</h3><p className="mt-1 whitespace-pre-line text-ink/80">{v}</p></div>)}
@@ -509,11 +509,11 @@ function AppDetail({ id, access, onBack }: { id: string; access: RecAccess; onBa
           {d.application.source && <div><h3 className="font-display font-semibold text-ink">Heard about us through</h3><p className="mt-1 text-ink/80">{SOURCE_LABEL[d.application.source] ?? d.application.source}</p></div>}
         </div>
         {!!d.programmes.length && <div className="mt-5"><h3 className="font-display font-semibold text-ink">Programmes the applicant can teach (interest only; eligibility is approved separately)</h3>
-          <ul className="mt-2 space-y-2 text-sm">{d.programmes.map((x) => <li key={String(x.programme_slug)} className="rounded-lg border border-ink/[0.08] p-3"><b>{x.name_snapshot}</b> <span className="text-ink/60">({x.lifecycle_snapshot} when applied{x.years !== null ? `, ${x.years} years` : ""})</span>
-            {(["teaching_experience", "professional_experience", "methodology", "outcomes", "qualifications", "tools", "projects", "industry_experience", "availability", "preferred_arrangement"] as const).filter((k) => x[k]).map((k) => <p key={k} className="mt-1 text-ink/75"><span className="text-ink/55">{k.replace(/_/g, " ")}:</span> {x[k]}</p>)}
+          <ul className="mt-2 space-y-2 text-sm">{d.programmes.map((x) => <li key={String(x.programme_slug)} className="rounded-md border border-ink/[0.08] p-3"><b>{x.name_snapshot}</b> <span className="text-ink/65">({x.lifecycle_snapshot} when applied{x.years !== null ? `, ${x.years} years` : ""})</span>
+            {(["teaching_experience", "professional_experience", "methodology", "outcomes", "qualifications", "tools", "projects", "industry_experience", "availability", "preferred_arrangement"] as const).filter((k) => x[k]).map((k) => <p key={k} className="mt-1 text-ink/75"><span className="text-ink/70">{k.replace(/_/g, " ")}:</span> {x[k]}</p>)}
             {x.portfolio_url && <a href={String(x.portfolio_url)} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 block text-indigo underline">{x.portfolio_url}</a>}</li>)}</ul></div>}
-        {!!d.documents.length && <div className="mt-5"><h3 className="font-display font-semibold text-ink">Documents</h3><ul className="mt-2 text-sm">{d.documents.map((x) => <li key={x.id}><a href={`/api/app/recruitment/applications/${d.application.id}/documents/${x.id}`} className="font-semibold text-indigo underline">{x.name}</a> <span className="text-ink/60">· {x.kind} · {Math.max(1, Math.round(x.size / 1024))} KB</span></li>)}</ul>
-          <p className="mt-1 text-xs text-ink/60">Opening a document is recorded in the audit log. CVs are reviewed by people only; they are not sent to AI.</p></div>}
+        {!!d.documents.length && <div className="mt-5"><h3 className="font-display font-semibold text-ink">Documents</h3><ul className="mt-2 text-sm">{d.documents.map((x) => <li key={x.id}><a href={`/api/app/recruitment/applications/${d.application.id}/documents/${x.id}`} className="font-semibold text-indigo underline">{x.name}</a> <span className="text-ink/65">· {x.kind} · {Math.max(1, Math.round(x.size / 1024))} KB</span></li>)}</ul>
+          <p className="mt-1 text-sm text-ink/65">Opening a document is recorded in the audit log. CVs are reviewed by people only; they are not sent to AI.</p></div>}
       </Card>
       {d.assessment && <ScoreCard d={d} latest={latest} manager={manager} reload={reload} />}
       {!d.attempt && d.application.status === "awaiting_assessment" && <Accommodation d={d} reload={reload} />}
@@ -546,14 +546,14 @@ function ScoreCard({ d, latest, manager, reload }: { d: Detail; latest: Detail["
           <div className="mt-3 grid gap-4 sm:grid-cols-3 text-sm">
             {([["Strengths", latest.strengths], ["Gaps", latest.gaps], ["Suggested interview questions", latest.interviewQuestions]] as [string, string[]][]).map(([t, xs]) => xs.length ? <div key={t}><h3 className="font-display font-semibold text-ink">{t}</h3><ul className="mt-1 list-disc space-y-1 pl-5 text-ink/75">{xs.map((x) => <li key={x}>{x}</li>)}</ul></div> : null)}
           </div>
-          {latest.model && <p className="mt-3 text-xs text-ink/55">Model {latest.model} · prompt {latest.prompt_version} · {when(latest.created_at)}. AI output is advisory.</p>}
+          {latest.model && <p className="mt-3 text-xs text-ink/70">Model {latest.model} · prompt {latest.prompt_version} · {when(latest.created_at)}. AI output is advisory.</p>}
         </> : <p className="mt-3 text-sm text-ink/70">No score yet.</p>}
         <h3 className="mt-6 font-display font-semibold text-ink">Answers and evidence</h3>
         <ol className="mt-2 space-y-3">{a.items.map((q, n) => { const s = items.get(q.id); return (
-          <li key={q.id} className="rounded-xl border border-ink/[0.08] p-3 text-sm">
-            <p className="font-semibold text-ink">{n + 1}. {q.prompt} <span className="font-normal text-ink/55">[{q.kind}, {q.competency}]</span></p>
-            <p className="mt-2 whitespace-pre-line rounded-lg bg-ink/[0.03] p-2 text-ink/85">{d.responses[q.id] || <i className="text-ink/50">No answer</i>}</p>
-            {s && <p className="mt-2"><b>{s.points === null ? "Not scored" : `${s.points} / ${s.max}`}</b> · {s.note}{s.flag && <span className="ml-2 rounded bg-brand-red/10 px-1.5 py-0.5 text-xs font-semibold text-brand-red">{FLAG[s.flag] ?? s.flag}</span>}</p>}
+          <li key={q.id} className="rounded-md border border-ink/[0.08] p-3 text-sm">
+            <p className="font-semibold text-ink">{n + 1}. {q.prompt} <span className="font-normal text-ink/70">[{q.kind}, {q.competency}]</span></p>
+            <p className="mt-2 whitespace-pre-line rounded-md bg-ink/[0.03] p-2 text-ink/85">{d.responses[q.id] || <i className="text-ink/70">No answer</i>}</p>
+            {s && <p className="mt-2"><b>{s.points === null ? "Not scored" : `${s.points} / ${s.max}`}</b> · {s.note}{s.flag && <span className="ml-2 rounded-full bg-brand-red/10 px-1.5 py-0.5 text-xs font-semibold text-brand-red">{FLAG[s.flag] ?? s.flag}</span>}</p>}
             {s && s.evidence.length > 0 && q.kind !== "mcq" && <ul className="mt-1 space-y-0.5 text-ink/70">{s.evidence.map((e) => <li key={e}>Evidence: &ldquo;{e}&rdquo;</li>)}</ul>}
           </li>); })}</ol>
         {latest && <div className="mt-6 border-t border-ink/[0.07] pt-4">
@@ -599,10 +599,10 @@ function StageCard({ d, access, reload }: { d: Detail; access: RecAccess; reload
         <input aria-label="Reason" placeholder={to === "info_requested" ? "What the applicant should add (sent to them)" : NEEDS_REASON.includes(to) ? "Reason (required)" : "Reason (optional)"} value={reason} onChange={(e) => setReason(e.target.value)} className={`${inputCls} mt-0 w-80`} />
         <Btn small disabled={!to || busy} onClick={() => run(() => api(`/api/app/recruitment/applications/${d.application.id}/stage`, { method: "POST", body: { to, reason } }), "Stage updated.", () => { setTo(""); setReason(""); reload(); })}>Update</Btn>
       </div>}
-      <p className="mt-2 text-xs text-ink/60">The applicant is emailed only for stages that concern them (when the Owner has switched recruitment emails on); emails never include scores or reviewer comments. &ldquo;Offer prepared&rdquo; follows a hire recommendation and &ldquo;Offer sent&rdquo; follows the Owner&apos;s approval.</p>
-      <ol className="mt-4 space-y-1.5 border-l-2 border-ink/10 pl-4 text-sm">{d.history.map((h, i) => <li key={i}><b>{STAGE[h.to_status] ?? h.to_status}</b> <span className="text-ink/60">· {when(h.at)} · {h.actor_name ?? (h.actor_id === "system" ? "System" : h.actor_id.startsWith("applicant:") ? "Applicant" : "Staff")}</span>{h.reason ? <span className="text-ink/75"> · {h.reason}</span> : null}</li>)}</ol>
+      <p className="mt-2 text-sm text-ink/65">The applicant is emailed only for stages that concern them (when the Owner has switched recruitment emails on); emails never include scores or reviewer comments. &ldquo;Offer prepared&rdquo; follows a hire recommendation and &ldquo;Offer sent&rdquo; follows the Owner&apos;s approval.</p>
+      <ol className="mt-4 space-y-1.5 border-l-2 border-ink/10 pl-4 text-sm">{d.history.map((h, i) => <li key={i}><b>{STAGE[h.to_status] ?? h.to_status}</b> <span className="text-ink/65">· {when(h.at)} · {h.actor_name ?? (h.actor_id === "system" ? "System" : h.actor_id.startsWith("applicant:") ? "Applicant" : "Staff")}</span>{h.reason ? <span className="text-ink/75"> · {h.reason}</span> : null}</li>)}</ol>
       {!!d.reviews.length && <div className="mt-5"><h3 className="font-display font-semibold text-ink">Review requests and appeals</h3>{d.reviews.map((r) => (
-        <div key={r.id} className="mt-2 rounded-lg border border-ink/[0.08] p-3 text-sm"><p><b>{r.kind === "appeal" ? "Appeal" : "Review request"}:</b> {r.reason}</p><p className="text-ink/60">{day(r.created_at)} · {r.status}{r.resolution ? ` · ${r.resolution}` : ""}</p>
+        <div key={r.id} className="mt-2 rounded-md border border-ink/[0.08] p-3 text-sm"><p><b>{r.kind === "appeal" ? "Appeal" : "Review request"}:</b> {r.reason}</p><p className="text-ink/65">{day(r.created_at)} · {r.status}{r.resolution ? ` · ${r.resolution}` : ""}</p>
           {r.status === "open" && <div className="mt-2 flex flex-wrap gap-2"><input aria-label="Outcome" placeholder="Outcome of the review" value={res[r.id] ?? ""} onChange={(e) => setRes({ ...res, [r.id]: e.target.value })} className={`${inputCls} mt-0 w-80`} />
             <Btn small disabled={busy} onClick={() => run(() => api(`/api/app/recruitment/reviews/${r.id}/resolve`, { method: "POST", body: { applicationId: d.application.id, resolution: res[r.id] } }), "Resolved.", reload)}>Resolve</Btn></div>}</div>))}</div>}
       <Msg text={msg.text} kind={msg.kind} />
@@ -619,7 +619,7 @@ function InterviewsCard({ d, staff, reload }: { d: Detail; staff: Opts["staff"];
   return (
     <Card title="Interviews">
       {d.interviews.length ? <ul className="space-y-3">{d.interviews.map((i) => (
-        <li key={i.id} className="rounded-xl border border-ink/[0.08] p-3 text-sm">
+        <li key={i.id} className="rounded-md border border-ink/[0.08] p-3 text-sm">
           <p className="font-semibold text-ink">{i.round} <Badge s={i.status} /></p>
           <p className="mt-1 text-ink/70">{i.scheduled_at ? `${when(i.scheduled_at)} (Lagos time), ${i.duration_min} minutes` : i.proposedSlots.length ? `Proposed: ${i.proposedSlots.map(when).join("; ")}` : "Time to be agreed"}{i.location ? ` · ${i.location}` : ""}</p>
           <p className="text-ink/70">Panel: {i.panel.map((p) => p.full_name).join(", ") || "none"}</p>
@@ -641,10 +641,10 @@ function InterviewsCard({ d, staff, reload }: { d: Detail; staff: Opts["staff"];
             <Field label="Where (video link or address)"><input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} className={inputCls} /></Field></div>
           <div className="sm:col-span-2"><Field label="Interview questions (one per line; seen by the panel, not the applicant)"><textarea rows={3} value={f.questions} onChange={(e) => setF({ ...f, questions: e.target.value })} className={inputCls} /></Field></div>
           <div className="sm:col-span-2"><p className="text-sm font-semibold text-ink">Panel</p><div className="mt-1 flex flex-wrap gap-2">{staff.map((s) => { const on = panel.includes(s.id); return <button key={s.id} type="button" aria-pressed={on} onClick={() => setPanel(on ? panel.filter((x) => x !== s.id) : [...panel, s.id])}
-            className={`rounded-full border px-3 py-1 text-sm ${on ? "border-brand-orange bg-brand-orange/[0.12] font-semibold" : "border-ink/15 text-ink/70"}`}>{s.name} <span className="text-ink/50">({s.role})</span></button>; })}</div></div>
+            className={`rounded-full border px-3 py-1 text-sm ${on ? "border-brand-orange bg-brand-orange/[0.12] font-semibold" : "border-ink/15 text-ink/70"}`}>{s.name} <span className="text-ink/70">({s.role})</span></button>; })}</div></div>
         </div>
         <Btn small kind="accent" disabled={busy} onClick={() => run(() => api(`/api/app/recruitment/applications/${d.application.id}/interviews`, { method: "POST", body: { round: f.round, scheduledAt: fromLocal(f.scheduledAt), proposedSlots: lines(f.slots).map((s) => fromLocal(s.replace(" ", "T"))), durationMin: Number(f.durationMin), location: f.location, questions: lines(f.questions), panel } }), "Invitation sent to the applicant.", reload)}>Send invitation</Btn>
-      </details> : <p className="mt-3 text-sm text-ink/60">Shortlist the candidate to invite them to an interview.</p>}
+      </details> : <p className="mt-3 text-sm text-ink/65">Shortlist the candidate to invite them to an interview.</p>}
       <Msg text={msg.text} kind={msg.kind} />
     </Card>
   );
@@ -661,7 +661,7 @@ function InterviewDocs({ id, docs, reload }: { id: string; docs: { id: string; n
   }, "Document added.", reload);
   return (
     <div className="mt-2">
-      {!!docs.length && <ul className="text-sm">{docs.map((x) => <li key={x.id}><a href={`/api/app/recruitment/interviews/${id}/documents/${x.id}`} className="text-indigo underline">{x.name}</a> <span className="text-ink/55">· {Math.max(1, Math.round(x.size / 1024))} KB</span></li>)}</ul>}
+      {!!docs.length && <ul className="text-sm">{docs.map((x) => <li key={x.id}><a href={`/api/app/recruitment/interviews/${id}/documents/${x.id}`} className="text-indigo underline">{x.name}</a> <span className="text-ink/70">· {Math.max(1, Math.round(x.size / 1024))} KB</span></li>)}</ul>}
       <label className="mt-1 inline-flex cursor-pointer text-sm font-semibold text-indigo hover:underline"><input ref={ref} type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" className="sr-only" disabled={busy} onChange={(e) => e.target.files?.[0] && up(e.target.files[0])} />{busy ? "Uploading…" : "+ Add evaluation document"}</label>
       <Msg text={msg.text} kind={msg.kind} />
     </div>
@@ -700,7 +700,7 @@ function NotesCard({ d, reload }: { d: Detail; reload: () => void }) {
   return (
     <Card title="Internal notes">
       <p className="mb-2 text-sm text-ink/65">Visible to the recruitment team only; never to the applicant or interview panel.</p>
-      <ul className="space-y-2 text-sm">{d.notes.map((n) => <li key={n.id} className="rounded-lg bg-ink/[0.03] p-2"><p className="whitespace-pre-line">{n.body}</p><p className="mt-1 text-xs text-ink/55">{n.author_name} · {when(n.created_at)}</p></li>)}</ul>
+      <ul className="space-y-2 text-sm">{d.notes.map((n) => <li key={n.id} className="rounded-md bg-ink/[0.03] p-2"><p className="whitespace-pre-line">{n.body}</p><p className="mt-1 text-xs text-ink/70">{n.author_name} · {when(n.created_at)}</p></li>)}</ul>
       <textarea aria-label="New note" rows={2} value={body} onChange={(e) => setBody(e.target.value)} className={inputCls} />
       <div className="mt-2"><Btn small disabled={!body || busy} onClick={() => run(() => api(`/api/app/recruitment/applications/${d.application.id}/notes`, { method: "POST", body: { body } }), "", () => { setBody(""); reload(); })}>Add note</Btn></div>
       <Msg text={msg.text} kind={msg.kind} />
@@ -757,7 +757,7 @@ function InterviewView({ id, onBack }: { id: string; onBack: () => void }) {
           {!!c.programmes.length && <div><h3 className="font-display font-semibold text-ink">Programmes</h3><p className="mt-1">{c.programmes.map((p) => p.name_snapshot).join(", ")}</p></div>}</div>
         {!!d.interview.questions.length && <div className="mt-5"><h3 className="font-display font-semibold text-ink">Interview questions</h3><ol className="mt-1 list-decimal pl-5 text-[0.95rem] text-ink/80">{d.interview.questions.map((q) => <li key={q}>{q}</li>)}</ol></div>}
         <InterviewDocs id={d.interview.id} docs={d.interview.documents} reload={reload} />
-        {d.assessment && <div className="mt-5 rounded-xl border border-ink/[0.08] p-4 text-sm"><p><b>Assessment summary</b> ({d.assessment.source === "human" ? "reviewed by a person" : "AI-assisted, advisory"}): overall {pct(d.assessment.overall)}</p>
+        {d.assessment && <div className="mt-5 rounded-md border border-ink/[0.08] p-4 text-sm"><p><b>Assessment summary</b> ({d.assessment.source === "human" ? "reviewed by a person" : "AI-assisted, advisory"}): overall {pct(d.assessment.overall)}</p>
           {d.assessment.summary && <p className="mt-1 text-ink/80">{d.assessment.summary}</p>}
           {!!d.assessment.interviewQuestions.length && <><p className="mt-2 font-semibold">Suggested questions</p><ul className="list-disc pl-5 text-ink/80">{d.assessment.interviewQuestions.map((q) => <li key={q}>{q}</li>)}</ul></>}</div>}
       </Card>
@@ -797,7 +797,7 @@ function OwnerSettings() {
       <Card title="Recruitment access">
         <p className="mb-3 text-sm text-ink/70">No administrator has recruitment access unless you grant it here, person by person. Managers create vacancies and recommend hires; reviewers review candidates on the vacancies whose team they are on. Granting and revoking needs your authenticator sign-in.</p>
         {grants.data?.grants.length ? <Table head={["Person", "Role", "Reason", "Granted", ""]}>{grants.data.grants.map((x) => (
-          <tr key={x.id} className="border-b border-ink/[0.06] last:border-0"><Td className="font-semibold">{x.full_name}<span className="block text-xs font-normal text-ink/60">{x.email}</span></Td><Td>{x.role}</Td><Td className="text-sm">{x.reason}</Td><Td className="text-sm">{day(x.granted_at)}</Td>
+          <tr key={x.id} className="border-b border-ink/[0.06] last:border-0"><Td className="font-semibold">{x.full_name}<span className="block text-xs font-normal text-ink/65">{x.email}</span></Td><Td>{x.role}</Td><Td className="text-sm">{x.reason}</Td><Td className="text-sm">{day(x.granted_at)}</Td>
             <Td><span className="flex gap-2"><input aria-label="Reason for revoking" placeholder="Reason" value={revoke[x.id] ?? ""} onChange={(e) => setRevoke({ ...revoke, [x.id]: e.target.value })} className={`${inputCls} mt-0 w-36`} />
               <Btn small kind="ghost" disabled={busy || !revoke[x.id]} onClick={() => run(() => api(`/api/app/recruitment/access/${x.id}/revoke`, { method: "POST", body: { reason: revoke[x.id] } }), "Revoked.", () => { grants.reload(); opts.reload(); })}>Revoke</Btn></span></Td></tr>))}</Table> : <Empty>No one has been granted recruitment access.</Empty>}
         <div className="mt-4 grid gap-3 sm:grid-cols-4">
@@ -810,7 +810,7 @@ function OwnerSettings() {
       {policy && <Card title="Recruitment settings">
         <div className="space-y-3 text-[0.95rem]">
           <label className="flex gap-2"><input type="checkbox" checked={policy.includeDrafts} onChange={(e) => setP({ ...policy, includeDrafts: e.target.checked })} /> Allow draft (not yet launched) programmes as teaching options, to recruit ahead of launch</label>
-          <div className="rounded-xl border border-brand-orange/30 bg-brand-orange/[0.05] p-3">
+          <div className="rounded-md border border-brand-orange/30 bg-brand-orange/[0.05] p-3">
             <label className="flex gap-2 font-semibold"><input type="checkbox" checked={policy.emailEnabled} onChange={(e) => setP({ ...policy, emailEnabled: e.target.checked })} /> Send recruitment emails to applicants</label>
             <p className="mt-1 text-sm text-ink/70">Off until you have confirmed the email service works. While off, messages are recorded below as &ldquo;held&rdquo; and not sent. Secure sign-in links are always sent, so applicants can reach their applications.</p>
             <div className="mt-2 grid gap-1 text-sm sm:grid-cols-2">{Object.entries(NOTE_LABEL).map(([k, l]) => <label key={k} className="flex gap-2"><input type="checkbox" checked={policy.notifications[k] !== false} onChange={(e) => setP({ ...policy, notifications: { ...policy.notifications, [k]: e.target.checked } })} />{l}</label>)}</div>

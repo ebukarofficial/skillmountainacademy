@@ -27,7 +27,7 @@ export function VacancyCatalogue() {
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <div className="mt-8">
-      <div className="grid gap-3 rounded-2xl border border-ink/[0.07] bg-ink/[0.03] p-4 sm:grid-cols-2 lg:grid-cols-7">
+      <div className="grid gap-3 rounded-md border border-ink/[0.07] bg-ink/[0.03] p-4 sm:grid-cols-2 lg:grid-cols-7">
         <label className="lg:col-span-2"><span className="sr-only">Search by job title</span><input value={f.q} onChange={set("q")} placeholder="Search by job title" className={sel} /></label>
         <label><span className="sr-only">Job category</span><select value={f.category} onChange={set("category")} className={sel}><option value="">All categories</option>{["academic", "institutional", "technology", "general"].map((x) => <option key={x} value={x}>{LABELS[x]}</option>)}</select></label>
         <label><span className="sr-only">Department</span><select value={f.department} onChange={set("department")} className={sel}><option value="">All departments</option>{departments.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}</select></label>
@@ -40,24 +40,24 @@ export function VacancyCatalogue() {
           className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${f.kind === k ? "border-brand-orange bg-brand-orange/[0.12] text-ink" : "border-ink/15 text-ink/70 hover:border-brand-orange"}`}>{l}</button>)}
       </div>
       {error && <p role="alert" className="mt-6 text-brand-red">{error}</p>}
-      {all && <p className="mt-5 text-sm text-ink/60" role="status">{list.length} of {all.length} open {all.length === 1 ? "vacancy" : "vacancies"}</p>}
+      {all && <p className="mt-5 text-sm text-ink/65" role="status">{list.length} of {all.length} open {all.length === 1 ? "vacancy" : "vacancies"}</p>}
       <ul className="mt-4 grid gap-4 md:grid-cols-2">
         {list.map((v) => (
-          <li key={v.slug} className="flex flex-col rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] transition hover:border-brand-orange/50 sm:p-6">
+          <li key={v.slug} className="flex flex-col rounded-lg border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] transition hover:border-brand-orange/50 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div><h3 className="font-display text-lg font-semibold text-ink">{v.title}</h3><p className="text-sm text-ink/65">{v.department ?? "Skill Mountain Academy"}</p></div>
-              <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${v.availability === "closing_soon" ? "bg-brand-orange/20 text-ink" : "bg-indigo/10 text-indigo"}`}>{v.availability === "closing_soon" ? "Closing soon" : "Open"}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${v.availability === "closing_soon" ? "bg-brand-orange/20 text-ink" : "bg-indigo/10 text-indigo"}`}>{v.availability === "closing_soon" ? "Closing soon" : "Open"}</span>
             </div>
             <p className="mt-3 flex-1 text-[0.95rem] text-ink/75">{v.summary}</p>
             <ul className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-ink/75">{[LABELS[v.kind], LABELS[v.employmentType], LABELS[v.workArrangement] + (v.location ? ` · ${v.location}` : ""), LABELS[v.experienceLevel]].map((t) => <li key={t} className="rounded-md bg-ink/[0.04] px-2 py-1">{t}</li>)}</ul>
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-ink/[0.06] pt-4">
               <span className="text-sm text-ink/65">{v.closesAt ? <>Apply by <b className="text-ink">{dateOf(v.closesAt)}</b></> : "Open until filled"}</span>
-              <Link href={`/career/apply/?v=${v.slug}`} className="inline-flex items-center gap-2 rounded-lg bg-indigo px-4 py-2 font-display text-sm font-semibold text-white hover:bg-navy">Apply Now</Link>
+              <Link href={`/career/apply/?v=${v.slug}`} className="inline-flex items-center gap-2 rounded-full bg-indigo px-4 py-2 font-display text-sm font-semibold text-white hover:bg-navy">Apply Now</Link>
             </div>
           </li>
         ))}
       </ul>
-      {all && !list.length && <p className="mt-6 rounded-2xl border border-dashed border-ink/20 bg-white p-6 text-ink/70">{all.length ? "No vacancy matches these filters." : "There are no open vacancies at the moment. You can still send a general expression of interest below."}</p>}
+      {all && !list.length && <p className="mt-6 rounded-lg border border-dashed border-ink/20 bg-white p-6 text-ink/70">{all.length ? "No vacancy matches these filters." : "There are no open vacancies at the moment. You can still send a general expression of interest below."}</p>}
     </div>
   );
 }

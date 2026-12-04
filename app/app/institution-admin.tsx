@@ -32,7 +32,7 @@ const POLICY_LABELS: [string, string][] = [["superMayManageDepartments", "Super 
   ["superMayAppointHeads", "Super Administrators may appoint department heads directly"], ["multipleDepartments", "One person may belong to more than one department"]];
 
 function Segments<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string][] }) {
-  return <div role="tablist" className="mb-5 inline-flex flex-wrap rounded-lg border border-ink/15 p-0.5">{items.map(([v, l]) => <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)} className={`rounded-md px-4 py-2 text-sm font-semibold ${value === v ? "bg-indigo text-white" : "text-ink/75 hover:text-ink"}`}>{l}</button>)}</div>;
+  return <div role="tablist" className="mb-5 inline-flex flex-wrap rounded-full border border-ink/15 p-0.5">{items.map(([v, l]) => <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)} className={`rounded-full px-4 py-2 text-sm font-semibold ${value === v ? "bg-indigo text-white" : "text-ink/75 hover:text-ink"}`}>{l}</button>)}</div>;
 }
 const ask = (q: string) => { const r = prompt(q); return r && r.trim() ? r.trim() : null; };
 
@@ -70,10 +70,10 @@ function Structure({ o, reload }: { o: Overview; reload: () => void }) {
       <p className="text-sm text-ink/70">Departments organise staff and give each a head. They grant no access: what a person can do still comes only from their administrator group.
         {!o.departments.length && " No departments have been created yet. The recommended structure is in the Stage E report and waits for the owner's decision."}</p>
       {!!o.departments.length && <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead className="text-ink/60"><tr><th className="py-2 pr-3">Department</th><th className="pr-3">Head</th><th className="pr-3">Members</th><th className="pr-3">Status</th><th /></tr></thead>
+        <thead className="text-ink/65"><tr><th className="py-2 pr-3">Department</th><th className="pr-3">Head</th><th className="pr-3">Members</th><th className="pr-3">Status</th><th /></tr></thead>
         <tbody>{o.departments.map((d) => <tr key={d.slug} className="border-t border-ink/10 align-top">
-          <td className="py-2 pr-3"><b>{d.name}</b><span className="block text-xs text-ink/55">{d.slug}{d.purpose ? ` · ${d.purpose}` : ""}</span></td>
-          <td className="pr-3">{d.head?.full_name ?? <span className="text-ink/50">no head</span>}</td><td className="pr-3">{d.members}</td><td className="pr-3"><Badge s={d.status} /></td>
+          <td className="py-2 pr-3"><b>{d.name}</b><span className="block text-xs text-ink/70">{d.slug}{d.purpose ? ` · ${d.purpose}` : ""}</span></td>
+          <td className="pr-3">{d.head?.full_name ?? <span className="text-ink/70">no head</span>}</td><td className="pr-3">{d.members}</td><td className="pr-3"><Badge s={d.status} /></td>
           <td className="text-right"><Btn small kind="ghost" disabled={busy} onClick={() => { const reason = ask(`${d.status === "active" ? "Archive" : "Restore"} ${d.name}? Reason (required):`); if (reason) run(() => api(`/api/app/admin/departments/${d.slug}`, { method: "PATCH", body: { status: d.status === "active" ? "archived" : "active", reason } }), "Saved.", reload); }}>{d.status === "active" ? "Archive" : "Restore"}</Btn></td>
         </tr>)}</tbody></table></div>}
       <Msg text={msg.text} kind={msg.kind} />
@@ -96,7 +96,7 @@ function Staff({ o, reload }: { o: Overview; reload: () => void }) {
   return <div className="space-y-5">
     <Card title="Current assignments">
       {!o.assignments.length ? <Empty>Nobody is assigned to a department yet.</Empty> : <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead className="text-ink/60"><tr><th className="py-2 pr-3">Person</th><th className="pr-3">Department</th><th className="pr-3">Position</th><th className="pr-3">Group</th><th className="pr-3">Since</th><th /></tr></thead>
+        <thead className="text-ink/65"><tr><th className="py-2 pr-3">Person</th><th className="pr-3">Department</th><th className="pr-3">Position</th><th className="pr-3">Group</th><th className="pr-3">Since</th><th /></tr></thead>
         <tbody>{o.assignments.map((a) => <tr key={a.id} className="border-t border-ink/10 align-top">
           <td className="py-2 pr-3"><b>{a.fullName}</b>{a.status !== "active" && <span className="ml-2"><Badge s={a.status} /></span>}</td>
           <td className="pr-3">{o.departments.find((d) => d.slug === a.department)?.name ?? a.department}</td><td className="pr-3">{a.position === "head" ? "Head" : "Staff"}</td>
@@ -136,11 +136,11 @@ function Invitations({ o, reload }: { o: Overview; reload: () => void }) {
     </Card>
     <Card title="Invitations">
       {!o.invitations.length ? <Empty>No invitations yet.</Empty> : <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead className="text-ink/60"><tr><th className="py-2 pr-3">Person</th><th className="pr-3">Access</th><th className="pr-3">Status</th><th className="pr-3">Expires</th><th /></tr></thead>
+        <thead className="text-ink/65"><tr><th className="py-2 pr-3">Person</th><th className="pr-3">Access</th><th className="pr-3">Status</th><th className="pr-3">Expires</th><th /></tr></thead>
         <tbody>{o.invitations.map((i) => <tr key={i.id} className="border-t border-ink/10 align-top">
-          <td className="py-2 pr-3"><b>{i.fullName}</b><span className="block text-xs text-ink/55">{i.email}</span></td>
-          <td className="pr-3">{i.role === "instructor" ? "Instructor" : groupName(i.adminRole)}{i.departmentSlug && <span className="block text-xs text-ink/55">{i.position === "head" ? "Head of " : ""}{o.departments.find((d) => d.slug === i.departmentSlug)?.name ?? i.departmentSlug}</span>}</td>
-          <td className="pr-3"><Badge s={i.status} />{i.revokeReason && <span className="block text-xs text-ink/55">{i.revokeReason}</span>}</td><td className="pr-3">{when(i.expiresAt)}</td>
+          <td className="py-2 pr-3"><b>{i.fullName}</b><span className="block text-xs text-ink/70">{i.email}</span></td>
+          <td className="pr-3">{i.role === "instructor" ? "Instructor" : groupName(i.adminRole)}{i.departmentSlug && <span className="block text-xs text-ink/70">{i.position === "head" ? "Head of " : ""}{o.departments.find((d) => d.slug === i.departmentSlug)?.name ?? i.departmentSlug}</span>}</td>
+          <td className="pr-3"><Badge s={i.status} />{i.revokeReason && <span className="block text-xs text-ink/70">{i.revokeReason}</span>}</td><td className="pr-3">{when(i.expiresAt)}</td>
           <td className="text-right">{i.status === "pending" && <Btn small kind="ghost" disabled={busy} onClick={() => { const reason = ask(`Revoke the invitation for ${i.fullName}? Reason (required):`); if (reason) run(() => api(`/api/app/admin/invitations/${i.id}/revoke`, { method: "POST", body: { reason } }), "Invitation revoked.", reload); }}>Revoke</Btn>}</td>
         </tr>)}</tbody></table></div>}
     </Card>
@@ -155,7 +155,7 @@ function Approvals({ meId }: { meId: string }) {
   return <Card title="Approval requests">
     <p className="text-sm text-ink/70">Nothing in a request happens until it is approved, and nobody can approve their own request. When approved, every rule is checked again before the change is made.</p>
     {!data.approvals.length ? <Empty>No requests.</Empty> : <ul className="mt-3 divide-y divide-ink/10">{data.approvals.map((a) => <li key={a.id} className="py-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2"><b>{CATEGORY[a.category] ?? a.category}</b><Badge s={a.status} />{a.status === "approved" && a.execution_status !== "completed" && <Badge s={a.execution_status === "failed" ? "failed" : "pending"} />}<span className="text-ink/55">needs {a.approver === "owner" ? "the owner" : "a Super Administrator"}{a.escalated_at ? " (escalated)" : ""}</span></div>
+      <div className="flex flex-wrap items-center gap-2"><b>{CATEGORY[a.category] ?? a.category}</b><Badge s={a.status} />{a.status === "approved" && a.execution_status !== "completed" && <Badge s={a.execution_status === "failed" ? "failed" : "pending"} />}<span className="text-ink/70">needs {a.approver === "owner" ? "the owner" : "a Super Administrator"}{a.escalated_at ? " (escalated)" : ""}</span></div>
       <p className="text-ink/75">Asked by {a.requesterName ?? "unknown"} on {when(a.created_at)}: {a.reason}</p>
       {a.decided_at && <p className="text-ink/65">{a.status} by {a.deciderName ?? "—"} on {when(a.decided_at)}{a.decision_comment ? `: ${a.decision_comment}` : ""}</p>}
       {a.status === "approved" && <p className={a.execution_status === "failed" ? "font-semibold text-brand-red" : "text-ink/65"} data-execution={a.execution_status}>
@@ -177,9 +177,9 @@ function Roles({ o }: { o: Overview }) {
   return <Card title="Administrator groups and what they can do">
     <p className="text-sm text-ink/70">Read = can see; Write = can change. Anything not listed is refused by the server. The owner area belongs to the owner alone. Departments and headship add nothing to this table.</p>
     <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead className="text-ink/60"><tr><th className="py-2 pr-3">Area</th>{o.roles.groups.map((g) => <th key={g} className="pr-3">{groupName(g)}</th>)}</tr></thead>
+      <thead className="text-ink/65"><tr><th className="py-2 pr-3">Area</th>{o.roles.groups.map((g) => <th key={g} className="pr-3">{groupName(g)}</th>)}</tr></thead>
       <tbody>{areas.map((a) => <tr key={a} className="border-t border-ink/10"><td className="py-2 pr-3 font-semibold">{a}</td>
-        {o.roles.groups.map((g) => { const r = o.roles.grants[g].read.includes(a), w = o.roles.grants[g].write.includes(a); return <td key={g} className="pr-3">{w ? "Write" : r ? "Read" : <span className="text-ink/40">—</span>}</td>; })}</tr>)}</tbody>
+        {o.roles.groups.map((g) => { const r = o.roles.grants[g].read.includes(a), w = o.roles.grants[g].write.includes(a); return <td key={g} className="pr-3">{w ? "Write" : r ? "Read" : <span className="text-ink/70">—</span>}</td>; })}</tr>)}</tbody>
     </table></div>
   </Card>;
 }
@@ -193,7 +193,7 @@ function PoliciesView({ o, reload }: { o: Overview; reload: () => void }) {
   return <div className="space-y-5">
     <Card title="Departments">
       <ul className="space-y-2 text-sm">{POLICY_LABELS.map(([k, l]) => <li key={k}><label className="flex items-center gap-2"><input type="checkbox" disabled={!owner} checked={!!inst[k]} onChange={(e) => setInst({ ...inst, [k]: e.target.checked })} />{l}</label></li>)}</ul>
-      {owner ? <div className="mt-3"><Btn small disabled={busy} onClick={() => run(() => api("/api/app/owner/institution-policy", { method: "PUT", body: inst }), "Policy saved.", reload)}>Save</Btn></div> : <p className="mt-2 text-xs text-ink/55">Only the owner can change these.</p>}
+      {owner ? <div className="mt-3"><Btn small disabled={busy} onClick={() => run(() => api("/api/app/owner/institution-policy", { method: "PUT", body: inst }), "Policy saved.", reload)}>Save</Btn></div> : <p className="mt-2 text-xs text-ink/70">Only the owner can change these.</p>}
     </Card>
     <Card title="Approval rules">
       <p className="text-sm text-ink/70">Every rule is off until the owner switches it on. Off means: the owner acts directly, and others act as their group allows today.</p>
@@ -219,16 +219,16 @@ function ApprovalPolicyEditor({ o, reload }: { o: Overview; reload: () => void }
   return <Card title="Change approval rules (owner)">
     <ul className="space-y-3 text-sm">{cats.map((c) => <li key={c} className="flex flex-wrap items-center gap-3">
       <label className="flex items-center gap-2"><input type="checkbox" checked={rules[c].enabled} onChange={(e) => set(c, { enabled: e.target.checked })} /><b>{CATEGORY[c]}</b></label>
-      <select aria-label="Approver" value={rules[c].approver} onChange={(e) => set(c, { approver: e.target.value as Rule["approver"] })} className="rounded border border-ink/25 px-2 py-1"><option value="owner">approved by the owner</option><option value="super">approved by a Super Administrator</option></select>
-      <label>expires after <input type="number" min={1} max={720} value={rules[c].expiresInHours} onChange={(e) => set(c, { expiresInHours: Number(e.target.value) })} className="w-20 rounded border border-ink/25 px-2 py-1" /> h</label>
+      <select aria-label="Approver" value={rules[c].approver} onChange={(e) => set(c, { approver: e.target.value as Rule["approver"] })} className="rounded-lg border border-ink/25 px-2 py-1"><option value="owner">approved by the owner</option><option value="super">approved by a Super Administrator</option></select>
+      <label>expires after <input type="number" min={1} max={720} value={rules[c].expiresInHours} onChange={(e) => set(c, { expiresInHours: Number(e.target.value) })} className="w-20 rounded-lg border border-ink/25 px-2 py-1" /> h</label>
     </li>)}</ul>
     <div className="mt-4 border-t border-ink/10 pt-3 text-sm">
       <label className="flex items-center gap-2"><input type="checkbox" checked={rel.enabled} onChange={(e) => setRel({ ...rel, enabled: e.target.checked })} /><b>Allow releasing Paystack checkout attempts</b></label>
       <p className="mt-2 text-ink/70">Groups allowed to release (the owner always can once this is on):</p>
       <div className="flex flex-wrap gap-3">{GROUPS.map(([k, l]) => <label key={k} className="flex items-center gap-1"><input type="checkbox" checked={rel.allowedGroups.includes(k)} onChange={(e) => setRel({ ...rel, allowedGroups: e.target.checked ? [...rel.allowedGroups, k] : rel.allowedGroups.filter((g) => g !== k) })} />{l}</label>)}</div>
       <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={rel.requiresApproval} onChange={(e) => setRel({ ...rel, requiresApproval: e.target.checked })} />Each release needs a second person&apos;s approval</label>
-      <div className="mt-2 flex flex-wrap gap-3"><select aria-label="Release approver" value={rel.approver} onChange={(e) => setRel({ ...rel, approver: e.target.value as Rule["approver"] })} className="rounded border border-ink/25 px-2 py-1"><option value="owner">approved by the owner</option><option value="super">approved by a Super Administrator</option></select>
-        <label>expires after <input type="number" min={1} max={720} value={rel.expiresInHours} onChange={(e) => setRel({ ...rel, expiresInHours: Number(e.target.value) })} className="w-20 rounded border border-ink/25 px-2 py-1" /> h</label></div>
+      <div className="mt-2 flex flex-wrap gap-3"><select aria-label="Release approver" value={rel.approver} onChange={(e) => setRel({ ...rel, approver: e.target.value as Rule["approver"] })} className="rounded-lg border border-ink/25 px-2 py-1"><option value="owner">approved by the owner</option><option value="super">approved by a Super Administrator</option></select>
+        <label>expires after <input type="number" min={1} max={720} value={rel.expiresInHours} onChange={(e) => setRel({ ...rel, expiresInHours: Number(e.target.value) })} className="w-20 rounded-lg border border-ink/25 px-2 py-1" /> h</label></div>
     </div>
     <div className="mt-4"><Btn small disabled={busy} onClick={() => { if (confirm("Save these approval rules? Each change is recorded in the audit log.")) run(() => api("/api/app/owner/approval-policy", { method: "PUT", body: { categories: rules, paymentRelease: rel.enabled || o.policies.approvals.paymentRelease ? rel : null } }), "Approval rules saved.", reload); }}>Save approval rules</Btn></div>
     <Msg text={msg.text} kind={msg.kind} />
@@ -257,7 +257,7 @@ function MyDepartment() {
   if (!data.departments.length) return <Card title="My department"><Empty>You are not assigned to a department.</Empty></Card>;
   return <div className="space-y-5">{data.departments.map((d) => <Card key={d.slug} title={d.name}>
     <p className="text-sm text-ink/70">{d.position === "head" ? "You head this department." : "You are a member of this department."} Since {when(d.since)}.{d.purpose ? ` ${d.purpose}` : ""}</p>
-    {d.roster && <table className="mt-3 w-full text-left text-sm"><thead className="text-ink/60"><tr><th className="py-2 pr-3">Name</th><th className="pr-3">Position</th><th className="pr-3">Group</th><th>Status</th></tr></thead>
+    {d.roster && <table className="mt-3 w-full text-left text-sm"><thead className="text-ink/65"><tr><th className="py-2 pr-3">Name</th><th className="pr-3">Position</th><th className="pr-3">Group</th><th>Status</th></tr></thead>
       <tbody>{d.roster.map((r, i) => <tr key={i} className="border-t border-ink/10"><td className="py-2 pr-3">{r.fullName}</td><td className="pr-3">{r.position === "head" ? "Head" : "Staff"}</td><td className="pr-3">{r.role === "instructor" ? "Instructor" : groupName(r.adminRole)}</td><td><Badge s={r.status} /></td></tr>)}</tbody></table>}
   </Card>)}</div>;
 }

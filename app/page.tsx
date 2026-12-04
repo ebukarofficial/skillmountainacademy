@@ -130,7 +130,7 @@ export default function Home() {
               const on = i === active;
               return (
                 <div key={sl.id} onClick={() => setActive(i)} onMouseEnter={() => setActive(i)} role="button" tabIndex={0} aria-label={sl.name} onKeyDown={(e) => e.key === "Enter" && setActive(i)}
-                  className={`relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br ${sl.tone} transition-all duration-700 ease-out ${on ? "min-w-0 flex-[9]" : "hidden min-w-0 flex-[1] cursor-pointer md:block"}`}>
+                  className={`relative overflow-hidden rounded-lg bg-gradient-to-br ${sl.tone} transition-all duration-700 ease-out ${on ? "min-w-0 flex-[9]" : "hidden min-w-0 flex-[1] cursor-pointer md:block"}`}>
                   <Image src={sl.photo} alt={`A learner studying ${sl.name} online with Skill Mountain Academy`} fill priority={i === 0} sizes="(max-width: 768px) 90vw, 40vw" className="object-cover" style={{ objectPosition: focusFor(sl.id) }} />
                   <div className={`absolute inset-0 bg-gradient-to-t from-ink/70 via-transparent transition-opacity duration-500 ${on ? "opacity-100" : "opacity-40"}`} />
                   {on ? (
@@ -143,7 +143,7 @@ export default function Home() {
                     </div>
                   ) : (
                     <span className="absolute inset-x-1 bottom-3 flex justify-center rounded-full bg-indigo/90 px-1 py-5 text-white">
-                      <span className="whitespace-nowrap font-display text-[11px] font-semibold leading-none tracking-wide [writing-mode:vertical-rl] [rotate:180deg]">{sl.name}</span>
+                      <span className="whitespace-nowrap font-display text-xs font-semibold leading-none tracking-wide [writing-mode:vertical-rl] [rotate:180deg]">{sl.name}</span>
                     </span>
                   )}
                 </div>
@@ -166,7 +166,7 @@ export default function Home() {
           </div>
         </Reveal>
         <Reveal delay={150}>
-          <div className="relative overflow-hidden rounded-xl bg-indigo pt-8">
+          <div className="relative overflow-hidden rounded-lg bg-indigo pt-8">
             <Image src={banner} alt="Five students sitting together with their hands raised" className="relative mx-auto h-auto w-full max-w-[32rem] px-4" />
           </div>
         </Reveal>
@@ -251,7 +251,7 @@ export default function Home() {
         <Reveal delay={150}>
           <ul className="grid gap-4 sm:grid-cols-2">
             {[["Practitioners", "Instructors bring current professional practice into each lesson."], ["Checked credentials", "Qualifications and certifications are verified before anyone teaches."]].map(([t, d]) => (
-              <li key={t} className="rounded-xl border border-ink/10 bg-white p-5"><p className="font-display font-semibold">{t}</p><p className="mt-1 text-ink/75">{d}</p></li>
+              <li key={t} className="rounded-lg border border-ink/10 bg-white p-5"><p className="font-display font-semibold">{t}</p><p className="mt-1 text-ink/75">{d}</p></li>
             ))}
           </ul>
         </Reveal>
@@ -265,7 +265,7 @@ export default function Home() {
             {[["Choose your programme", "Read the programme page: curriculum, duration, internship and investment."],
               ["Apply for admission", "Complete the admission form on the programme page and make your payment there."],
               ["Receive your access", "Your registration number and admission confirmation are emailed, followed by a link to your learning space."]].map(([t, d], i) => (
-              <li key={t} className="relative rounded-xl border border-ink/10 bg-white p-6">
+              <li key={t} className="relative rounded-lg border border-ink/10 bg-white p-6">
                 <span className="grid h-10 w-10 place-items-center rounded-full bg-indigo font-display font-semibold text-white">{i + 1}</span>
                 <p className="mt-4 font-display text-lg font-semibold">{t}</p>
                 <p className="mt-1.5 text-ink/75">{d}</p>
@@ -298,7 +298,7 @@ export default function Home() {
         {REVIEW_SHOTS.length ? (
           <div className="mt-12 columns-1 gap-4 sm:columns-2 lg:columns-3">
             {REVIEW_SHOTS.map((r, i) => (
-              <button key={r.file} onClick={() => setShot(i)} className="mb-4 block w-full break-inside-avoid overflow-hidden rounded-lg border border-ink/10 bg-white text-left transition hover:shadow-xl hover:shadow-ink/10" aria-label={`Open ${r.alt}`}>
+              <button key={r.file} onClick={() => setShot(i)} className="mb-4 block w-full break-inside-avoid overflow-hidden rounded-full border border-ink/10 bg-white text-left transition hover:shadow-xl hover:shadow-ink/10" aria-label={`Open ${r.alt}`}>
                 <img src={`/reviews/${r.file}`} alt={r.alt} loading="lazy" className="h-auto w-full" />
                 <span className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-ink/70"><SocialIcon name={r.platform} />{r.platform}</span>
               </button>

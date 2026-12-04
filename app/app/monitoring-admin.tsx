@@ -50,7 +50,7 @@ export function Monitoring() {
                 <td className="px-2 py-3">{pct(r.sessions.attendancePct)}<p className="text-sm text-ink/65">{r.sessions.attended} attended, {r.sessions.missed} missed</p></td>
                 <td className="px-2 py-3 font-semibold">{pct(r.marks.average)}</td>
                 <td className="px-2 py-3">{r.weekly ? `${r.weekly.done}/${r.weekly.total}` : "–"}</td>
-                <td className="px-2 py-3 text-sm">{r.needsAttention.length ? <ul className="space-y-0.5">{r.needsAttention.map((a) => <li key={a} className="flex gap-1.5"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-orange" aria-hidden="true" />{a}</li>)}</ul> : <span className="text-ink/60">None</span>}</td>
+                <td className="px-2 py-3 text-sm">{r.needsAttention.length ? <ul className="space-y-0.5">{r.needsAttention.map((a) => <li key={a} className="flex gap-1.5"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-orange" aria-hidden="true" />{a}</li>)}</ul> : <span className="text-ink/65">None</span>}</td>
                 <td className="px-2 py-3 text-sm text-ink/70">{r.lastContactAt ? when(r.lastContactAt) : "None recorded"}</td>
                 <td className="px-2 py-3 text-right"><Btn small kind="ghost" onClick={() => setOpen(r)}>Open</Btn></td>
               </tr>
@@ -81,7 +81,7 @@ function StudentContact({ rec, onClose }: { rec: Rec; onClose: () => void }) {
   const authorised = auth ?? guardian.contactAuthorised;
   const canGuardian = guardian.contactAuthorised && !!guardian.email;
   return (
-    <section aria-label={`Contact ${student.fullName}`} className="rounded-xl border border-indigo/30 bg-white p-5 sm:p-6">
+    <section aria-label={`Contact ${student.fullName}`} className="rounded-lg border border-indigo/30 bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3"><Avatar src={rec.photo} name={student.fullName} size={48} /><div><h2 className="font-display text-xl font-semibold">{student.fullName}</h2><p className="text-sm text-ink/70">{student.studentNo ?? ""} · {student.email}{student.phone ? ` · ${student.phone}` : ""}</p></div></div>
         <Btn small kind="ghost" onClick={onClose}>Close</Btn>
@@ -161,7 +161,7 @@ function AlertSettings({ onSaved }: { onSaved: () => void }) {
         {RULE_TEXT.map(([k, label, help]) => (
           <label key={k} className="text-sm font-semibold">{label}
             <input name={k} type="number" min={d.data!.limits[k][0]} max={d.data!.limits[k][1]} defaultValue={d.data!.rules[k]} required className={inputCls} />
-            <span className="mt-1 block font-normal text-ink/60">{help}. Default {d.data!.defaults[k]}.</span>
+            <span className="mt-1 block font-normal text-ink/65">{help}. Default {d.data!.defaults[k]}.</span>
           </label>
         ))}
         <div className="sm:col-span-2 xl:col-span-5"><Btn type="submit" small disabled={busy}>Save thresholds</Btn><Msg text={msg.text} kind={msg.kind} /></div>
@@ -185,7 +185,7 @@ export function CurrencySettings() {
     <div className="space-y-6">
       <Card title="Exchange rates" action={<Btn small kind="ghost" disabled={busy} onClick={() => run(async () => setFresh(await api<CurrencyData>("/api/app/admin/currency/refresh", { method: "POST" })), "Rates refreshed.")}>Refresh now</Btn>}>
         {v.rates ? (
-          <dl className="grid gap-4 sm:grid-cols-3">{(["USD", "GBP", "EUR"] as const).map((c) => <div key={c}><dt className="text-sm text-ink/65">₦1,000 in {c}</dt><dd className="text-lg font-semibold">{money(v.rates![c] * 1000, c)}</dd><dd className="text-sm text-ink/60">1 {c} is about ₦{Math.round(1 / v.rates![c]).toLocaleString("en-NG")}</dd></div>)}</dl>
+          <dl className="grid gap-4 sm:grid-cols-3">{(["USD", "GBP", "EUR"] as const).map((c) => <div key={c}><dt className="text-sm text-ink/65">₦1,000 in {c}</dt><dd className="text-lg font-semibold">{money(v.rates![c] * 1000, c)}</dd><dd className="text-sm text-ink/65">1 {c} is about ₦{Math.round(1 / v.rates![c]).toLocaleString("en-NG")}</dd></div>)}</dl>
         ) : <Empty>No rates stored yet. Every visitor sees naira until the first refresh succeeds.</Empty>}
         <p className="mt-4 text-sm text-ink/70">{v.fetchedAt ? `Last updated ${when(v.fetchedAt)} from ${v.source}. ` : ""}{v.schedule}</p>
         <p className="mt-2 text-sm text-ink/70">Visitors see prices in the currency of the country they select: naira where the naira is the local currency, pounds for the United Kingdom, euros for the euro area and US dollars elsewhere. Paystack charges every payment in naira ({v.chargeCurrency}); the website states the naira amount before payment.</p>

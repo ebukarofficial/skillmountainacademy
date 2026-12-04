@@ -14,7 +14,7 @@ export function CallRequests() {
   return (
     <Card title="Call requests" action={
       <label className="text-sm"><span className="sr-only">Show</span>
-        <select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-md border border-ink/15 bg-white px-3 py-1.5 text-sm">
+        <select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-lg border border-ink/15 bg-white px-3 py-1.5 text-sm">
           <option value="">All requests</option><option value="new">New</option><option value="assigned">Assigned</option><option value="contacted">Contacted</option><option value="closed">Closed</option>
         </select></label>}>
       <Msg text={msg.text} kind={msg.kind} />
@@ -25,7 +25,7 @@ export function CallRequests() {
             <div className="min-w-0 text-sm">
               <p className="flex flex-wrap items-center gap-2"><b className="text-base">{b.name}</b><Badge s={b.status} /></p>
               <p className="text-ink/70"><a href={`mailto:${b.email}`} className="underline">{b.email}</a> · <a href={`tel:${b.phone}`} className="underline">{b.phone}</a></p>
-              <p className="mt-1"><b>{b.preferredDate}</b> at <b>{b.preferredTime}</b> <span className="text-ink/60">({b.timezone.replace(/_/g, " ")})</span></p>
+              <p className="mt-1"><b>{b.preferredDate}</b> at <b>{b.preferredTime}</b> <span className="text-ink/65">({b.timezone.replace(/_/g, " ")})</span></p>
               <p className="text-ink/70">{b.programme ?? "Programme not decided"} · requested {when(b.createdAt)}</p>
               <p className="mt-1 whitespace-pre-line text-ink/85">{b.reason}</p>
             </div>
@@ -66,7 +66,7 @@ export function AssistantEnquiries() {
       {d.data && !d.data.enquiries.length && <Empty>No questions recorded.</Empty>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[44rem] text-sm">
-          <thead><tr className="border-b border-ink/10 text-left text-ink/60"><th className="py-2 pr-3 font-medium">When</th><th className="py-2 pr-3 font-medium">Question</th><th className="py-2 pr-3 font-medium">Programme</th><th className="py-2 pr-3 font-medium">Answered</th><th className="py-2 font-medium">Follow-up</th></tr></thead>
+          <thead><tr className="border-b border-ink/10 text-left text-ink/65"><th className="py-2 pr-3 font-medium">When</th><th className="py-2 pr-3 font-medium">Question</th><th className="py-2 pr-3 font-medium">Programme</th><th className="py-2 pr-3 font-medium">Answered</th><th className="py-2 font-medium">Follow-up</th></tr></thead>
           <tbody className="divide-y divide-ink/10">
             {d.data?.enquiries.map((e) => (
               <tr key={e.id} className="align-top">
@@ -74,7 +74,7 @@ export function AssistantEnquiries() {
                 <td className="py-3 pr-3"><p className="font-semibold">{e.question}</p>{e.answer && <details className="mt-1 text-ink/70"><summary className="cursor-pointer text-xs font-semibold text-indigo">Assistant&apos;s reply</summary><p className="mt-1 whitespace-pre-line">{e.answer}</p></details>}</td>
                 <td className="py-3 pr-3">{e.programme ?? "–"}</td>
                 <td className="py-3 pr-3">{e.answered ? "Yes" : <span className="font-semibold text-brand-red">No</span>}</td>
-                <td className="py-3">{e.needsFollowup ? (e.handledAt ? <span className="text-ink/60">Handled {when(e.handledAt)}</span> : <Btn small kind="ghost" disabled={busy} onClick={() => run(() => api(`/api/app/admin/enquiries/${e.id}/handled`, { method: "POST" }), "Marked as handled.", d.reload)}>Mark handled</Btn>) : "–"}</td>
+                <td className="py-3">{e.needsFollowup ? (e.handledAt ? <span className="text-ink/65">Handled {when(e.handledAt)}</span> : <Btn small kind="ghost" disabled={busy} onClick={() => run(() => api(`/api/app/admin/enquiries/${e.id}/handled`, { method: "POST" }), "Marked as handled.", d.reload)}>Mark handled</Btn>) : "–"}</td>
               </tr>
             ))}
           </tbody>

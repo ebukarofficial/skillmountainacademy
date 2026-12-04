@@ -135,7 +135,7 @@ export function CurriculumModal({ p, onClose, action }: { p: Programme; onClose:
   return (
     <div className="fixed inset-0 z-50 grid place-items-end bg-ink/60 sm:place-items-center sm:p-5" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`${p.name} curriculum`} onClick={(e) => e.stopPropagation()}
-        className="pop max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-6 sm:rounded-xl sm:p-8">
+        className="pop max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-lg bg-white p-6 sm:rounded-lg sm:p-8">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-display text-xs font-semibold uppercase tracking-[0.22em] text-brand-red">Curriculum</p>
@@ -198,13 +198,13 @@ export function CalendlyEmbed({ url }: { url: string }) {
   }
   if (!loaded) {
     return (
-      <div className="mx-auto max-w-xl rounded-3xl bg-white p-6 text-center shadow-sm">
+      <div className="mx-auto max-w-xl rounded-lg bg-white p-6 text-center shadow-sm">
         <p className="text-sm text-ink/70">Our booking calendar is provided by Calendly. Loading it shares some data with Calendly. See our <a href="/cookies/" className="font-semibold text-brand-red underline">Cookie Policy</a> and <a href="/privacy/" className="font-semibold text-brand-red underline">Privacy Policy</a>.</p>
         <button type="button" onClick={() => setLoaded(true)} className="brand-bg mt-4 rounded-full px-8 py-3.5 font-display font-semibold text-white">Load booking calendar</button>
       </div>
     );
   }
-  return <div className="calendly-inline-widget overflow-hidden rounded-3xl bg-white" data-url={url} style={{ minWidth: "280px", height: "720px" }} />;
+  return <div className="calendly-inline-widget overflow-hidden rounded-lg bg-white" data-url={url} style={{ minWidth: "280px", height: "720px" }} />;
 }
 
 // Bank transfer details with copy buttons.
@@ -215,11 +215,11 @@ export function BankDetails() {
   };
   const rows: [string, string][] = [["Account name", BANK.name], ["Account number", BANK.number], ["Bank", BANK.bank]];
   return (
-    <div className={`rounded-2xl ${PANEL_BG} p-4`}>
+    <div className={`rounded-md ${PANEL_BG} p-4`}>
       <p className="text-sm text-ink/75">Kindly pay for the programme using the account below.</p>
       <dl className="mt-3 space-y-2">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex items-center justify-between gap-3 rounded-xl bg-white px-4 py-3">
+          <div key={k} className="flex items-center justify-between gap-3 rounded-md bg-white px-4 py-3">
             <div className="min-w-0"><dt className="text-xs text-ink/70">{k}</dt><dd className="truncate font-display font-bold">{v}</dd></div>
             <button type="button" aria-label={`Copy ${k.toLowerCase()}`} onClick={() => copy(k, v)} className="shrink-0 rounded-full bg-indigo px-3 py-1.5 text-xs font-semibold text-white">{copied === k ? "Copied" : "Copy"}</button>
           </div>

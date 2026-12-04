@@ -88,7 +88,7 @@ export default async function ProgrammePage({ params }: Params) {
         <section className="border-b border-ink/10">
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-10 lg:grid-cols-[1.1fr_.9fr] lg:pt-14">
             <div>
-              <nav aria-label="Breadcrumb" className="text-sm text-ink/60"><Link href="/programmes/" className="hover:text-brand-red">Programmes</Link> <span aria-hidden="true">/</span> {p.name}</nav>
+              <nav aria-label="Breadcrumb" className="text-sm text-ink/65"><Link href="/programmes/" className="hover:text-brand-red">Programmes</Link> <span aria-hidden="true">/</span> {p.name}</nav>
               <h1 className={`${SERIF} mt-6 text-4xl leading-[1.1] sm:text-[2.75rem]`}>{p.name}</h1>
               {p.track === "cloud" && <CloudBadges className="mt-4" />}
               <p className="mt-5 font-display text-lg font-medium text-ink">{copy.discipline}</p>

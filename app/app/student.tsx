@@ -38,10 +38,10 @@ function NextClass({ s, now }: { s: Session | null; now: number }) {
   const date = new Date(s.startsAt).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" });
   const t = new Date(s.startsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
   return (
-    <section aria-labelledby="next-class" className="rounded-xl border border-ink/10 border-l-4 border-l-indigo bg-white p-5 sm:p-6">
+    <section aria-labelledby="next-class" className="rounded-lg border border-ink/10 border-l-4 border-l-indigo bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 id="next-class" className="font-display text-lg font-semibold">Next class</h2>
-        {now > 0 && <span className={`rounded-md px-2.5 py-1 text-sm font-semibold ${live ? "bg-brand-orange/20 text-ink" : "bg-indigo/[0.08] text-indigo"}`}>{live ? "In session now" : now < start ? `Starts in ${left(start - now)}` : "Ended"}</span>}
+        {now > 0 && <span className={`rounded-full px-2.5 py-1 text-sm font-semibold ${live ? "bg-brand-orange/20 text-ink" : "bg-indigo/[0.08] text-indigo"}`}>{live ? "In session now" : now < start ? `Starts in ${left(start - now)}` : "Ended"}</span>}
       </div>
       <dl className="mt-3 grid gap-x-6 gap-y-2 text-[0.95rem] sm:grid-cols-2">
         <div><dt className="text-sm text-ink/65">Date</dt><dd className="font-semibold">{date}</dd></div>
@@ -51,7 +51,7 @@ function NextClass({ s, now }: { s: Session | null; now: number }) {
       </dl>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {s.joinOpen && s.meetUrl
-          ? <a href={s.meetUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-indigo px-5 font-display text-[0.95rem] font-semibold text-white hover:bg-navy"><Icon name="play" /> Join the live session</a>
+          ? <a href={s.meetUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-indigo px-5 font-display text-[0.95rem] font-semibold text-white hover:bg-navy"><Icon name="play" /> Join the live session</a>
           : <p className="text-[0.95rem] text-ink/75">{s.meetUrl ? "Your Google Meet link is ready. The Join button appears 15 minutes before class." : "Your instructor has not added the meeting link yet. You will be notified when they do."}</p>}
       </div>
     </section>
@@ -61,11 +61,11 @@ function NextClass({ s, now }: { s: Session | null; now: number }) {
 // A pointer to the Revision Assistant from the home and materials pages.
 function AssistantCallout({ onOpen }: { onOpen: () => void }) {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-brand-orange/30 bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6" data-assistant-callout>
-      <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-orange text-ink"><Icon name="spark" className="h-5 w-5" /></span>
+    <section className="relative overflow-hidden rounded-lg border border-brand-orange/30 bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-6" data-assistant-callout>
+      <span className="grid h-10 w-10 place-items-center rounded-md bg-brand-orange text-ink"><Icon name="spark" className="h-5 w-5" /></span>
       <h2 className="mt-3 font-display text-lg font-semibold text-ink">Revision Assistant</h2>
       <p className="mt-1 text-[0.95rem] text-ink/70">Simpler explanations, practice quizzes, feedback on practice answers and examples, from your programme&apos;s approved materials.</p>
-      <p className="mt-2 text-xs text-ink/55">AI study guidance. Your instructor gives official marks.</p>
+      <p className="mt-2 text-sm text-ink/70">AI study guidance. Your instructor gives official marks.</p>
       <div className="mt-4"><Btn onClick={onOpen}>Start revising</Btn></div>
     </section>
   );
@@ -77,19 +77,19 @@ function AssignmentItem({ a, reload }: { a: Assignment; reload: () => void }) {
   const { busy, msg, run } = useAction();
   const locked = a.status === "graded";
   return (
-    <li className="rounded-lg border border-ink/10 bg-white p-4">
+    <li className="rounded-md border border-ink/10 bg-white p-4">
       <button className="flex w-full items-start justify-between gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span><b className="text-[0.95rem]">{a.title}</b><span className="block text-sm text-ink/70">Due {a.dueText}</span></span><Badge s={a.status} />
       </button>
       {open && <div className="mt-2 space-y-2 text-sm">
         {a.description && <p className="whitespace-pre-wrap text-ink/80">{a.description}</p>}
-        {a.grade && <p className="rounded-lg bg-ink/[0.03] p-3"><b>Score: {a.grade.score}/{a.maxScore}</b>{a.grade.feedback ? ` · ${a.grade.feedback}` : ""}</p>}
+        {a.grade && <p className="rounded-md bg-ink/[0.03] p-3"><b>Score: {a.grade.score}/{a.maxScore}</b>{a.grade.feedback ? ` · ${a.grade.feedback}` : ""}</p>}
         {!locked && <>
           <label className="sr-only" htmlFor={`t-${a.id}`}>Your answer</label>
           <textarea id={`t-${a.id}`} rows={4} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} placeholder="Type your answer or notes" />
           <div className="flex flex-wrap items-center gap-2">
             <Btn small disabled={busy || !text.trim()} onClick={() => run(() => api(`/api/app/student/assignments/${a.id}/submission`, { method: "POST", body: { text } }), "Submitted.", reload)}>Submit text</Btn>
-            <label className="cursor-pointer rounded-lg border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-indigo/40">Upload a file<input type="file" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) run(() => upload(`/api/app/student/assignments/${a.id}/submission/file`, f), "File uploaded.", reload); }} /></label>
+            <label className="cursor-pointer rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-indigo/40">Upload a file<input type="file" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) run(() => upload(`/api/app/student/assignments/${a.id}/submission/file`, f), "File uploaded.", reload); }} /></label>
             {a.submission?.fileName && <a href={`/api/app/files/submission/${a.id}`} className="text-xs underline">{a.submission.fileName}</a>}
           </div>
         </>}
@@ -105,17 +105,17 @@ function QuizItem({ q, reload }: { q: Quiz; reload: () => void }) {
   const { busy, msg, run } = useAction();
   const taking = q.status === "in_progress";
   return (
-    <li className="rounded-lg border border-ink/10 bg-white p-4">
+    <li className="rounded-md border border-ink/10 bg-white p-4">
       <button className="flex w-full items-start justify-between gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span><b className="text-[0.95rem]">{q.title}</b><span className="block text-sm text-ink/70">{q.kind} · due {q.dueText}{q.durationMin ? ` · ${q.durationMin} min` : ""}</span></span><Badge s={q.status} />
       </button>
       {open && <div className="mt-2 space-y-3 text-sm">
         {q.instructions && <p className="text-ink/80">{q.instructions}</p>}
-        {q.status === "graded" && <p className="rounded-lg bg-ink/[0.03] p-3"><b>Score: {q.score}/{q.maxScore}</b>{q.feedback ? ` · ${q.feedback}` : ""}</p>}
+        {q.status === "graded" && <p className="rounded-md bg-ink/[0.03] p-3"><b>Score: {q.score}/{q.maxScore}</b>{q.feedback ? ` · ${q.feedback}` : ""}</p>}
         {q.status === "open" && <Btn small disabled={busy} onClick={() => run(() => api(`/api/app/student/quizzes/${q.id}/start`, { method: "POST" }), "", reload)}>Start{q.durationMin ? ` (${q.durationMin} min timer)` : ""}</Btn>}
         {taking && <form onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/app/student/quizzes/${q.id}/submit`, { method: "POST", body: { answers } }), "Submitted.", reload); }} className="space-y-3">
           {q.questions.map((qq, i) => (
-            <fieldset key={i} className="rounded-lg border border-ink/10 p-3">
+            <fieldset key={i} className="rounded-md border border-ink/10 p-3">
               <legend className="font-semibold">{i + 1}. {qq.prompt} <span className="text-xs text-ink/65">({qq.points} pt)</span></legend>
               {qq.type === "mcq" ? qq.options!.map((o, k) => (
                 <label key={k} className="mt-1 flex items-center gap-2"><input type="radio" name={`q${i}`} onChange={() => { const a = [...answers]; a[i] = k; setAnswers(a); }} className="accent-indigo" />{o}</label>
@@ -124,7 +124,7 @@ function QuizItem({ q, reload }: { q: Quiz; reload: () => void }) {
           ))}
           <Btn type="submit" disabled={busy}>Submit answers</Btn>
         </form>}
-        {q.status === "graded" && q.questions.map((qq, i) => qq.type === "mcq" && <p key={i} className="text-xs">{i + 1}. {qq.prompt}: correct answer <b>{qq.options![qq.answer!]}</b>{q.answers?.[i] !== qq.answer ? " (yours was different)" : " ✓"}</p>)}
+        {q.status === "graded" && q.questions.map((qq, i) => qq.type === "mcq" && <p key={i} className="text-sm">{i + 1}. {qq.prompt}: correct answer <b>{qq.options![qq.answer!]}</b>{q.answers?.[i] !== qq.answer ? " (yours was different)" : " ✓"}</p>)}
         <Msg text={msg.text} kind={msg.kind} />
       </div>}
     </li>
@@ -147,16 +147,16 @@ function ModuleCard({ m, n, reload, current }: { m: Module; n: number; reload: (
   const { busy, msg, run } = useAction();
   const done = m.lessons.filter((l) => l.completedAt).length;
   return (
-    <li className={`rounded-xl border bg-white ${current ? "border-indigo" : "border-ink/10"}`}>
+    <li className={`rounded-md border bg-white ${current ? "border-indigo" : "border-ink/10"}`}>
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-start gap-4 p-5 text-left">
-        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg font-display text-base font-semibold ${done === m.lessons.length && m.lessons.length ? "bg-indigo text-white" : "bg-indigo/[0.08] text-indigo"}`}>{n}</span>
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-md font-display text-base font-semibold ${done === m.lessons.length && m.lessons.length ? "bg-indigo text-white" : "bg-indigo/[0.08] text-indigo"}`}>{n}</span>
         <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2"><span className="font-display text-lg font-semibold text-indigo">{m.title}</span>{current && <span className="rounded-md bg-brand-orange/20 px-2 py-0.5 text-xs font-semibold text-ink">Current module</span>}</span>
+          <span className="flex flex-wrap items-center gap-2"><span className="font-display text-lg font-semibold text-indigo">{m.title}</span>{current && <span className="rounded-full bg-brand-orange/20 px-2 py-0.5 text-xs font-semibold text-ink">Current module</span>}</span>
           {m.description && <span className="mt-0.5 block text-[0.95rem] text-ink/75">{m.description}</span>}
           <span className="mt-3 block h-2 rounded-full bg-ink/[0.08]" role="progressbar" aria-label={`${m.title} completion`} aria-valuenow={pctOf(done, m.lessons.length)} aria-valuemin={0} aria-valuemax={100}><span className="block h-2 rounded-full bg-indigo" style={{ width: `${pctOf(done, m.lessons.length)}%` }} /></span>
           <span className="mt-1.5 block text-sm text-ink/75">{done}/{m.lessons.length} topics completed</span>
         </span>
-        <Icon name="down" className={`mt-1 h-5 w-5 shrink-0 text-ink/60 transition ${open ? "rotate-180" : ""}`} />
+        <Icon name="down" className={`mt-1 h-5 w-5 shrink-0 text-ink/65 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <ul className="border-t border-ink/10 px-5 py-2">
@@ -255,7 +255,7 @@ export function StudentDashboard({ me }: { me: Me }) {
         <WelcomeHero name={me.fullName} eyebrow="Your learning space" title={<>Welcome, {firstName(me.fullName)}.</>}
           sub={<span className="flex flex-wrap gap-x-3">{e0 ? <span>{e0.programmeName}</span> : <span>Your programme appears here once your admission is complete.</span>}{me.studentNo && <span>Registration No: <b className="font-semibold text-ink">{me.studentNo}</b></span>}</span>}
           actions={<>{e0 && <Btn kind="accent" onClick={() => goTab("programme")}>Continue learning</Btn>}{tasks.length > 0 && <Btn kind="ghost" onClick={() => goTab(tasks[0].to)}>Next task</Btn>}</>}
-          aside={<div className="rounded-2xl bg-ink/[0.03] p-4"><ProgressRing pct={p0 ? p0.overall : null} label="Programme progress" sub={modules.length ? `${modulesDone} of ${modules.length} modules completed` : "Modules are being published"} size={112} /></div>} />
+          aside={<div className="rounded-md bg-ink/[0.03] p-4"><ProgressRing pct={p0 ? p0.overall : null} label="Programme progress" sub={modules.length ? `${modulesDone} of ${modules.length} modules completed` : "Modules are being published"} size={112} /></div>} />
         <StatGrid>
           <StatCard icon="clipboard" label="Tasks to complete" value={asg.data && quizzes.data ? tasks.length : null} note={tasks.filter((t) => t.status === "overdue").length ? `${tasks.filter((t) => t.status === "overdue").length} overdue` : "assignments, quizzes, assessments"} tone={tasks.some((t) => t.status === "overdue") ? "alert" : "plain"} onClick={() => goTab(tasks[0]?.to ?? "assignments")} />
           <StatCard icon="play" label="Next class" value={ov.data ? (ov.data.nextSession ? new Date(ov.data.nextSession.startsAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Lagos" }) : "Not set") : null} note={ov.data?.nextSession ? `${new Date(ov.data.nextSession.startsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" })} Lagos time` : "your weekly time is being arranged"} tone="indigo" onClick={() => goTab("calendar")} />
@@ -370,7 +370,7 @@ export function StudentDashboard({ me }: { me: Me }) {
             <Card title="Materials">
               {res.data?.resources.length ? <ul className="divide-y divide-ink/[0.07]">{res.data.resources.map((r) => (
                 <li key={r.id}><a href={r.url ?? r.file ?? undefined} target={r.url ? "_blank" : undefined} rel="noopener noreferrer" className="flex items-center gap-4 py-3 hover:bg-ink/[0.02]">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-indigo/[0.07] text-indigo"><Icon name={r.kind === "video" ? "play" : "folder"} /></span>
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-indigo/[0.07] text-indigo"><Icon name={r.kind === "video" ? "play" : "folder"} /></span>
                   <span className="min-w-0"><span className="block font-semibold text-indigo">{r.title}</span><span className="block text-sm capitalize text-ink/70">{r.kind}{r.url ? " · opens in a new tab" : " · download"}</span></span>
                 </a></li>
               ))}</ul> : <Empty>Materials appear here when your instructors publish them.</Empty>}
@@ -438,12 +438,12 @@ function StudentAccount({ me, ov, pay, ins }: { me: Me; ov: Overview | null; pay
             {pay?.orders.map((o) => (
               <div key={o.reference} className="mb-4 last:mb-0">
                 <div className="flex items-center justify-between gap-2 text-sm"><b className="font-semibold">{o.programme}</b><Badge s={o.status} /></div>
-                <p className="mt-1 text-xs text-ink/60">{o.plan} · total {naira(o.totalNaira)} · paid {naira(o.paidNaira)}</p>
-                <ul className="mt-2 divide-y divide-ink/[0.07] rounded-lg border border-ink/[0.07] text-sm">{o.parts.map((p) => <li key={p.part} className="flex items-center justify-between gap-2 px-3 py-2"><span>Part {p.part} · {naira(p.naira)} <span className="text-xs text-ink/65">due {p.due}</span></span><span className="flex items-center gap-2"><Badge s={p.status} />{p.payLink && <a href={p.payLink} className="text-xs font-semibold text-indigo underline">Pay</a>}</span></li>)}</ul>
+                <p className="mt-1 text-xs text-ink/65">{o.plan} · total {naira(o.totalNaira)} · paid {naira(o.paidNaira)}</p>
+                <ul className="mt-2 divide-y divide-ink/[0.07] rounded-md border border-ink/[0.07] text-sm">{o.parts.map((p) => <li key={p.part} className="flex items-center justify-between gap-2 px-3 py-2"><span>Part {p.part} · {naira(p.naira)} <span className="text-xs text-ink/65">due {p.due}</span></span><span className="flex items-center gap-2"><Badge s={p.status} />{p.payLink && <a href={p.payLink} className="text-xs font-semibold text-indigo underline">Pay</a>}</span></li>)}</ul>
               </div>
             ))}
             {pay && !pay.orders.length && <Empty>No payments found for {me.email}.</Empty>}
-            <p className="mt-3 text-xs text-ink/65">Amounts are in naira, the currency in which payments are settled.</p>
+            <p className="mt-3 text-sm text-ink/65">Amounts are in naira, the currency in which payments are settled.</p>
           </Card>
         </div>
         <div className="space-y-5">
@@ -452,12 +452,12 @@ function StudentAccount({ me, ov, pay, ins }: { me: Me; ov: Overview | null; pay
             <form className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); run(() => api("/api/me", { method: "PATCH", body: { emailPrefs: { reminders: f.get("reminders") === "on", updates: f.get("updates") === "on" } } }), "Saved."); }}>
               <label className="flex items-start gap-3"><input type="checkbox" name="reminders" defaultChecked={prefs.reminders !== false} className="mt-1 accent-indigo" /><span><b className="font-semibold">Class reminders</b><span className="block text-ink/65">24 hours, 1 hour and 15 minutes before each class.</span></span></label>
               <label className="flex items-start gap-3"><input type="checkbox" name="updates" defaultChecked={prefs.updates !== false} className="mt-1 accent-indigo" /><span><b className="font-semibold">Updates</b><span className="block text-ink/65">New materials and announcements.</span></span></label>
-              <p className="text-xs text-ink/65">Sign-in links, payments, coursework and messages are always emailed. Everything also appears under notifications.</p>
+              <p className="text-sm text-ink/65">Sign-in links, payments, coursework and messages are always emailed. Everything also appears under notifications.</p>
               <Btn type="submit" small disabled={busy}>Save preferences</Btn>
             </form>
           </Card>
           {ins && <Card title={`Rate ${ins.fullName}`}>
-            <div className="flex gap-1" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button key={n} role="radio" aria-checked={rate === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} onClick={() => setRate(n)} className={`text-2xl ${n <= rate ? "text-brand-orange" : "text-ink/20"}`}>★</button>)}</div>
+            <div className="flex gap-1" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button key={n} role="radio" aria-checked={rate === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} onClick={() => setRate(n)} className={`text-2xl ${n <= rate ? "text-brand-orange" : "text-ink/70"}`}>{n <= rate ? "★" : "☆"}</button>)}</div>
             <div className="mt-2"><Btn small disabled={!rate || busy} onClick={() => run(() => api("/api/app/student/ratings", { method: "POST", body: { instructorId: ins.id, rating: rate } }), "Thank you for your feedback.")}>Send rating</Btn></div>
           </Card>}
           <SignOutEverywhere role="student" />

@@ -32,7 +32,7 @@ function EventRow({ e }: { e: CalEvent }) {
     </>
   );
   return e.onOpen
-    ? <li><button onClick={e.onOpen} className="flex w-full gap-3 rounded-lg px-2 py-2.5 text-left transition hover:bg-ink/[0.03]">{body}</button></li>
+    ? <li><button onClick={e.onOpen} className="flex w-full gap-3 rounded-md px-2 py-2.5 text-left transition hover:bg-ink/[0.03]">{body}</button></li>
     : <li className="flex gap-3 px-2 py-2.5">{body}</li>;
 }
 
@@ -75,11 +75,11 @@ function Month({ events, now }: { events: CalEvent[]; now: number }) {
     <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
       <div>
         <div className="mb-3 flex items-center justify-between">
-          <button onClick={() => shift(-1)} aria-label="Previous month" className="grid h-10 w-10 place-items-center rounded-lg border border-ink/15 hover:border-indigo hover:text-indigo"><Icon name="left" /></button>
+          <button onClick={() => shift(-1)} aria-label="Previous month" className="grid h-10 w-10 place-items-center rounded-full border border-ink/15 hover:border-indigo hover:text-indigo"><Icon name="left" /></button>
           <p className="font-display text-lg font-semibold" aria-live="polite">{label}</p>
-          <button onClick={() => shift(1)} aria-label="Next month" className="grid h-10 w-10 place-items-center rounded-lg border border-ink/15 hover:border-indigo hover:text-indigo"><Icon name="right" /></button>
+          <button onClick={() => shift(1)} aria-label="Next month" className="grid h-10 w-10 place-items-center rounded-full border border-ink/15 hover:border-indigo hover:text-indigo"><Icon name="right" /></button>
         </div>
-        <div role="grid" aria-label={label} className="grid grid-cols-7 overflow-hidden rounded-lg border border-ink/10 text-sm">
+        <div role="grid" aria-label={label} className="grid grid-cols-7 overflow-hidden rounded-md border border-ink/10 text-sm">
           {WEEK.map((d) => <div key={d} role="columnheader" className="border-b border-ink/10 bg-ink/[0.03] py-2 text-center font-semibold text-ink/75">{d}</div>)}
           {cells.map((d, i) => {
             if (!d) return <div key={`x${i}`} className="min-h-14 border-b border-r border-ink/[0.06] bg-ink/[0.015] sm:min-h-20" />;
@@ -109,8 +109,8 @@ export function AcademicCalendar({ events, now, title = "Calendar" }: { events: 
   const [view, setView] = useState<"upcoming" | "month">("upcoming");
   return (
     <Card title={title} action={
-      <div role="tablist" aria-label="Calendar view" className="inline-flex rounded-lg border border-ink/15 p-0.5">
-        {(["upcoming", "month"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-md px-3 py-1.5 text-sm font-semibold ${view === v ? "bg-indigo text-white" : "text-ink/75 hover:text-ink"}`}>{v === "upcoming" ? "Upcoming events" : "Month"}</button>)}
+      <div role="tablist" aria-label="Calendar view" className="inline-flex rounded-full border border-ink/15 p-0.5">
+        {(["upcoming", "month"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${view === v ? "bg-indigo text-white" : "text-ink/75 hover:text-ink"}`}>{v === "upcoming" ? "Upcoming events" : "Month"}</button>)}
       </div>}>
       {view === "upcoming" ? <UpcomingList events={events} now={now} empty="There are no upcoming events." /> : now > 0 ? <Month events={events} now={now} /> : null}
     </Card>

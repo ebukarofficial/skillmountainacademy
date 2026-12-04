@@ -65,7 +65,7 @@ export default function CareersPage() {
                 <Link href="/career/?kind=instructor#vacancies" className={btnOutline}>Become an Instructor</Link>
               </div>
             </div>
-            <div className="rounded-2xl border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-8">
+            <div className="rounded-lg border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-8">
               <p className="font-display text-sm font-semibold text-ink">How hiring works</p>
               <ol className="mt-4 space-y-4">{STEPS.map(([t, d], i) => (
                 <li key={t} className="flex gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-orange/15 font-display text-sm font-semibold text-ink">{i + 1}</span>
@@ -79,7 +79,7 @@ export default function CareersPage() {
           <h2 id="why" className={`${SERIF} text-3xl text-ink sm:text-4xl`}>Why work with SMA?</h2>
           <span className="mt-3 block h-1 w-12 rounded-full bg-brand-orange" aria-hidden="true" />
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{VALUES.map(([t, d]) => (
-            <div key={t} className="rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03]">
+            <div key={t} className="rounded-lg border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03]">
               <span className="block h-1 w-8 rounded-full bg-indigo" aria-hidden="true" />
               <h3 className="mt-4 font-display font-semibold text-ink">{t}</h3>
               <p className="mt-2 text-sm leading-relaxed text-ink/70">{d}</p>
@@ -98,7 +98,7 @@ export default function CareersPage() {
             <div>
               <h3 className="font-display text-lg font-semibold text-ink">What we expect of everyone who works here</h3>
               <ul className="mt-4 grid gap-4 sm:grid-cols-2">{EXPECT.map(([t, d]) => (
-                <li key={t} className="rounded-xl border border-ink/[0.07] bg-ink/[0.02] p-4"><b className="block font-display text-[0.95rem] text-ink">{t}</b><span className="mt-1 block text-sm leading-relaxed text-ink/70">{d}</span></li>
+                <li key={t} className="rounded-md border border-ink/[0.07] bg-ink/[0.02] p-4"><b className="block font-display text-[0.95rem] text-ink">{t}</b><span className="mt-1 block text-sm leading-relaxed text-ink/70">{d}</span></li>
               ))}</ul>
             </div>
           </div>
@@ -109,7 +109,7 @@ export default function CareersPage() {
           <span className="mt-3 block h-1 w-12 rounded-full bg-brand-orange" aria-hidden="true" />
           <p className="mt-4 max-w-3xl text-ink/75">Every vacancy has its own assessment, built from the skills that role needs and weighted for it. You will see the assessment&apos;s length and time limit (if it has one) before you start. If you need an adjustment, such as extra time, tell us in your application.</p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{ASSESS.map(([t, d]) => (
-            <div key={t} className="rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03]"><h3 className="font-display font-semibold text-ink">{t}</h3><p className="mt-2 text-sm leading-relaxed text-ink/70">{d}</p></div>
+            <div key={t} className="rounded-lg border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03]"><h3 className="font-display font-semibold text-ink">{t}</h3><p className="mt-2 text-sm leading-relaxed text-ink/70">{d}</p></div>
           ))}</div>
           <p className="mt-5 max-w-3xl text-sm text-ink/65">An assessment score is one piece of evidence about how you approached these tasks. It is not a measure of your intelligence or your worth as a professional, and no one is rejected on a score alone.</p>
         </section>
@@ -123,12 +123,12 @@ export default function CareersPage() {
         </section>
 
         <section className="mx-auto grid max-w-6xl gap-6 px-5 py-16 md:grid-cols-2">
-          <div className="rounded-2xl border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-8">
+          <div className="rounded-lg border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-8">
             <h2 className="font-display text-xl font-semibold text-ink">No suitable vacancy?</h2>
             <p className="mt-2 text-ink/70">Send a general expression of interest. We keep it on file and contact you if a suitable role opens. It is not an application to any specific vacancy.</p>
             <Link href="/career/apply/?general=1" className={`${btnOutline} mt-5`}>Express interest <Arrow /></Link>
           </div>
-          <div className="rounded-2xl border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-8">
+          <div className="rounded-lg border border-ink/[0.07] bg-white p-6 shadow-sm shadow-ink/[0.03] sm:p-8">
             <h2 className="font-display text-xl font-semibold text-ink">Already applied?</h2>
             <p className="mt-2 text-ink/70">Check your application status securely. We email you a one-time link; you see only your own applications.</p>
             <Link href="/career/apply/" className={`${btnOutline} mt-5`}>Check my application <Arrow /></Link>

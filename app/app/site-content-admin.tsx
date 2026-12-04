@@ -43,7 +43,7 @@ function FaqEditor({ data, canEdit, reload }: { data: Data; canEdit: boolean; re
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-5" data-faq-editor>
           {groups.map((g, gi) => (
-            <fieldset key={gi} className="space-y-3 rounded-xl border border-ink/10 p-4" disabled={!canEdit}>
+            <fieldset key={gi} className="space-y-3 rounded-md border border-ink/10 p-4" disabled={!canEdit}>
               <Field label={`Group ${gi + 1} title`}><input className={inputCls} value={g.title} onChange={(e) => setGroup(gi, { title: e.target.value })} /></Field>
               {g.items.map(([q, a], ii) => (
                 <div key={ii} className="space-y-2 border-t border-ink/10 pt-3">
@@ -70,16 +70,16 @@ function FaqEditor({ data, canEdit, reload }: { data: Data; canEdit: boolean; re
           {!canEdit && <p className="text-sm text-ink/70">Academic and Super Administrators can edit this text.</p>}
           <Msg text={act.msg.text} kind={act.msg.kind} />
         </div>
-        <div aria-label="FAQ preview" className="rounded-2xl border border-ink/10 bg-white p-5">
-          <p className="mb-3 text-sm font-semibold text-ink/60">Preview</p>
+        <div aria-label="FAQ preview" className="rounded-lg border border-ink/10 bg-white p-5">
+          <p className="mb-3 text-sm font-semibold text-ink/65">Preview</p>
           <div className="space-y-5">
             {groups.map((g, gi) => (
               <div key={gi}>
-                <h3 className="font-display text-lg font-semibold">{g.title || <em className="text-ink/50">Untitled group</em>}</h3>
+                <h3 className="font-display text-lg font-semibold">{g.title || <em className="text-ink/70">Untitled group</em>}</h3>
                 <ul className="mt-2 divide-y divide-ink/10">
                   {g.items.map(([q, a], ii) => (
                     <li key={ii} className="py-2.5">
-                      <p className="font-semibold">{q || <em className="text-ink/50">Question</em>}</p>
+                      <p className="font-semibold">{q || <em className="text-ink/70">Question</em>}</p>
                       <p className="mt-1 text-sm leading-relaxed text-ink/75">{a}</p>
                     </li>
                   ))}
@@ -106,7 +106,7 @@ function StepsEditor({ data, canEdit, reload }: { data: Data; canEdit: boolean; 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3" data-steps-editor>
           {steps.map(([t, d], i) => (
-            <fieldset key={i} className="space-y-2 rounded-xl border border-ink/10 p-4" disabled={!canEdit}>
+            <fieldset key={i} className="space-y-2 rounded-md border border-ink/10 p-4" disabled={!canEdit}>
               <Field label={`Step ${i + 1} title`}><input className={inputCls} value={t} onChange={(e) => setStep(i, 0, e.target.value)} /></Field>
               <Field label="Text"><textarea rows={3} className={inputCls} value={d} onChange={(e) => setStep(i, 1, e.target.value)} /></Field>
               {canEdit && (
@@ -128,12 +128,12 @@ function StepsEditor({ data, canEdit, reload }: { data: Data; canEdit: boolean; 
           {!canEdit && <p className="text-sm text-ink/70">Academic and Super Administrators can edit this text.</p>}
           <Msg text={act.msg.text} kind={act.msg.kind} />
         </div>
-        <div aria-label="Admissions steps preview" className="rounded-2xl border border-ink/10 bg-white p-5">
-          <p className="mb-3 text-sm font-semibold text-ink/60">Preview</p>
+        <div aria-label="Admissions steps preview" className="rounded-lg border border-ink/10 bg-white p-5">
+          <p className="mb-3 text-sm font-semibold text-ink/65">Preview</p>
           <ol className="grid gap-x-8 md:grid-cols-2">
             {steps.map(([t, d], i) => (
               <li key={i} className="border-t border-ink/10 py-4">
-                <p className="font-display text-lg font-semibold"><span className="mr-2 text-ink/45">{i + 1}.</span>{t || <em className="text-ink/50">Step title</em>}</p>
+                <p className="font-display text-lg font-semibold"><span className="mr-2 text-ink/70">{i + 1}.</span>{t || <em className="text-ink/70">Step title</em>}</p>
                 <p className="mt-1.5 leading-relaxed text-ink/75">{d}</p>
               </li>
             ))}

@@ -92,7 +92,7 @@ export function AdminHome<T extends string>({ me, access, go, tabs }: { me: Me; 
           : group === "faculty" ? <Btn onClick={to("instructors")}>Instructor verification</Btn>
           : group === "reporting" ? <Btn onClick={to("reports")}>Reports</Btn>
           : can("students") ? <Btn onClick={to("students")}>Students</Btn> : undefined}
-        aside={o ? <div className="rounded-2xl bg-ink/[0.03] p-4"><ProgressRing pct={completion} label="Programme completion" sub={`${o.completed} of ${o.enrolments} enrolments completed`} size={112} /></div> : undefined} />
+        aside={o ? <div className="rounded-md bg-ink/[0.03] p-4"><ProgressRing pct={completion} label="Programme completion" sub={`${o.completed} of ${o.enrolments} enrolments completed`} size={112} /></div> : undefined} />
 
       {o && <StatGrid>
         <StatCard icon="users" label="Students" value={o.students} note={`${o.active_students} active`} tone="indigo" onClick={can("students") ? to("students") : undefined} />
@@ -116,7 +116,7 @@ export function AdminHome<T extends string>({ me, access, go, tabs }: { me: Me; 
           {owner && <Panel title="Requires your decision" action={<LinkBtn onClick={to("institution")}>All requests</LinkBtn>}>
             {myDecisions.length || ownerSt.data?.pendingRemovals ? <ul className="divide-y divide-ink/[0.06]">
               {myDecisions.slice(0, 6).map((a) => <li key={a.id} className="flex items-center justify-between gap-3 py-3"><span className="min-w-0"><b className="block truncate font-semibold">{a.category.replace(/_/g, " ")}</b><span className="text-sm text-ink/65">Asked by {a.requesterName ?? "unknown"} · {when(a.created_at)}</span></span><Badge s="pending" /></li>)}
-              {!!ownerSt.data?.pendingRemovals && <li className="flex items-center justify-between gap-3 py-3"><span>Permanent access removals awaiting you</span><button onClick={to("owner")} className="min-h-8 rounded-lg border border-ink/15 px-3 text-sm font-semibold hover:border-indigo hover:text-indigo">Open ({ownerSt.data.pendingRemovals})</button></li>}
+              {!!ownerSt.data?.pendingRemovals && <li className="flex items-center justify-between gap-3 py-3"><span>Permanent access removals awaiting you</span><button onClick={to("owner")} className="min-h-8 rounded-full border border-ink/15 px-3 text-sm font-semibold hover:border-indigo hover:text-indigo">Open ({ownerSt.data.pendingRemovals})</button></li>}
             </ul> : <p className="text-[0.95rem] text-ink/70">No requests are waiting for your decision.</p>}
             {!!ownerSt.data?.unassignedAdmins && <p className="mt-3 text-sm text-ink/70">{ownerSt.data.unassignedAdmins} administrator{ownerSt.data.unassignedAdmins === 1 ? " has" : "s have"} no group yet (Owner console).</p>}
           </Panel>}

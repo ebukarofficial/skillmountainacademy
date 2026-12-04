@@ -77,7 +77,7 @@ export function SiteFooter() {
             <p className="mt-6 font-(family-name:--font-serif) text-2xl text-white">{MESSAGE.headline}</p>
             <p className="mt-2 text-sm">{MESSAGE.short}</p>
             <div className="mt-6 flex items-center gap-5">
-              {SOCIAL.map((so) => <a key={so.name} href={so.url} target="_blank" rel="noopener noreferrer" aria-label={`Skill Mountain Academy on ${so.name}`} className="text-white/60 transition hover:text-brand-orange"><SocialIcon name={so.name} /></a>)}
+              {SOCIAL.map((so) => <a key={so.name} href={so.url} target="_blank" rel="noopener noreferrer" aria-label={`Skill Mountain Academy on ${so.name}`} className="text-white/70 transition hover:text-brand-orange"><SocialIcon name={so.name} /></a>)}
             </div>
           </div>
           <nav aria-label="Institution">
@@ -91,10 +91,10 @@ export function SiteFooter() {
           <div>
             <p className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-white">Contact</p>
             <p className="mt-4 text-sm leading-relaxed">Email: <a href={`mailto:${BUSINESS.email}`} className="break-all font-semibold text-white underline">{BUSINESS.email}</a><br />Phone: <a href={`tel:${BUSINESS.phone.replace(/\s/g, "")}`} className="underline">{BUSINESS.phone}</a></p>
-            <p className="mt-4 text-sm text-white/55">{BUSINESS.name}{BUSINESS.rc ? ` (RC ${BUSINESS.rc})` : ""}</p>
+            <p className="mt-4 text-sm text-white/70">{BUSINESS.name}{BUSINESS.rc ? ` (RC ${BUSINESS.rc})` : ""}</p>
           </div>
         </div>
-        <div className="flex flex-col gap-3 border-t border-white/10 py-6 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-t border-white/10 pt-6 pb-24 text-xs text-white/70 sm:flex-row sm:items-center sm:justify-between sm:pb-6">
           <p>© Skill Mountain Academy {new Date().getFullYear()}{IMAGE_CREDIT ? ` · ${IMAGE_CREDIT}` : ""}</p>
           <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-1">
             <Link href="/terms/" className="hover:text-white">Terms</Link>

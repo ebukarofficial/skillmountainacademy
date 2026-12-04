@@ -31,7 +31,7 @@ function Items({ w, onToggle, onRemove, busy }: { w: Week; onToggle?: (key: stri
             <>
               <Tick done={i.done} muted={i.notSet} />
               <span className="min-w-0 flex-1">
-                <span className={`block font-semibold ${i.notSet ? "text-ink/55" : ""}`}>{i.title}{i.source === "instructor" && <span className="ml-2 rounded-md bg-brand-orange/15 px-1.5 py-0.5 text-[11px] font-semibold text-ink">From {i.assignedBy ?? "your instructor"}</span>}</span>
+                <span className={`block font-semibold ${i.notSet ? "text-ink/70" : ""}`}>{i.title}{i.source === "instructor" && <span className="ml-2 rounded-full bg-brand-orange/15 px-1.5 py-0.5 text-xs font-semibold text-ink">From {i.assignedBy ?? "your instructor"}</span>}</span>
                 <span className="block text-sm text-ink/65">{i.evidence ?? i.detail}{i.note ? ` · “${i.note}”` : ""}</span>
               </span>
             </>
@@ -39,7 +39,7 @@ function Items({ w, onToggle, onRemove, busy }: { w: Week; onToggle?: (key: stri
           return (
             <li key={i.key} className="flex items-start gap-2 py-2.5">
               {canTick
-                ? <button type="button" disabled={busy} onClick={() => onToggle!(i.key, !i.done)} aria-pressed={i.done} className="flex flex-1 items-start gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:opacity-60">{body}</button>
+                ? <button type="button" disabled={busy} onClick={() => onToggle!(i.key, !i.done)} aria-pressed={i.done} className="flex flex-1 items-start gap-3 rounded-full text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:opacity-60">{body}</button>
                 : <div className="flex flex-1 items-start gap-3">{body}</div>}
               {onRemove && i.source === "instructor" && !i.done && w.current && <button type="button" onClick={() => onRemove(i.key)} className="text-sm font-semibold text-brand-red underline">Remove</button>}
             </li>
@@ -61,9 +61,9 @@ export function StudentWeekly() {
   const ws = d.data.weekStart;
   const nav = (
     <div className="flex items-center gap-1">
-      <button type="button" onClick={() => setWeek(shift(ws, -7))} className="rounded-md px-2 py-1 text-sm font-semibold text-indigo hover:bg-indigo/[0.06]" aria-label="Previous week">←</button>
-      <button type="button" onClick={() => setWeek(null)} disabled={ws === d.data.thisWeek} className="rounded-md px-2 py-1 text-sm font-semibold text-indigo hover:bg-indigo/[0.06] disabled:text-ink/40">This week</button>
-      <button type="button" onClick={() => setWeek(shift(ws, 7))} disabled={ws >= d.data.thisWeek} className="rounded-md px-2 py-1 text-sm font-semibold text-indigo hover:bg-indigo/[0.06] disabled:text-ink/30" aria-label="Next week">→</button>
+      <button type="button" onClick={() => setWeek(shift(ws, -7))} className="rounded-full px-2 py-1 text-sm font-semibold text-indigo hover:bg-indigo/[0.06]" aria-label="Previous week">←</button>
+      <button type="button" onClick={() => setWeek(null)} disabled={ws === d.data.thisWeek} className="rounded-full px-2 py-1 text-sm font-semibold text-indigo hover:bg-indigo/[0.06] disabled:text-ink/40">This week</button>
+      <button type="button" onClick={() => setWeek(shift(ws, 7))} disabled={ws >= d.data.thisWeek} className="rounded-full px-2 py-1 text-sm font-semibold text-indigo hover:bg-indigo/[0.06] disabled:text-ink/30" aria-label="Next week">→</button>
     </div>
   );
   return (
@@ -91,8 +91,8 @@ export function StaffWeekly({ enrolmentId, canAssign }: { enrolmentId: string; c
   const w = d.data?.checklist;
   return (
     <Card title="Weekly checklist" action={w && <div className="flex items-center gap-1">
-      <button type="button" onClick={() => setWeek(shift(w.weekStart, -7))} className="rounded-md px-2 py-1 text-sm font-semibold text-indigo" aria-label="Previous week">←</button>
-      <button type="button" onClick={() => setWeek(null)} disabled={w.current} className="rounded-md px-2 py-1 text-sm font-semibold text-indigo disabled:text-ink/40">This week</button>
+      <button type="button" onClick={() => setWeek(shift(w.weekStart, -7))} className="rounded-full px-2 py-1 text-sm font-semibold text-indigo" aria-label="Previous week">←</button>
+      <button type="button" onClick={() => setWeek(null)} disabled={w.current} className="rounded-full px-2 py-1 text-sm font-semibold text-indigo disabled:text-ink/40">This week</button>
     </div>}>
       {d.error && <Msg text={d.error} />}
       {!w ? <Empty>Loading…</Empty> : <>

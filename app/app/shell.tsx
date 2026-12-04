@@ -74,12 +74,12 @@ function Notifications({ onOpen, onAll }: { onOpen: (n: Note) => void; onAll: ((
   };
   return (
     <div className="relative">
-      <button aria-expanded={open} aria-label={`Notifications${data?.unread ? `, ${data.unread} unread` : ""}`} onClick={() => setOpen(!open)} className={`relative grid h-10 w-10 place-items-center rounded-lg transition hover:bg-ink/5 ${open ? "text-indigo" : "text-ink/70 hover:text-ink"}`}>
+      <button aria-expanded={open} aria-label={`Notifications${data?.unread ? `, ${data.unread} unread` : ""}`} onClick={() => setOpen(!open)} className={`relative grid h-10 w-10 place-items-center rounded-full transition hover:bg-ink/5 ${open ? "text-indigo" : "text-ink/70 hover:text-ink"}`}>
         <Icon name="bell" className="h-[22px] w-[22px]" />
-        {!!data?.unread && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand-red px-1 text-[10px] font-bold text-white">{data.unread > 9 ? "9+" : data.unread}</span>}
+        {!!data?.unread && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand-red px-1 text-xs font-bold text-white">{data.unread > 9 ? "9+" : data.unread}</span>}
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-[min(26rem,94vw)] overflow-hidden rounded-xl border border-ink/10 bg-white shadow-xl shadow-ink/10">
+        <div className="absolute right-0 z-50 mt-2 w-[min(26rem,94vw)] overflow-hidden rounded-lg border border-ink/10 bg-white shadow-xl shadow-ink/10">
           <div className="flex items-center justify-between border-b border-ink/10 px-4 py-3">
             <b className="font-display text-sm">Notifications</b>
             {!!data?.unread && <button className="text-sm font-semibold text-indigo hover:underline" onClick={() => api("/api/app/notifications/read", { method: "POST", body: { all: true } }).then(reload)}>Mark all as read</button>}
@@ -92,12 +92,12 @@ function Notifications({ onOpen, onAll }: { onOpen: (n: Note) => void; onAll: ((
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold text-indigo">{n.title}{!n.read_at && <span className="sr-only"> (unread)</span>}</span>
                     {n.body && <span className="mt-0.5 block text-sm leading-snug text-ink/70">{n.body}</span>}
-                    <span className="mt-1 block text-xs text-ink/55">{n.priority === "urgent" && !n.read_at ? "Urgent · " : ""}{when(n.created_at)}</span>
+                    <span className="mt-1 block text-xs text-ink/70">{n.priority === "urgent" && !n.read_at ? "Urgent · " : ""}{when(n.created_at)}</span>
                   </span>
                 </button>
               </li>
             ))}
-            {data && !list.length && <li className="px-4 py-8 text-center text-sm text-ink/60">You are all caught up.</li>}
+            {data && !list.length && <li className="px-4 py-8 text-center text-sm text-ink/65">You are all caught up.</li>}
           </ul>
           {onAll && <button onClick={() => { setOpen(false); onAll(); }} className="block w-full border-t border-ink/10 px-4 py-3 text-center text-sm font-semibold text-indigo hover:bg-ink/[0.03]">View all notifications</button>}
         </div>
@@ -135,44 +135,44 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
   const current = nav.find((n) => n.id === tab);
   const where = context ?? CONTEXT[me.role];
   const quick = (id: string, icon: string, label: string) => has(id) && (
-    <button onClick={() => go(id as T)} aria-label={label} title={label} className={`relative hidden h-10 w-10 place-items-center rounded-xl transition hover:bg-white sm:grid ${tab === id ? "bg-white text-indigo" : "text-ink/70 hover:text-ink"}`}>
+    <button onClick={() => go(id as T)} aria-label={label} title={label} className={`relative hidden h-10 w-10 place-items-center rounded-full transition hover:bg-white sm:grid ${tab === id ? "bg-white text-indigo" : "text-ink/70 hover:text-ink"}`}>
       <Icon name={icon} className="h-[21px] w-[21px]" />
       {!!nav.find((n) => n.id === id)?.badge && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-brand-orange ring-2 ring-paper" aria-hidden="true" />}
     </button>
   );
   const item = (n: NavItem<T>) => (
     <button key={n.id} onClick={() => go(n.id)} aria-current={tab === n.id ? "page" : undefined}
-      className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[0.93rem] font-medium transition ${tab === n.id ? "bg-indigo text-white shadow-sm shadow-indigo/20" : "text-ink/75 hover:bg-brand-orange/[0.07] hover:text-ink"}`}>
+      className={`group relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-[0.93rem] font-medium transition ${tab === n.id ? "bg-indigo text-white shadow-sm shadow-indigo/20" : "text-ink/75 hover:bg-brand-orange/[0.07] hover:text-ink"}`}>
       {tab === n.id && <span className="absolute inset-y-2 -left-3 w-1 rounded-r-full bg-brand-orange" aria-hidden="true" />}
-      <Icon name={n.icon} className={`h-[18px] w-[18px] shrink-0 ${tab === n.id ? "text-brand-orange" : "text-ink/50 group-hover:text-brand-orange"}`} />
+      <Icon name={n.icon} className={`h-[18px] w-[18px] shrink-0 ${tab === n.id ? "text-brand-orange" : "text-ink/70 group-hover:text-brand-orange"}`} />
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
-      {!!n.badge && <span className={`rounded-full px-1.5 text-[11px] font-bold ${tab === n.id ? "bg-brand-orange text-ink" : "bg-brand-orange/20 text-ink"}`}>{n.badge}<span className="sr-only"> new</span></span>}
+      {!!n.badge && <span className={`rounded-full px-1.5 text-xs font-bold ${tab === n.id ? "bg-brand-orange text-ink" : "bg-brand-orange/20 text-ink"}`}>{n.badge}<span className="sr-only"> new</span></span>}
     </button>
   );
   const sidebar = (mobile: boolean) => (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-5 pb-2 pt-5">
         <button onClick={() => go(nav[0].id)} aria-label="Home"><Image src={logo} alt="Skill Mountain Academy" unoptimized className="h-9 w-auto" /></button>
-        {mobile && <button className="grid h-10 w-10 place-items-center rounded-lg text-ink/70 hover:bg-ink/5" aria-label="Close menu" onClick={() => setDrawer(false)}><Icon name="close" /></button>}
+        {mobile && <button className="grid h-10 w-10 place-items-center rounded-full text-ink/70 hover:bg-ink/5" aria-label="Close menu" onClick={() => setDrawer(false)}><Icon name="close" /></button>}
       </div>
-      <div className="mx-4 mt-3 flex items-center gap-3 rounded-2xl bg-ink/[0.03] p-3" data-profile>
+      <div className="mx-4 mt-3 flex items-center gap-3 rounded-md bg-ink/[0.03] p-3" data-profile>
         <Avatar src={me.photo} name={me.fullName} size={44} />
         <div className="min-w-0">
           <p className="flex items-center gap-1 truncate font-display text-[0.95rem] font-semibold text-ink">{me.fullName}{me.verified && <VerifiedBadge />}</p>
-          <p className="mt-0.5"><span className="inline-flex items-center gap-1.5 rounded-md bg-indigo/[0.08] px-2 py-0.5 text-xs font-semibold text-indigo"><span className="h-1.5 w-1.5 rounded-full bg-brand-orange" aria-hidden="true" />{roleLabel ?? ROLE[me.role]}</span></p>
-          {number && <p className="mt-0.5 truncate text-xs text-ink/55">{number}</p>}
+          <p className="mt-0.5"><span className="inline-flex items-center gap-1.5 rounded-full bg-indigo/[0.08] px-2 py-0.5 text-xs font-semibold text-indigo"><span className="h-1.5 w-1.5 rounded-full bg-brand-orange" aria-hidden="true" />{roleLabel ?? ROLE[me.role]}</span></p>
+          {number && <p className="mt-0.5 truncate text-xs text-ink/70">{number}</p>}
         </div>
       </div>
       <nav aria-label="Sections" className="mt-4 flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">{nav.map((n) => item(n))}</nav>
       <div className="space-y-2 border-t border-ink/[0.07] p-4">
-        {has("messages") && <button onClick={() => go("messages" as T)} className="w-full rounded-xl border border-brand-orange/25 bg-paper px-4 py-3 text-left text-sm transition hover:border-brand-orange/60"><span className="flex items-center gap-1.5 font-semibold text-ink"><Icon name="chat" className="h-4 w-4 text-brand-orange" />Need help?</span><span className="block text-ink/65">{me.role === "student" ? "Message your instructor or the Academy." : "Open your messages."}</span></button>}
-        <button onClick={signOut} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-brand-red hover:bg-brand-red/[0.05]"><Icon name="logout" /> Sign out</button>
+        {has("messages") && <button onClick={() => go("messages" as T)} className="w-full rounded-md border border-brand-orange/25 bg-paper px-4 py-3 text-left text-sm transition hover:border-brand-orange/60"><span className="flex items-center gap-1.5 font-semibold text-ink"><Icon name="chat" className="h-4 w-4 text-brand-orange" />Need help?</span><span className="block text-ink/65">{me.role === "student" ? "Message your instructor or the Academy." : "Open your messages."}</span></button>}
+        <button onClick={signOut} className="flex w-full items-center gap-2 rounded-full px-3 py-2.5 text-sm font-semibold text-brand-red hover:bg-brand-red/[0.05]"><Icon name="logout" /> Sign out</button>
       </div>
     </div>
   );
   return (
     <div className="min-h-screen overflow-x-clip bg-paper">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded focus:bg-white focus:px-3 focus:py-2">Skip to content</a>
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-full focus:bg-white focus:px-3 focus:py-2">Skip to content</a>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-t-[3px] border-r-ink/[0.07] border-t-brand-orange bg-white lg:block">{sidebar(false)}</aside>
       {drawer && (
         <div className="fixed inset-0 z-50 lg:hidden">
@@ -184,7 +184,7 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
         <header className="sticky top-0 z-30 border-b border-ink/[0.06] bg-paper/95 backdrop-blur">
           <div className="mx-auto flex h-16 max-w-[88rem] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
-              <button className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-ink/70 hover:bg-white lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Icon name="menu" className="h-6 w-6" /></button>
+              <button className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink/70 hover:bg-white lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Icon name="menu" className="h-6 w-6" /></button>
               <button onClick={() => go(nav[0].id)} aria-label="Home" className="shrink-0 lg:hidden"><Image src={logo} alt="Skill Mountain Academy" unoptimized className="h-8 w-auto" /></button>
               <p className="hidden min-w-0 truncate text-sm text-ink/70 md:block" aria-label="You are here"><span>{where}</span>{current && <> <span aria-hidden="true">/</span> <b className="font-semibold text-ink">{current.label}</b></>}</p>
             </div>
@@ -194,12 +194,12 @@ export function AppShell<T extends string>({ me, nav, tab, setTab, children, con
               {quick("messages", "mail", "Messages")}
               <Notifications onOpen={openNotice} onAll={has("notifications") ? () => go("notifications" as T) : null} />
               <div className="relative ml-1">
-                <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Account menu" className="flex items-center gap-2 rounded-xl py-1 pl-1 pr-2 transition hover:bg-white">
+                <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Account menu" className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition hover:bg-white">
                   <Avatar src={me.photo} name={me.fullName} size={34} />
-                  <Icon name="down" className="hidden h-4 w-4 text-ink/50 sm:block" />
+                  <Icon name="down" className="hidden h-4 w-4 text-ink/70 sm:block" />
                 </button>
                 {menu && (
-                  <div className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-ink/10 bg-white shadow-xl shadow-ink/10">
+                  <div className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-lg border border-ink/10 bg-white shadow-xl shadow-ink/10">
                     <div className="border-b border-ink/10 px-4 py-3 text-sm"><p className="font-semibold">{me.fullName}</p><p className="truncate text-ink/65">{me.email}</p>{number && <p className="mt-1 text-ink/65">{number}</p>}</div>
                     {has("profile") && <button onClick={() => go("profile" as T)} className="flex w-full items-center gap-2 px-4 py-3 text-sm hover:bg-ink/[0.04]"><Icon name="user" /> My profile</button>}
                     <button onClick={signOut} className="flex w-full items-center gap-2 px-4 py-3 text-sm font-semibold text-brand-red hover:bg-brand-red/[0.05]"><Icon name="logout" /> Sign out</button>
@@ -229,11 +229,11 @@ export function NotificationsPage({ ids, onGo }: { ids: string[]; onGo: (tab: st
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div><h1 className="font-display text-2xl font-semibold text-ink sm:text-[1.75rem]">Notifications</h1><p className="mt-1 text-[0.95rem] text-ink/70">Class changes, coursework, feedback, messages and payments.</p></div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => setOnly(!only)} className="min-h-9 rounded-lg border border-ink/20 px-3 text-sm font-semibold hover:border-indigo hover:text-indigo">{only ? "Show all" : "Show unread only"}</button>
-          {!!data?.unread && <button onClick={() => api("/api/app/notifications/read", { method: "POST", body: { all: true } }).then(reload)} className="min-h-9 rounded-lg bg-indigo px-3 text-sm font-semibold text-white hover:bg-navy">Mark all as read</button>}
+          <button onClick={() => setOnly(!only)} className="min-h-9 rounded-full border border-ink/20 px-3 text-sm font-semibold hover:border-indigo hover:text-indigo">{only ? "Show all" : "Show unread only"}</button>
+          {!!data?.unread && <button onClick={() => api("/api/app/notifications/read", { method: "POST", body: { all: true } }).then(reload)} className="min-h-9 rounded-full bg-indigo px-3 text-sm font-semibold text-white hover:bg-navy">Mark all as read</button>}
         </div>
       </div>
-      <section className="rounded-xl border border-ink/10 bg-white p-5 sm:p-6">
+      <section className="rounded-lg border border-ink/10 bg-white p-5 sm:p-6">
         {list.length ? <ul className="divide-y divide-ink/[0.07]">{list.map((n) => {
           const t = targetOf(n.kind, ids);
           return (
@@ -245,8 +245,8 @@ export function NotificationsPage({ ids, onGo }: { ids: string[]; onGo: (tab: st
                 <p className="text-sm text-ink/65">{when(n.created_at)}</p>
               </div>
               <div className="flex gap-2">
-                {!n.read_at && <button onClick={() => read(n.id).then(reload)} className="min-h-9 rounded-lg border border-ink/20 px-3 text-sm font-semibold hover:border-indigo hover:text-indigo">Mark read</button>}
-                {t && <button onClick={async () => { if (!n.read_at) await read(n.id); reload(); onGo(t); }} className="min-h-9 rounded-lg bg-indigo px-3 text-sm font-semibold text-white hover:bg-navy">Open</button>}
+                {!n.read_at && <button onClick={() => read(n.id).then(reload)} className="min-h-9 rounded-full border border-ink/20 px-3 text-sm font-semibold hover:border-indigo hover:text-indigo">Mark read</button>}
+                {t && <button onClick={async () => { if (!n.read_at) await read(n.id); reload(); onGo(t); }} className="min-h-9 rounded-full bg-indigo px-3 text-sm font-semibold text-white hover:bg-navy">Open</button>}
               </div>
             </li>
           );

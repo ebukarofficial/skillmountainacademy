@@ -22,16 +22,16 @@ type Vacancy = { slug: string; title: string; department: string | null; kind: s
   programmes: { programme_slug: string; name_snapshot: string }[]; assessment: { timeLimitMin: number | null; questions: number } | null };
 
 const input = "mt-1.5 w-full rounded-lg border border-ink/25 bg-white px-3 py-2.5 text-[0.95rem] text-ink outline-none transition focus:border-indigo focus:ring-4 focus:ring-indigo/15";
-const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 font-display text-[0.95rem] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
+const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-display text-[0.95rem] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
 const primary = `${btn} bg-indigo text-white hover:bg-navy`;
 const accent = `${btn} bg-brand-orange text-ink hover:brightness-95`;
 const ghost = `${btn} border border-ink/20 bg-white text-ink hover:border-indigo hover:text-indigo`;
 const Panel = ({ title, children, className = "" }: { title?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={`rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-7 ${className}`}>
+  <section className={`rounded-lg border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/[0.03] sm:p-7 ${className}`}>
     {title && <h2 className="mb-4 flex items-center gap-2.5 font-display text-lg font-semibold text-ink"><span className="h-5 w-1 rounded-full bg-brand-orange" aria-hidden="true" />{title}</h2>}{children}
   </section>
 );
-const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <label className="block text-sm font-semibold text-ink">{label}{hint && <span className="ml-1 font-normal text-ink/55">{hint}</span>}{children}</label>;
+const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <label className="block text-sm font-semibold text-ink">{label}{hint && <span className="ml-1 font-normal text-ink/70">{hint}</span>}{children}</label>;
 const Note = ({ text, kind = "error" }: { text: string; kind?: "error" | "ok" }) => text ? <p role={kind === "error" ? "alert" : "status"} className={`mt-3 text-sm font-medium ${kind === "error" ? "text-brand-red" : "text-indigo"}`}>{text}</p> : null;
 
 function useRun() {
@@ -98,9 +98,9 @@ function VacancyDetail({ v }: { v: Vacancy }) {
       <div className="mt-5 grid gap-5 sm:grid-cols-2">{list("Responsibilities", v.responsibilities)}{list("Education and qualifications", v.education)}{list("Required skills", v.skillsRequired)}{list("Desirable skills", v.skillsDesirable)}{list("Selection stages", v.interviewStages)}
         {!!v.programmes.length && list("Programmes this role teaches", v.programmes.map((p) => p.name_snapshot))}</div>
       <dl className="mt-5 grid gap-3 border-t border-ink/[0.07] pt-4 text-sm sm:grid-cols-3">
-        <div><dt className="text-ink/60">Apply by</dt><dd className="font-semibold">{dateOf(v.closesAt) ?? "Open until filled"}</dd></div>
-        <div><dt className="text-ink/60">Assessment</dt><dd className="font-semibold">{v.assessment ? `${v.assessment.questions} questions${v.assessment.timeLimitMin ? `, ${v.assessment.timeLimitMin} minutes` : ""}` : "None"}</dd></div>
-        {v.compensation && <div><dt className="text-ink/60">Compensation</dt><dd className="font-semibold">{v.compensation}</dd></div>}
+        <div><dt className="text-ink/65">Apply by</dt><dd className="font-semibold">{dateOf(v.closesAt) ?? "Open until filled"}</dd></div>
+        <div><dt className="text-ink/65">Assessment</dt><dd className="font-semibold">{v.assessment ? `${v.assessment.questions} questions${v.assessment.timeLimitMin ? `, ${v.assessment.timeLimitMin} minutes` : ""}` : "None"}</dd></div>
+        {v.compensation && <div><dt className="text-ink/65">Compensation</dt><dd className="font-semibold">{v.compensation}</dd></div>}
       </dl>
     </Panel>
   );
@@ -141,7 +141,7 @@ function Hub({ me, want, vacancy, onOpen, onSignOut, reload }: { me: { profile: 
         {me.applications.length ? <ul className="divide-y divide-ink/[0.07]">{me.applications.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <span className="min-w-0"><b className="block font-display text-ink">{a.title ?? "Application"}</b><span className="text-sm text-ink/65">{a.ref}{a.submittedAt ? ` · submitted ${dateOf(a.submittedAt)}` : ""}</span></span>
-            <span className="flex items-center gap-3"><span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${a.needsAssessment ? "bg-brand-orange/20 text-ink" : a.status === "started" ? "bg-ink/[0.06] text-ink/80" : "bg-indigo/10 text-indigo"}`}>{a.statusLabel}</span>
+            <span className="flex items-center gap-3"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${a.needsAssessment ? "bg-brand-orange/20 text-ink" : a.status === "started" ? "bg-ink/[0.06] text-ink/80" : "bg-indigo/10 text-indigo"}`}>{a.statusLabel}</span>
               <button onClick={() => onOpen(a.id)} className={ghost}>{a.status === "started" ? "Continue" : a.needsAssessment ? "Take assessment" : "View"}</button></span>
           </li>))}</ul> : <p className="text-ink/70">You have no applications yet. <Link href="/career/#vacancies" className="font-semibold text-indigo underline">Browse vacancies</Link>.</p>}
         <button onClick={reload} className="mt-4 text-sm font-semibold text-indigo hover:underline">Refresh</button>
@@ -179,7 +179,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       <button onClick={onBack} className="text-sm font-semibold text-indigo hover:underline">← My applications</button>
       <nav aria-label="Application progress">
         <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>{steps.map((s, i) => <li key={s}><button onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} className="w-full text-left">
-          <span className={`block h-1.5 rounded-full ${i <= step ? "bg-brand-orange" : "bg-ink/10"}`} /><span className={`mt-1.5 hidden text-xs font-semibold sm:block ${i === step ? "text-ink" : "text-ink/55"}`}>{s}</span></button></li>)}</ol>
+          <span className={`block h-1.5 rounded-full ${i <= step ? "bg-brand-orange" : "bg-ink/10"}`} /><span className={`mt-1.5 hidden text-xs font-semibold sm:block ${i === step ? "text-ink" : "text-ink/70"}`}>{s}</span></button></li>)}</ol>
         <p className="mt-2 text-sm text-ink/65 sm:hidden">Step {step + 1} of {steps.length}: {cur}</p>
       </nav>
       {d.application.infoRequest !== null && d.application.status === "info_requested" && <Panel className="border-brand-orange/40" title="The recruitment team asked for more information">
@@ -282,7 +282,7 @@ function TeachingStep({ id, d, onSaved }: { id: string; d: Detail; onSaved: () =
       <div className="flex flex-wrap gap-2">{options.map((o) => <button key={o.slug} type="button" onClick={() => toggle(o.slug)} aria-pressed={sel.some((s) => s.slug === o.slug)}
         className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${sel.some((s) => s.slug === o.slug) ? "border-brand-orange bg-brand-orange/[0.12] text-ink" : "border-ink/15 text-ink/70 hover:border-brand-orange"}`}>{o.name}</button>)}</div>
       <div className="mt-5 space-y-5">{sel.map((s) => (
-        <fieldset key={s.slug} className="rounded-xl border border-ink/[0.08] bg-ink/[0.02] p-4">
+        <fieldset key={s.slug} className="rounded-md border border-ink/[0.08] bg-ink/[0.02] p-4">
           <legend className="px-1 font-display font-semibold text-ink">{options.find((o) => o.slug === s.slug)?.name ?? s.slug}</legend>
           <div className="grid gap-3 sm:grid-cols-2">{F.map(([k, l, long]) => <Field key={k} label={l}>{long ? <textarea rows={2} value={s[k]} onChange={(e) => upd(s.slug, k, e.target.value)} className={input} /> : <input value={s[k]} inputMode={k === "years" ? "numeric" : undefined} onChange={(e) => upd(s.slug, k, e.target.value)} className={input} />}</Field>)}</div>
         </fieldset>))}</div>
@@ -318,11 +318,11 @@ function DocumentsStep({ id, d, reload, onNext }: { id: string; d: Detail; reloa
           <Field label="Kind of document"><select value={kind} onChange={(e) => setKind(e.target.value)} className={input}>{Object.entries(DOC_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
           <label className={`${ghost} cursor-pointer`}><input ref={file} type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" className="sr-only" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />{busy ? "Uploading…" : "Choose a file"}</label>
         </div>
-        {progress !== null && <div className="mt-3" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Upload progress"><div className="h-2 rounded-full bg-ink/[0.08]"><div className="h-2 rounded-full bg-brand-orange transition-all" style={{ width: `${progress}%` }} /></div><p className="mt-1 text-xs text-ink/60">{progress}%</p></div>}
+        {progress !== null && <div className="mt-3" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Upload progress"><div className="h-2 rounded-full bg-ink/[0.08]"><div className="h-2 rounded-full bg-brand-orange transition-all" style={{ width: `${progress}%` }} /></div><p className="mt-1 text-xs text-ink/65">{progress}%</p></div>}
       </> : <p className="text-sm text-ink/70">Document upload is not available yet. Add a link to your CV, LinkedIn or portfolio in your details instead.</p>}
       <Note text={msg.text} kind={msg.kind} />
       {!!d.documents.length && <ul className="mt-4 divide-y divide-ink/[0.07]">{d.documents.map((x) => (
-        <li key={x.id} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span><b className="text-ink">{x.name}</b> <span className="text-ink/60">· {DOC_LABEL[x.kind]} · {Math.max(1, Math.round(x.size / 1024))} KB</span></span>
+        <li key={x.id} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span><b className="text-ink">{x.name}</b> <span className="text-ink/65">· {DOC_LABEL[x.kind]} · {Math.max(1, Math.round(x.size / 1024))} KB</span></span>
           <button onClick={() => run(async () => { await api(`/api/careers/me/applications/${id}/documents/${x.id}`, { method: "DELETE" }); reload(); })} className="font-semibold text-brand-red hover:underline">Remove</button></li>))}</ul>}
       <button onClick={onNext} className={`${primary} mt-5`}>Continue</button>
     </Panel>
@@ -340,12 +340,12 @@ function SubmitStep({ id, d, onDone }: { id: string; d: Detail; onDone: () => vo
   return (
     <Panel title="Review and submit">
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
-        <div><dt className="text-ink/60">Applying for</dt><dd className="font-semibold">{d.vacancy?.title ?? "General expression of interest"}</dd></div>
-        <div><dt className="text-ink/60">Name</dt><dd className="font-semibold">{d.profile.fullName ?? "Missing"}</dd></div>
-        <div><dt className="text-ink/60">Programmes</dt><dd className="font-semibold">{d.programmes.map((p) => p.name_snapshot).join(", ") || "None"}</dd></div>
-        <div><dt className="text-ink/60">Documents</dt><dd className="font-semibold">{d.documents.length ? d.documents.map((x) => x.name).join(", ") : "None"}</dd></div>
+        <div><dt className="text-ink/65">Applying for</dt><dd className="font-semibold">{d.vacancy?.title ?? "General expression of interest"}</dd></div>
+        <div><dt className="text-ink/65">Name</dt><dd className="font-semibold">{d.profile.fullName ?? "Missing"}</dd></div>
+        <div><dt className="text-ink/65">Programmes</dt><dd className="font-semibold">{d.programmes.map((p) => p.name_snapshot).join(", ") || "None"}</dd></div>
+        <div><dt className="text-ink/65">Documents</dt><dd className="font-semibold">{d.documents.length ? d.documents.map((x) => x.name).join(", ") : "None"}</dd></div>
       </dl>
-      <div className="mt-5 space-y-2.5 rounded-xl border border-ink/[0.08] bg-ink/[0.02] p-4">
+      <div className="mt-5 space-y-2.5 rounded-md border border-ink/[0.08] bg-ink/[0.02] p-4">
         {CONSENTS.map(([k, l]) => <label key={k} className="flex gap-3 text-[0.95rem] text-ink"><input type="checkbox" checked={!!c[k]} onChange={(e) => setC({ ...c, [k]: e.target.checked })} className="mt-1 h-4 w-4 accent-indigo" />{k === "privacy" ? <span>I have read the <Link href="/privacy/" className="font-semibold text-indigo underline">privacy notice</Link>, including how recruitment data is used and kept.</span> : l}</label>)}
         <label className="flex gap-3 border-t border-ink/[0.07] pt-2.5 text-sm text-ink/75"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} className="mt-1 h-4 w-4" />Optional: send me news about future vacancies. (Not required to apply.)</label>
       </div>
@@ -376,7 +376,7 @@ function Journey({ d }: { d: Detail }) {
   return (
     <Panel>
       <p className="text-sm text-ink/65">Reference <b className="text-ink">{d.application.ref}</b>. Keep it for any question about your application.</p>
-      <ol className="mt-4 grid gap-2 sm:grid-cols-7">{JOURNEY.map((j, i) => <li key={j} className="text-xs font-semibold"><span className={`block h-1.5 rounded-full ${i <= at ? "bg-brand-orange" : "bg-ink/10"}`} /><span className={`mt-1.5 block ${i === at ? "text-ink" : "text-ink/55"}`}>{j}</span></li>)}</ol>
+      <ol className="mt-4 grid gap-2 sm:grid-cols-7">{JOURNEY.map((j, i) => <li key={j} className="text-xs font-semibold"><span className={`block h-1.5 rounded-full ${i <= at ? "bg-brand-orange" : "bg-ink/10"}`} /><span className={`mt-1.5 block ${i === at ? "text-ink" : "text-ink/70"}`}>{j}</span></li>)}</ol>
     </Panel>
   );
 }
@@ -390,9 +390,9 @@ function StatusView({ d, reload }: { d: Detail; reload: () => void }) {
   return (
     <Panel title={`Application ${a.ref}`}>
       <p className="text-[0.95rem] text-ink/75">{d.vacancy?.title ?? "General expression of interest"}</p>
-      <p className="mt-4 flex items-center gap-3"><span className="text-sm text-ink/60">Status</span><span className="rounded-md bg-indigo/10 px-2.5 py-1 text-sm font-semibold text-indigo">{a.statusLabel}</span></p>
+      <p className="mt-4 flex items-center gap-3"><span className="text-sm text-ink/65">Status</span><span className="rounded-full bg-indigo/10 px-2.5 py-1 text-sm font-semibold text-indigo">{a.statusLabel}</span></p>
       <p className="mt-3 text-sm text-ink/65">Every application is reviewed by people. We will email you about each next step.</p>
-      {a.status !== "started" && !open && (a.canWithdraw || a.status === "not_selected") && <details className="mt-5 rounded-xl border border-ink/[0.08] p-4">
+      {a.status !== "started" && !open && (a.canWithdraw || a.status === "not_selected") && <details className="mt-5 rounded-md border border-ink/[0.08] p-4">
         <summary className="cursor-pointer font-semibold text-ink">Ask for a human review, or appeal a decision</summary>
         <div className="mt-3 flex flex-wrap gap-4 text-sm">{([["review", "A problem with my assessment (for example a technical fault)"], ["appeal", "I want to appeal an outcome"]] as const).map(([k, l]) =>
           <label key={k} className="flex items-center gap-2"><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} className="accent-indigo" />{l}</label>)}</div>
@@ -442,13 +442,13 @@ function AssessmentPanel({ id, onDone }: { id: string; onDone: () => void }) {
   const mm = left === null ? null : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
     <Panel title="Role assessment">
-      <div className="sticky top-16 z-10 -mx-2 mb-4 flex items-center justify-between rounded-xl border border-ink/[0.07] bg-white/95 px-3 py-2 backdrop-blur">
+      <div className="sticky top-16 z-10 -mx-2 mb-4 flex items-center justify-between rounded-lg border border-ink/[0.07] bg-white/95 px-3 py-2 backdrop-blur">
         <span className="text-sm text-ink/65">{saved || "Answers save automatically"}</span>
         {mm && <span className={`font-display font-semibold tabular-nums ${left! < 300 ? "text-brand-red" : "text-ink"}`} role="timer" aria-label={`Time left ${mm}`}>{mm}</span>}
       </div>
       <ol className="space-y-6">{(a.items ?? []).map((q, i) => (
-        <li key={q.id} className="rounded-xl border border-ink/[0.08] p-4">
-          <p className="font-semibold text-ink">{i + 1}. {q.prompt} <span className="text-sm font-normal text-ink/55">({q.maxPoints} points)</span></p>
+        <li key={q.id} className="rounded-md border border-ink/[0.08] p-4">
+          <p className="font-semibold text-ink">{i + 1}. {q.prompt} <span className="text-sm font-normal text-ink/70">({q.maxPoints} points)</span></p>
           {q.options ? <div className="mt-3 space-y-2" role="radiogroup">{q.options.map((o) => <label key={o} className="flex gap-2.5 text-[0.95rem]"><input type="radio" name={q.id} checked={ans[q.id] === o} onChange={() => { dirty.current = true; setAns({ ...ans, [q.id]: o }); }} className="mt-1 accent-indigo" />{o}</label>)}</div>
             : <textarea rows={q.kind === "short" ? 2 : 6} maxLength={8000} value={ans[q.id] ?? ""} onChange={(e) => { dirty.current = true; setAns({ ...ans, [q.id]: e.target.value }); }} onBlur={save} className={input} />}
         </li>))}</ol>

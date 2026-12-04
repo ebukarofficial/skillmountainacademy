@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PROGRAMMES } from "@/lib/config";
 import { Turnstile } from "./turnstile";
 
-const input = "mt-1 w-full rounded-md border border-ink/15 bg-white px-3.5 py-2.5 text-base outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/20";
+const input = "mt-1 w-full rounded-lg border border-ink/15 bg-white px-3.5 py-2.5 text-base outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/20";
 const ZONES = (() => { try { return (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? []; } catch { return []; } })();
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -51,13 +51,13 @@ export function BookCallDialog() {
 
   return (
     <div className="fixed inset-0 z-[80] grid place-items-end bg-ink/50 sm:place-items-center" role="dialog" aria-modal="true" aria-labelledby="book-title" onClick={() => setOpen(false)}>
-      <div ref={box} onClick={(e) => e.stopPropagation()} className="max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-6 shadow-2xl sm:rounded-xl sm:p-8">
+      <div ref={box} onClick={(e) => e.stopPropagation()} className="max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-t-lg bg-white p-6 shadow-2xl sm:rounded-lg sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <h2 id="book-title" className="font-(family-name:--font-serif) text-3xl font-medium">Book a call with Admissions</h2>
           <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink/70 hover:bg-ink/5">✕</button>
         </div>
         {done ? (
-          <div role="status" className="mt-6 rounded-lg bg-[#f8f8f9] p-5">
+          <div role="status" className="mt-6 rounded-md bg-[#f8f8f9] p-5">
             <p className="font-display font-semibold">Thank you. Your request has been received.</p>
             <p className="mt-1 text-ink/75">A confirmation is on its way to your email. A member of the Admissions team will contact you at the time you chose, or write to arrange another.</p>
             <button type="button" onClick={() => setOpen(false)} className="mt-4 rounded-full bg-indigo px-5 py-2.5 font-display text-sm font-semibold text-white">Close</button>
@@ -86,7 +86,7 @@ export function BookCallDialog() {
             <label className="block text-sm font-semibold">Reason for the call<textarea name="reason" required rows={3} maxLength={1000} className={input} placeholder="What would you like to discuss?" /></label>
             <Turnstile action="book_call" onToken={setToken} />
             {err && <p role="alert" className="rounded-md bg-brand-red/10 px-4 py-3 text-sm text-brand-red">{err}</p>}
-            <p className="text-xs text-ink/60">We use these details only to arrange and hold this call. See our <a href="/privacy/" className="underline">Privacy Policy</a>.</p>
+            <p className="text-xs text-ink/65">We use these details only to arrange and hold this call. See our <a href="/privacy/" className="underline">Privacy Policy</a>.</p>
             <button disabled={busy} className="w-full rounded-full bg-indigo py-3.5 font-display font-semibold text-white transition hover:bg-navy disabled:opacity-60">{busy ? "Sending…" : "Request the call"}</button>
           </form>
         )}

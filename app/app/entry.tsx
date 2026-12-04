@@ -96,20 +96,20 @@ export function EntryPage({ kind }: { kind: Portal }) {
           <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink">{H1[kind]}</h1>
           <p className="mt-3 text-sm text-ink/65">{c.form}</p>
           {expired && !sent && (
-            <p role="status" className="mt-6 rounded-xl border border-brand-orange/40 bg-white px-4 py-3 text-sm text-ink/85">
+            <p role="status" className="mt-6 rounded-md border border-brand-orange/40 bg-white px-4 py-3 text-sm text-ink/85">
               {expired === "idle" ? "You were signed out because there was no activity for a while. Request a new sign-in link to continue." : "Your session has ended. Request a new sign-in link to continue."}
               {kind === "student" && " If you are in a live class, stay in Google Meet: signing out here does not affect the class or your attendance."}
               {next && " You will return to the page you were on."}
             </p>
           )}
           {sent ? (
-            <div role="status" className="mt-8 rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/5">
+            <div role="status" className="mt-8 rounded-lg border border-ink/[0.07] bg-white p-5 shadow-sm shadow-ink/5">
               <p className="font-semibold text-ink">Check your email</p>
               <p className="mt-1 text-sm text-ink/70">{sent} Check your spam folder if it has not arrived within a few minutes.</p>
               <button onClick={() => { setSent(""); setToken(""); }} className="mt-4 text-sm font-semibold text-indigo hover:underline">Use a different email</button>
             </div>
           ) : !turnstileAvailable() ? (
-            <p className="mt-8 rounded-2xl border border-ink/[0.07] bg-white p-5 text-sm">Sign-in is not available right now. Please contact admission@skillmountainacademy.com.</p>
+            <p className="mt-8 rounded-lg border border-ink/[0.07] bg-white p-5 text-sm">Sign-in is not available right now. Please contact admission@skillmountainacademy.com.</p>
           ) : (
             <form onSubmit={submit} className="mt-8 space-y-5">
               <label className="block text-sm font-semibold text-ink">Email address
@@ -117,10 +117,10 @@ export function EntryPage({ kind }: { kind: Portal }) {
               </label>
               <Turnstile action="login" onToken={setToken} />
               <Msg text={err} />
-              <button disabled={busy} className="w-full rounded-xl bg-indigo py-3 font-display text-sm font-semibold text-white shadow-lg shadow-indigo/20 transition hover:bg-navy disabled:opacity-60">{busy ? "Sending…" : "Email me a secure link"}</button>
+              <button disabled={busy} className="w-full rounded-full bg-indigo py-3 font-display text-sm font-semibold text-white shadow-lg shadow-indigo/20 transition hover:bg-navy disabled:opacity-60">{busy ? "Sending…" : "Email me a secure link"}</button>
             </form>
           )}
-          <div className={`mt-10 space-y-2 pt-6 text-sm text-ink/60 ${c.other ? "border-t border-ink/[0.07]" : ""}`}>
+          <div className={`mt-10 space-y-2 pt-6 text-sm text-ink/65 ${c.other ? "border-t border-ink/[0.07]" : ""}`}>
             {kind === "student" && <p>Not admitted yet? <Link href="/admissions/" className="font-semibold text-indigo hover:underline">Apply for admission</Link></p>}
             {c.other && <p><Link href={c.other.href} className="font-semibold text-ink/70 hover:text-indigo">{c.other.text}</Link></p>}
           </div>

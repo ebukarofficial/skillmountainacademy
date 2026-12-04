@@ -27,7 +27,7 @@ export function SessionRow({ s, reload }: { s: S; reload: () => void }) {
   const now = useNow();
   const started = now > 0 && Date.parse(s.startsAt) <= now;
   return (
-    <li className="rounded-lg border border-ink/10 p-4">
+    <li className="rounded-md border border-ink/10 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Avatar src={s.student.photo} name={s.student.fullName} size={36} />
@@ -63,7 +63,7 @@ function SetWork({ students, kinds = ["assignment", "quiz", "assessment"] }: { s
   const { busy, msg, run } = useAction();
   return (
     <Card title={kinds.length === 1 ? "Set an assignment" : "Set a quiz or assessment"}>
-      {kinds.length > 1 && <div role="tablist" aria-label="Type of work" className="mb-4 inline-flex rounded-lg border border-ink/15 p-0.5">{kinds.map((k) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`rounded-md px-3 py-1.5 text-sm font-semibold capitalize ${kind === k ? "bg-indigo text-white" : "text-ink/75"}`}>{k}</button>)}</div>}
+      {kinds.length > 1 && <div role="tablist" aria-label="Type of work" className="mb-4 inline-flex rounded-full border border-ink/15 p-0.5">{kinds.map((k) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`rounded-full px-3 py-1.5 text-sm font-semibold capitalize ${kind === k ? "bg-indigo text-white" : "text-ink/75"}`}>{k}</button>)}</div>}
       <form className="space-y-3" onSubmit={(e) => {
         e.preventDefault();
         const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
@@ -84,13 +84,13 @@ function SetWork({ students, kinds = ["assignment", "quiz", "assessment"] }: { s
           : <Field label="Time limit in minutes (optional)"><input name="duration" type="number" min={1} max={300} className={inputCls} /></Field>}
         {kind !== "assignment" && <div className="space-y-2">
           {qs.map((q, i) => (
-            <fieldset key={i} className="rounded-lg border border-ink/10 p-3">
+            <fieldset key={i} className="rounded-md border border-ink/10 p-3">
               <legend className="px-1 text-sm font-semibold">Question {i + 1}</legend>
               {kind === "assessment" && <select aria-label="Question type" value={q.type} onChange={(e) => setQs(qs.map((x, k) => k === i ? { ...x, type: e.target.value as "mcq" | "text" } : x))} className={inputCls}><option value="mcq">Multiple choice</option><option value="text">Written answer</option></select>}
               <input aria-label="Question" required value={q.prompt} onChange={(e) => setQs(qs.map((x, k) => k === i ? { ...x, prompt: e.target.value } : x))} placeholder="Question" className={inputCls} />
               {q.type === "mcq" && <>
                 <textarea aria-label="Options, one per line" required rows={3} value={q.options} onChange={(e) => setQs(qs.map((x, k) => k === i ? { ...x, options: e.target.value } : x))} placeholder="Options, one per line" className={inputCls} />
-                <label className="text-sm">Correct option number <input type="number" min={1} max={6} value={q.answer + 1} onChange={(e) => setQs(qs.map((x, k) => k === i ? { ...x, answer: Math.max(0, Number(e.target.value) - 1) } : x))} className="w-16 rounded border border-ink/15 px-2" /></label>
+                <label className="text-sm">Correct option number <input type="number" min={1} max={6} value={q.answer + 1} onChange={(e) => setQs(qs.map((x, k) => k === i ? { ...x, answer: Math.max(0, Number(e.target.value) - 1) } : x))} className="w-16 rounded-lg border border-ink/15 px-2" /></label>
               </>}
             </fieldset>
           ))}
@@ -118,9 +118,9 @@ function Marking({ only }: { only?: "assignments" | "quizzes" }) {
     <Card title={`Awaiting grading (${toMark.length + qToMark.length})`}>
       <ul className="space-y-3">
         {toMark.map((x) => (
-          <li key={x.id} className="rounded-lg border border-ink/10 p-4 text-[0.95rem]">
+          <li key={x.id} className="rounded-md border border-ink/10 p-4 text-[0.95rem]">
             <b>{x.title}</b> · {x.studentName} <Badge s={x.status} />
-            {x.submission?.text && <p className="mt-1 whitespace-pre-wrap rounded-lg bg-white p-2">{x.submission.text}</p>}
+            {x.submission?.text && <p className="mt-1 whitespace-pre-wrap rounded-md bg-white p-2">{x.submission.text}</p>}
             {x.submission?.file && <a href={x.submission.file} className="mt-1 inline-block font-semibold text-indigo underline">Download {x.submission.fileName}</a>}
             <form className="mt-2 flex flex-wrap gap-2" onSubmit={grade(`/api/app/instructor/assignments/${x.id}/grade`, x.maxScore, a.reload)}>
               <input name="score" type="number" min={0} max={x.maxScore} required aria-label="Score" placeholder={`/ ${x.maxScore}`} className="w-24 rounded-lg border border-ink/25 px-3 py-2" />
@@ -130,7 +130,7 @@ function Marking({ only }: { only?: "assignments" | "quizzes" }) {
           </li>
         ))}
         {qToMark.map((x) => (
-          <li key={x.id} className="rounded-lg border border-ink/10 p-4 text-[0.95rem]">
+          <li key={x.id} className="rounded-md border border-ink/10 p-4 text-[0.95rem]">
             <b>{x.title}</b> ({x.kind}) · {x.studentName}
             {x.questions.map((qq, i) => <p key={i} className="mt-1"><span className="text-ink/70">{i + 1}. {qq.prompt}</span><br />{String(x.answers?.[i] ?? "(no answer)")}</p>)}
             <form className="mt-2 flex flex-wrap gap-2" onSubmit={grade(`/api/app/instructor/quizzes/${x.id}/grade`, x.maxScore, q.reload)}>
@@ -158,7 +158,7 @@ function ProgrammeBlock({ slug, name, students }: { slug: string; name: string; 
   return (
     <Card title={name} action={<span className="text-sm text-ink/70">{students.length} student{students.length === 1 ? "" : "s"}</span>}>
       <p className="text-sm font-semibold text-ink/75">Curriculum</p>
-      {c.data?.courses.length ? <ol className="mt-2 divide-y divide-ink/[0.07] rounded-lg border border-ink/10">{c.data.courses.map((m, i) => <li key={m.id} className="flex items-center justify-between gap-3 px-4 py-3"><span><b className="font-semibold">Module {i + 1}: {m.title}</b>{m.description && <span className="block text-sm text-ink/70">{m.description}</span>}</span><span className="shrink-0 text-sm text-ink/70">{m.lessons.length} topics</span></li>)}</ol> : <div className="mt-2"><Empty>The Academy has not published the modules for this programme yet.</Empty></div>}
+      {c.data?.courses.length ? <ol className="mt-2 divide-y divide-ink/[0.07] rounded-md border border-ink/10">{c.data.courses.map((m, i) => <li key={m.id} className="flex items-center justify-between gap-3 px-4 py-3"><span><b className="font-semibold">Module {i + 1}: {m.title}</b>{m.description && <span className="block text-sm text-ink/70">{m.description}</span>}</span><span className="shrink-0 text-sm text-ink/70">{m.lessons.length} topics</span></li>)}</ol> : <div className="mt-2"><Empty>The Academy has not published the modules for this programme yet.</Empty></div>}
     </Card>
   );
 }
@@ -169,7 +169,7 @@ function Onboarding({ me }: { me: Me }) {
   const submitted = !!me.profileSubmittedAt;
   return (
     <AppShell me={me} nav={nav} tab="profile" setTab={() => undefined}>
-      <div className="mb-6 rounded-xl border border-ink/10 border-l-4 border-l-indigo bg-white p-6 sm:p-7">
+      <div className="mb-6 rounded-lg border border-ink/10 border-l-4 border-l-indigo bg-white p-6 sm:p-7">
         <p className="text-sm font-semibold text-indigo">Faculty onboarding</p>
         <h1 className="mt-1 font-display text-2xl font-semibold sm:text-3xl">{submitted ? "Your profile is with the Academy for verification." : `Congratulations, ${me.fullName.split(" ")[0]}. Welcome to the faculty.`}</h1>
         <p className="mt-2 max-w-3xl text-[0.95rem] text-ink/75">{submitted
@@ -249,7 +249,7 @@ function Workspace({ me }: { me: Me }) {
         <WelcomeHero name={me.fullName} eyebrow={<span className="inline-flex items-center gap-1.5">Faculty workspace{me.verified && <VerifiedBadge />}</span>}
           sub={<>{me.headline ?? "Faculty"}{me.staffNo ? <> · Faculty No <b className="font-semibold text-ink">{me.staffNo}</b></> : null}</>}
           actions={<><Btn onClick={() => go("sessions")}>Today&apos;s classes</Btn>{toGrade.length > 0 && <Btn kind="ghost" onClick={() => go(toGrade[0].to)}>Grade work</Btn>}</>}
-          aside={<div className="rounded-2xl bg-ink/[0.03] p-4"><ProgressRing pct={p?.attendancePct ?? null} label="Class attendance" sub={p ? `${p.sessions.completed} completed · ${p.sessions.missed} missed` : "Calculated from your class records"} size={112} /></div>} />
+          aside={<div className="rounded-md bg-ink/[0.03] p-4"><ProgressRing pct={p?.attendancePct ?? null} label="Class attendance" sub={p ? `${p.sessions.completed} completed · ${p.sessions.missed} missed` : "Calculated from your class records"} size={112} /></div>} />
         <StatGrid>
           <StatCard icon="users" label="Active students" value={p ? p.activeStudents : null} note={p ? `${p.studentsTaught} taught in total` : undefined} tone="indigo" onClick={() => go("students")} />
           <StatCard icon="play" label="Classes today" value={range.data ? todays.length : null} note={upcoming.length ? `${upcoming.length} more this week` : "one-on-one sessions"} onClick={() => go("sessions")} />
@@ -258,7 +258,7 @@ function Workspace({ me }: { me: Me }) {
         </StatGrid>
         <div className="grid gap-6 [&>*]:min-w-0 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
-            {!!range.data?.pendingOutcomes.length && <section className="rounded-xl border border-ink/10 border-l-4 border-l-brand-orange bg-white p-5"><h2 className="font-display text-lg font-semibold">Attendance to record</h2><p className="mt-1 text-[0.95rem] text-ink/75">{range.data.pendingOutcomes.length} finished class{range.data.pendingOutcomes.length > 1 ? "es need" : " needs"} an outcome (completed or missed).</p><div className="mt-3"><Btn small onClick={() => go("attendance")}>Record attendance</Btn></div></section>}
+            {!!range.data?.pendingOutcomes.length && <section className="rounded-lg border border-ink/10 border-l-4 border-l-brand-orange bg-white p-5"><h2 className="font-display text-lg font-semibold">Attendance to record</h2><p className="mt-1 text-[0.95rem] text-ink/75">{range.data.pendingOutcomes.length} finished class{range.data.pendingOutcomes.length > 1 ? "es need" : " needs"} an outcome (completed or missed).</p><div className="mt-3"><Btn small onClick={() => go("attendance")}>Record attendance</Btn></div></section>}
             <Card title="Today's classes" action={<button onClick={() => go("sessions")} className="text-sm font-semibold text-indigo hover:underline">All sessions</button>}>
               {todays.length ? <ul className="space-y-3">{todays.map((x) => <SessionRow key={x.id} s={x} reload={range.reload} />)}</ul> : <Empty>No classes today.</Empty>}
             </Card>
@@ -296,7 +296,7 @@ function Workspace({ me }: { me: Me }) {
           <Card title={`Students (${students.length})`}>
             {Object.entries(groups).map(([slug, ss]) => (
               <div key={slug} className="mb-4 last:mb-0"><p className="border-b border-ink/10 pb-1 text-sm font-semibold text-ink/75">{ss[0].programmeName} · {ss.length}</p>
-                <ul className="mt-2 space-y-1">{ss.map((x) => <li key={x.enrolmentId}><button onClick={() => setPick(x.student.id)} aria-pressed={pick === x.student.id} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${pick === x.student.id ? "bg-indigo/[0.08] ring-1 ring-indigo" : "hover:bg-ink/[0.04]"}`}><Avatar src={x.student.photo} name={x.student.fullName} size={34} /><span className="flex-1"><span className="block font-semibold">{x.student.fullName}</span><span className="block text-sm text-ink/70">{x.student.studentNo ?? ""}</span></span><Badge s={x.status} /></button></li>)}</ul></div>
+                <ul className="mt-2 space-y-1">{ss.map((x) => <li key={x.enrolmentId}><button onClick={() => setPick(x.student.id)} aria-pressed={pick === x.student.id} className={`flex w-full items-center gap-3 rounded-full px-3 py-2.5 text-left transition ${pick === x.student.id ? "bg-indigo/[0.08] ring-1 ring-indigo" : "hover:bg-ink/[0.04]"}`}><Avatar src={x.student.photo} name={x.student.fullName} size={34} /><span className="flex-1"><span className="block font-semibold">{x.student.fullName}</span><span className="block text-sm text-ink/70">{x.student.studentNo ?? ""}</span></span><Badge s={x.status} /></button></li>)}</ul></div>
             ))}
             {st.data && !students.length && <Empty>No students assigned yet.</Empty>}
           </Card>
@@ -350,7 +350,7 @@ function Workspace({ me }: { me: Me }) {
                 <Stat label="Rating" value={p.rating.average ?? "–"} note={`${p.rating.count} student rating${p.rating.count === 1 ? "" : "s"}`} />
                 <Stat label="Awaiting grading" value={p.grading.waiting} />
               </div>
-              <ul className="mt-4 space-y-2">{p.reviews.filter((r) => r.comment).slice(0, 3).map((r, i) => <li key={i} className="rounded-lg bg-ink/[0.03] p-3">“{r.comment}” <span className="text-ink/70">({r.rating}★)</span></li>)}</ul>
+              <ul className="mt-4 space-y-2">{p.reviews.filter((r) => r.comment).slice(0, 3).map((r, i) => <li key={i} className="rounded-md bg-ink/[0.03] p-3">“{r.comment}” <span className="text-ink/70">({r.rating}★)</span></li>)}</ul>
             </> : <Empty>Loading…</Empty>}
           </Card>
           <MeetSettings />

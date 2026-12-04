@@ -22,7 +22,7 @@ export function StudentCards({ onOpen, selected }: { onOpen: (studentId: string)
     <>
       <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {d.data.records.map((r) => (
-          <li key={r.enrolmentId} className={`flex flex-col rounded-xl border bg-white p-5 ${selected === r.studentId ? "border-indigo ring-1 ring-indigo" : "border-ink/10"}`}>
+          <li key={r.enrolmentId} className={`flex flex-col rounded-lg border bg-white p-5 ${selected === r.studentId ? "border-indigo ring-1 ring-indigo" : "border-ink/10"}`}>
             <div className="flex items-start gap-3">
               <Avatar src={r.photo} name={r.fullName} size={48} />
               <div className="min-w-0 flex-1">
@@ -38,8 +38,8 @@ export function StudentCards({ onOpen, selected }: { onOpen: (studentId: string)
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-ink/70">Sessions scheduled</dt><dd className="text-right font-semibold">{r.sessions.scheduled}</dd>
-              <dt className="text-ink/70">Attended</dt><dd className="text-right font-semibold">{r.sessions.attended}{r.sessions.late ? <span className="font-normal text-ink/60"> ({r.sessions.late} late)</span> : null}</dd>
-              <dt className="text-ink/70">Missed</dt><dd className="text-right font-semibold">{r.sessions.missed}{r.sessions.excused ? <span className="font-normal text-ink/60"> ({r.sessions.excused} excused)</span> : null}</dd>
+              <dt className="text-ink/70">Attended</dt><dd className="text-right font-semibold">{r.sessions.attended}{r.sessions.late ? <span className="font-normal text-ink/65"> ({r.sessions.late} late)</span> : null}</dd>
+              <dt className="text-ink/70">Missed</dt><dd className="text-right font-semibold">{r.sessions.missed}{r.sessions.excused ? <span className="font-normal text-ink/65"> ({r.sessions.excused} excused)</span> : null}</dd>
               <dt className="text-ink/70">Attendance</dt><dd className="text-right font-semibold">{pct(r.sessions.attendancePct)}</dd>
             </dl>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-ink/10 pt-2 text-sm">
@@ -48,12 +48,12 @@ export function StudentCards({ onOpen, selected }: { onOpen: (studentId: string)
               <dt className="text-ink/70">Assessments</dt><dd className="text-right font-semibold">{pct(r.marks.assessments)}</dd>
               <dt className="font-semibold">Academic average</dt><dd className="text-right font-bold">{pct(r.marks.average)}</dd>
             </dl>
-            {r.needsAttention.length > 0 && <p className="mt-3 rounded-lg bg-brand-orange/10 px-3 py-2 text-sm text-ink/85">{r.needsAttention.join("; ")}.</p>}
+            {r.needsAttention.length > 0 && <p className="mt-3 rounded-md bg-brand-orange/10 px-3 py-2 text-sm text-ink/85">{r.needsAttention.join("; ")}.</p>}
             <div className="mt-auto pt-4"><Btn small kind="ghost" onClick={() => onOpen(r.studentId)}>Open record</Btn></div>
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-sm text-ink/60">Academic average: {d.data.averageMethod}</p>
+      <p className="mt-3 text-sm text-ink/65">Academic average: {d.data.averageMethod}</p>
     </>
   );
 }
@@ -86,7 +86,7 @@ export function ClassSessions({ students }: { students: StudentLite[] }) {
               <ul className="space-y-2">
                 {ss.map((x) => (
                   <li key={x.id}>
-                    <button onClick={() => setPickId(x.id)} aria-pressed={sel?.id === x.id} className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition ${sel?.id === x.id ? "border-indigo bg-indigo/[0.05]" : "border-ink/10 bg-white hover:border-indigo/40"}`}>
+                    <button onClick={() => setPickId(x.id)} aria-pressed={sel?.id === x.id} className={`flex w-full items-center gap-3 rounded-md border p-3 text-left transition ${sel?.id === x.id ? "border-indigo bg-indigo/[0.05]" : "border-ink/10 bg-white hover:border-indigo/40"}`}>
                       <Avatar src={x.student.photo} name={x.student.fullName} size={40} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{x.student.fullName}</span>
@@ -95,7 +95,7 @@ export function ClassSessions({ students }: { students: StudentLite[] }) {
                       </span>
                       <span className="flex flex-col items-end gap-1">
                         <Badge s={x.needsOutcome ? "to record" : x.status} />
-                        {next?.id === x.id && <span className="text-[11px] font-semibold text-brand-red">Next</span>}
+                        {next?.id === x.id && <span className="text-xs font-semibold text-brand-red">Next</span>}
                       </span>
                     </button>
                   </li>
@@ -124,7 +124,7 @@ function TeachingScreen({ s, regNo, programme, isNext, reload }: { s: S; regNo: 
   const prog = rec.data?.progress[0];
   return (
     <div className="space-y-6">
-      <section aria-label="Live teaching screen" className="rounded-xl border border-ink/10 border-t-4 border-t-indigo bg-white p-5 sm:p-6">
+      <section aria-label="Live teaching screen" className="rounded-lg border border-ink/10 border-t-4 border-t-indigo bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
             <Avatar src={s.student.photo} name={s.student.fullName} size={64} />
@@ -141,9 +141,9 @@ function TeachingScreen({ s, regNo, programme, isNext, reload }: { s: S; regNo: 
           </div>
         </div>
         {s.status === "scheduled" && (
-          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg bg-paper p-4">
+          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-md bg-paper p-4">
             {s.meetUrl
-              ? <a href={s.meetUrl} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 rounded-lg px-5 py-3 font-display font-semibold text-white ${live ? "bg-indigo hover:bg-navy" : "bg-indigo/80 hover:bg-indigo"}`}>Open the class in Google Meet <span aria-hidden="true">↗</span></a>
+              ? <a href={s.meetUrl} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 rounded-full px-5 py-3 font-display font-semibold text-white ${live ? "bg-indigo hover:bg-navy" : "bg-indigo/80 hover:bg-indigo"}`}>Open the class in Google Meet <span aria-hidden="true">↗</span></a>
               : <p className="font-semibold text-brand-red">No Meet link yet: add one below so the student can join.</p>}
             <p className="text-sm text-ink/70">{mins !== null && mins > 0 ? `Starts in ${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}.` : live ? "In session now." : ""} Google Meet opens in a new tab; screen sharing and the whiteboard are inside Meet.</p>
           </div>
@@ -155,11 +155,11 @@ function TeachingScreen({ s, regNo, programme, isNext, reload }: { s: S; regNo: 
         <Card title="Academic record">
           {prog ? <ProgressView p={prog} /> : rec.data ? <Empty>No progress recorded yet.</Empty> : <Empty>Loading…</Empty>}
           {!!grades.length && (
-            <ul className="mt-4 divide-y divide-ink/10 text-sm">{grades.slice(0, 6).map((g) => <li key={g.kind + g.id} className="flex justify-between gap-3 py-2"><span><b className="font-semibold">{g.title}</b> <span className="text-ink/60">({g.kind})</span></span><span className="font-semibold">{g.score === null ? "Not marked" : `${g.score}/${g.maxScore}`}</span></li>)}</ul>
+            <ul className="mt-4 divide-y divide-ink/10 text-sm">{grades.slice(0, 6).map((g) => <li key={g.kind + g.id} className="flex justify-between gap-3 py-2"><span><b className="font-semibold">{g.title}</b> <span className="text-ink/65">({g.kind})</span></span><span className="font-semibold">{g.score === null ? "Not marked" : `${g.score}/${g.maxScore}`}</span></li>)}</ul>
           )}
         </Card>
         <Card title="Materials for this programme">
-          {mats.length ? <ul className="space-y-2 text-sm">{mats.map((m) => <li key={m.id}><a href={m.url ?? m.file ?? "#"} target={m.url ? "_blank" : undefined} rel="noopener noreferrer" className="font-semibold text-indigo underline">{m.title}</a> <span className="text-ink/60">({m.kind})</span></li>)}</ul> : <Empty>No approved materials yet. Add them under Academic Resources.</Empty>}
+          {mats.length ? <ul className="space-y-2 text-sm">{mats.map((m) => <li key={m.id}><a href={m.url ?? m.file ?? "#"} target={m.url ? "_blank" : undefined} rel="noopener noreferrer" className="font-semibold text-indigo underline">{m.title}</a> <span className="text-ink/65">({m.kind})</span></li>)}</ul> : <Empty>No approved materials yet. Add them under Academic Resources.</Empty>}
         </Card>
       </div>
     </div>

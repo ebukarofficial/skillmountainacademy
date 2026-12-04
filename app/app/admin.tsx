@@ -72,7 +72,7 @@ function Assessments() {
 
 // A segmented control for the sub-views of one section (no nested menus).
 function Segments<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string][] }) {
-  return <div role="tablist" className="mb-5 inline-flex flex-wrap rounded-lg border border-ink/15 p-0.5">{items.map(([v, l]) => <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)} className={`rounded-md px-4 py-2 text-sm font-semibold ${value === v ? "bg-indigo text-white" : "text-ink/75 hover:text-ink"}`}>{l}</button>)}</div>;
+  return <div role="tablist" className="mb-5 inline-flex flex-wrap rounded-full border border-ink/15 p-0.5">{items.map(([v, l]) => <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)} className={`rounded-full px-4 py-2 text-sm font-semibold ${value === v ? "bg-indigo text-white" : "text-ink/75 hover:text-ink"}`}>{l}</button>)}</div>;
 }
 
 // Administrator groups (server: src/server/lms/permissions.ts). Only a Super Administrator can change them.
@@ -122,7 +122,7 @@ function Users({ fixedRole, title = "Users", addRoles = ["instructor", "admin", 
         <Msg text={msg.text} kind={msg.kind} />
       </Card>
       <Card title="Add a person">
-        <p className="mb-3 text-sm text-ink/60">For a paying student, use <b>Admit a student</b> so the payment, registration number and enrolment are recorded too.</p>
+        <p className="mb-3 text-sm text-ink/65">For a paying student, use <b>Admit a student</b> so the payment, registration number and enrolment are recorded too.</p>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget)); const form = e.currentTarget; run(() => api("/api/app/admin/users", { method: "POST", body: f }), f.role === "instructor" ? "Added. They were emailed an invitation to sign in and complete their faculty profile; verify and approve them in Recruitment." : "Created. A sign-in link was emailed.", () => { form.reset(); reload(); }); }}>
           <Field label="Full name"><input name="fullName" required className={inputCls} /></Field>
           <Field label="Email"><input name="email" type="email" required className={inputCls} /></Field>
@@ -149,8 +149,8 @@ function Enrolments() {
     <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-[2fr_1fr]">
       <Card title="Enrolments">
         <ul className="space-y-2">{data?.enrolments.map((e) => (
-          <li key={e.id} className="rounded-lg border border-ink/10 p-4 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2"><span><b>{e.student_name}</b> · {name(e.programme_slug)}<span className="block text-sm text-ink/60">Instructor: {e.instructor_name ?? "not assigned"}</span></span>
+          <li key={e.id} className="rounded-md border border-ink/10 p-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><span><b>{e.student_name}</b> · {name(e.programme_slug)}<span className="block text-sm text-ink/65">Instructor: {e.instructor_name ?? "not assigned"}</span></span>
               <span className="flex items-center gap-2"><Badge s={e.status} /><Btn small kind="ghost" onClick={() => setOpen(open === e.id ? null : e.id)}>{open === e.id ? "Close" : "Manage"}</Btn></span></div>
             {open === e.id && <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div className="space-y-4">
@@ -196,8 +196,8 @@ function Orders() {
   return (
     <Card title="Registrations and orders" action={<select aria-label="Status" value={st} onChange={(e) => setSt(e.target.value)} className={`${inputCls} mt-0 w-auto`}><option value="">All</option><option value="pending">Unpaid</option><option value="part_paid">Part paid</option><option value="paid">Paid</option></select>}>
       <ul className="space-y-2">{data?.orders.map((o) => (
-        <li key={o.id} className="rounded-lg border border-ink/10 p-4 text-sm">
-          <div className="flex flex-wrap justify-between gap-2"><span><b>{o.name}</b> · {o.programme} · {o.plan === "parts" ? "3 parts" : "full"} · {o.method}<span className="block text-sm text-ink/60">{o.email}{o.phone ? ` · ${o.phone}` : ""} · {o.reference} · {when(o.createdAt)}</span></span>
+        <li key={o.id} className="rounded-md border border-ink/10 p-4 text-sm">
+          <div className="flex flex-wrap justify-between gap-2"><span><b>{o.name}</b> · {o.programme} · {o.plan === "parts" ? "3 parts" : "full"} · {o.method}<span className="block text-sm text-ink/65">{o.email}{o.phone ? ` · ${o.phone}` : ""} · {o.reference} · {when(o.createdAt)}</span></span>
             <span className="text-right"><Badge s={o.status} /><span className="block text-sm">paid {naira(o.paidNaira)} / {naira(o.totalNaira)}</span><span className="block text-sm">{o.accountId ? "has a learning account" : "no account yet"}</span></span></div>
           <div className="mt-2 flex flex-wrap gap-2">{o.parts.filter((p) => p.status !== "paid").map((p) => (
             <Btn key={p.seq} small kind="ghost" disabled={busy} onClick={() => { const ref = prompt(`Bank reference for part ${p.seq} (${naira(p.naira)}), optional:`); if (ref !== null) run(() => api(`/api/app/admin/orders/${o.reference}/payments`, { method: "POST", body: { part: p.seq, bankReference: ref } }), `Part ${p.seq} recorded as paid.`, reload); }}>Confirm bank payment, part {p.seq} ({naira(p.naira)})</Btn>
@@ -223,7 +223,7 @@ function Academics() {
         <Stat label="Lessons completed" value={a.lessonsCompleted} note={`${a.programmesCompleted} programmes completed`} />
       </div>}
       <Card title="Students needing attention">
-        <ul className="space-y-1 text-sm">{data?.needsAttention.map((n) => <li key={n.enrolmentId} className="rounded-lg border border-ink/10 p-3"><b>{n.student}</b> · {n.programme} · {n.instructor ?? "no instructor"}<span className="block text-sm text-brand-red">{n.reasons.join(", ")}</span></li>)}</ul>
+        <ul className="space-y-1 text-sm">{data?.needsAttention.map((n) => <li key={n.enrolmentId} className="rounded-md border border-ink/10 p-3"><b>{n.student}</b> · {n.programme} · {n.instructor ?? "no instructor"}<span className="block text-sm text-brand-red">{n.reasons.join(", ")}</span></li>)}</ul>
         {data && !data.needsAttention.length && <Empty>No warning signs right now.</Empty>}
       </Card>
       <Card title="Classes without a recorded outcome">
@@ -247,7 +247,7 @@ function Finance() {
         <Stat label="Unpaid checkouts" value={f.unpaidCheckouts} note={`${f.awaitingBankConfirmation} bank transfers to confirm`} />
       </div>}
       {f && <Card title="Revenue by month"><ul className="text-sm">{f.byMonth.map((m) => <li key={m.month} className="flex justify-between border-b border-ink/10 py-1"><span>{m.month}</span><b>{naira(m.naira)}</b></li>)}</ul>{!f.byMonth.length && <Empty>No payments yet.</Empty>}</Card>}
-      <Card title="Recent payments"><ul className="text-sm">{pays.data?.payments.map((p) => <li key={p.id} className="flex justify-between gap-2 border-b border-ink/10 py-1"><span>{p.name} · {p.programme}{p.part ? ` · part ${p.part}` : ""} · {p.method}<span className="block text-sm text-ink/60">{p.reference} · {when(p.paidAt)}</span></span><b>{naira(p.naira)}</b></li>)}</ul></Card>
+      <Card title="Recent payments"><ul className="text-sm">{pays.data?.payments.map((p) => <li key={p.id} className="flex justify-between gap-2 border-b border-ink/10 py-1"><span>{p.name} · {p.programme}{p.part ? ` · part ${p.part}` : ""} · {p.method}<span className="block text-sm text-ink/65">{p.reference} · {when(p.paidAt)}</span></span><b>{naira(p.naira)}</b></li>)}</ul></Card>
     </div>
   );
 }
@@ -256,8 +256,8 @@ function Instructors() {
   const { data } = useLoad<{ instructors: { id: string; full_name: string; email: string; status: string; students: number; completed: number; missed: number; pending_outcomes: number; avg_rating: number | null }[] }>("/api/app/admin/instructors");
   return (
     <Card title="Instructors">
-      <div className="relative overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-sm text-ink/60"><th className="py-1">Instructor</th><th>Active students</th><th>Completed</th><th>Missed</th><th>To record</th><th>Rating</th></tr></thead>
-        <tbody>{data?.instructors.map((i) => <tr key={i.id} className="border-t border-ink/10"><td className="py-2"><b>{i.full_name}</b> <Badge s={i.status} /><span className="block text-sm text-ink/60">{i.email}</span></td><td>{i.students}</td><td>{i.completed}</td><td>{i.missed}</td><td>{i.pending_outcomes}</td><td>{i.avg_rating ?? "n/a"}</td></tr>)}</tbody></table></div>
+      <div className="relative overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-sm text-ink/65"><th className="py-1">Instructor</th><th>Active students</th><th>Completed</th><th>Missed</th><th>To record</th><th>Rating</th></tr></thead>
+        <tbody>{data?.instructors.map((i) => <tr key={i.id} className="border-t border-ink/10"><td className="py-2"><b>{i.full_name}</b> <Badge s={i.status} /><span className="block text-sm text-ink/65">{i.email}</span></td><td>{i.students}</td><td>{i.completed}</td><td>{i.missed}</td><td>{i.pending_outcomes}</td><td>{i.avg_rating ?? "n/a"}</td></tr>)}</tbody></table></div>
       {data && !data.instructors.length && <Empty>No instructors yet. Add and approve them in Recruitment.</Empty>}
     </Card>
   );
@@ -273,9 +273,9 @@ function Courses() {
   const { busy, msg, run } = useAction();
   return (
     <Card title="Courses and lessons" action={<select aria-label="Programme" value={slug} onChange={(e) => setSlug(e.target.value)} className={`${inputCls} mt-0 w-auto`}>{PROGRAMMES.map((p) => <option key={p.slug} value={p.slug}>{p.name}</option>)}</select>}>
-      <p className="mb-3 text-sm text-ink/60">Lessons drive each student&apos;s progress bar. Students and instructors see the courses of their programme.</p>
+      <p className="mb-3 text-sm text-ink/65">Lessons drive each student&apos;s progress bar. Students and instructors see the courses of their programme.</p>
       <ol className="space-y-3">{data?.courses.map((c) => (
-        <li key={c.id} className="rounded-lg border border-ink/10 p-4 text-sm">
+        <li key={c.id} className="rounded-md border border-ink/10 p-4 text-sm">
           <b className="font-display">{c.title}</b>
           <ol className="ml-5 mt-1 list-decimal">{c.lessons.map((l) => <li key={l.id}>{l.title}</li>)}</ol>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget)); const form = e.currentTarget; run(() => api(`/api/app/admin/courses/${c.id}/lessons`, { method: "POST", body: { title: f.title, position: c.lessons.length + 1 } }), "Lesson added.", () => { form.reset(); reload(); }); }}>
@@ -305,8 +305,8 @@ function EmailCheck() {
     <Card title="Email check" action={<Btn small disabled={busy} onClick={go}>{busy ? "Sending…" : "Send a test email"}</Btn>}>
       <p className="text-sm text-ink/65">Sends a test to your own address straight away and shows what Resend answered.</p>
       {res && (res.sent
-        ? <p className="mt-3 rounded-lg bg-indigo/[0.06] p-3 text-sm"><b>Accepted by Resend in {(res.ms / 1000).toFixed(1)} s</b> and sent to {res.to} from {res.from}. If it does not arrive within a minute, the delay is at the receiving mailbox: check spam, and try a Gmail address to compare.</p>
-        : <p className="mt-3 rounded-lg bg-brand-red/10 p-3 text-sm text-brand-red"><b>Not sent.</b> {res.reason}</p>)}
+        ? <p className="mt-3 rounded-md bg-indigo/[0.06] p-3 text-sm"><b>Accepted by Resend in {(res.ms / 1000).toFixed(1)} s</b> and sent to {res.to} from {res.from}. If it does not arrive within a minute, the delay is at the receiving mailbox: check spam, and try a Gmail address to compare.</p>
+        : <p className="mt-3 rounded-md bg-brand-red/10 p-3 text-sm text-brand-red"><b>Not sent.</b> {res.reason}</p>)}
       <Msg text={err} />
     </Card>
   );
@@ -325,8 +325,8 @@ function Platform() {
         <Stat label="Activity (7 days)" value={p.submissions_7d} note={`submissions · ${p.messages_7d} messages · ${p.ai_questions_7d} AI questions`} />
         <Stat label="Suspended accounts" value={p.suspended_accounts} />
       </div>}
-      {data && <p className="rounded-2xl bg-ink/[0.03] p-3 text-sm">{data.website.note}</p>}
-      {data?.schema && <p className={`rounded-2xl p-3 text-sm ${data.schema.status === "compatible" ? "bg-ink/[0.03]" : "bg-brand-orange/10"}`}>Database schema: {data.schema.applied ?? "unknown"} · this version of the platform expects {data.schema.expected}{data.schema.status === "compatible" ? " (matches)." : data.schema.status === "database_older" ? ". The database is behind: migrations are pending." : data.schema.status === "database_newer" ? ". The database is ahead of this version." : ". The migration history could not be read."}</p>}
+      {data && <p className="rounded-md bg-ink/[0.03] p-3 text-sm">{data.website.note}</p>}
+      {data?.schema && <p className={`rounded-lg p-3 text-sm ${data.schema.status === "compatible" ? "bg-ink/[0.03]" : "bg-brand-orange/10"}`}>Database schema: {data.schema.applied ?? "unknown"} · this version of the platform expects {data.schema.expected}{data.schema.status === "compatible" ? " (matches)." : data.schema.status === "database_older" ? ". The database is behind: migrations are pending." : data.schema.status === "database_newer" ? ". The database is ahead of this version." : ". The migration history could not be read."}</p>}
       <Card title="Recent errors"><ul className="text-sm">{data?.errors.map((e, i) => <li key={i} className="border-b border-ink/10 py-1">{when(e.at)} · {e.route} · {e.message.slice(0, 160)}</li>)}</ul>{data && !data.errors.length && <Empty>No errors.</Empty>}</Card>
       <Card title="Audit log"><ul className="text-sm">{audit.data?.entries.map((e, i) => <li key={i} className="border-b border-ink/10 py-1">{when(e.at)} · <b>{e.action}</b> · {e.actor_name ?? "system"}{e.target_type ? ` · ${e.target_type}` : ""}</li>)}</ul></Card>
     </div>
@@ -383,7 +383,7 @@ function Admit() {
             <li key={i} className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-indigo/[0.08] text-sm font-semibold text-indigo">{i + 1}</span><span>{t}</span></li>
           ))}
         </ol>
-        <p className="mt-4 rounded-lg bg-brand-orange/10 p-3 text-sm text-ink/70">Only admit a student once the payment is confirmed in the bank account. Students who pay online through the website are admitted automatically.</p>
+        <p className="mt-4 rounded-md bg-brand-orange/10 p-3 text-sm text-ink/70">Only admit a student once the payment is confirmed in the bank account. Students who pay online through the website are admitted automatically.</p>
       </Card>
     </div>
   );
@@ -428,14 +428,14 @@ function Reports() {
         {!o && <Empty>Loading…</Empty>}
         {f && f.byMonth.length > 0 && <>
           <h3 className="mb-1 mt-6 text-sm font-semibold text-ink/70">Revenue by month</h3>
-          <table className="w-full text-sm"><thead><tr className="text-left text-ink/60"><th className="py-2 font-medium">Month</th><th className="py-2 text-right font-medium">Received</th></tr></thead><tbody className="divide-y divide-ink/10">{f.byMonth.map((m) => <tr key={m.month}><td className="py-2">{m.month}</td><td className="py-2 text-right font-semibold tabular-nums">{naira(m.naira)}</td></tr>)}</tbody></table>
+          <table className="w-full text-sm"><thead><tr className="text-left text-ink/65"><th className="py-2 font-medium">Month</th><th className="py-2 text-right font-medium">Received</th></tr></thead><tbody className="divide-y divide-ink/10">{f.byMonth.map((m) => <tr key={m.month}><td className="py-2">{m.month}</td><td className="py-2 text-right font-semibold tabular-nums">{naira(m.naira)}</td></tr>)}</tbody></table>
         </>}
       </Card>
       <Card title="Downloads (CSV)">
         <p className="mb-4 text-sm text-ink/70">Open in Excel or Google Sheets. Files contain personal data: store and share them carefully.</p>
         <ul className="space-y-2">
           {([["Enrolments", "/api/app/admin/enrolments", "enrolments"], ["Payments", "/api/app/admin/payments", "payments"], ["Orders", "/api/app/admin/orders", "orders"], ["Students", "/api/app/admin/users?role=student&limit=500", "users"], ["Instructors", "/api/app/admin/instructors", "instructors"]] as const).map(([n, path, key]) => (
-            <li key={n} className="flex items-center justify-between gap-3 rounded-lg border border-ink/10 px-4 py-3 text-sm"><span className="font-semibold">{n}</span><Btn small kind="ghost" disabled={busy} onClick={() => dl(n.toLowerCase(), path, key)}>Download</Btn></li>
+            <li key={n} className="flex items-center justify-between gap-3 rounded-md border border-ink/10 px-4 py-3 text-sm"><span className="font-semibold">{n}</span><Btn small kind="ghost" disabled={busy} onClick={() => dl(n.toLowerCase(), path, key)}>Download</Btn></li>
           ))}
         </ul>
         <Msg text={msg.text} kind={msg.kind} />
@@ -453,13 +453,13 @@ function WebsiteContent({ go, access }: { go: (t: Tab) => void; access: Access }
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card title="Admission status on programme pages" action={<Btn small kind="ghost" onClick={() => go("admissions")}>Manage</Btn>}>
-        <table className="w-full text-sm"><thead><tr className="text-left text-ink/60"><th className="py-2 font-medium">Programme</th><th className="py-2 font-medium">Shown to visitors</th></tr></thead>
+        <table className="w-full text-sm"><thead><tr className="text-left text-ink/65"><th className="py-2 font-medium">Programme</th><th className="py-2 font-medium">Shown to visitors</th></tr></thead>
           <tbody className="divide-y divide-ink/10">{PROGRAMMES.map((p) => { const a = adm.data?.programmes?.[p.slug]; return <tr key={p.slug}><td className="py-2 pr-3">{p.name}</td><td className="py-2">{a ? (a.listed === false ? "Hidden from the website" : statusLabel(a).title) : "…"}</td></tr>; })}</tbody></table>
       </Card>
       <Card title="Faculty page" action={<Btn small kind="ghost" onClick={() => go("instructors")}>Manage</Btn>}>
         <p className="mb-3 text-sm text-ink/70">Only verified instructors who agreed to be listed appear on the public Faculty page.</p>
         {fac.data && fac.data.faculty.length === 0 && <Empty>No instructor profiles are published yet.</Empty>}
-        <ul className="divide-y divide-ink/10 text-sm">{fac.data?.faculty.map((m) => <li key={m.id} className="flex items-center justify-between gap-3 py-2"><span className="font-semibold">{m.fullName}</span><span className="text-ink/60">{m.programmes.length} programme{m.programmes.length === 1 ? "" : "s"}</span></li>)}</ul>
+        <ul className="divide-y divide-ink/10 text-sm">{fac.data?.faculty.map((m) => <li key={m.id} className="flex items-center justify-between gap-3 py-2"><span className="font-semibold">{m.fullName}</span><span className="text-ink/65">{m.programmes.length} programme{m.programmes.length === 1 ? "" : "s"}</span></li>)}</ul>
       </Card>
       <Card title="Programme curricula" action={<Btn small kind="ghost" onClick={() => go("programmes")}>Manage</Btn>}>
         <p className="text-sm text-ink/70">Modules and topics you add under Programmes appear in students&apos; learning space and drive their progress.</p>

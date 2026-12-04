@@ -21,7 +21,7 @@ export default function ProgrammesPage() {
           lede={`${PROGRAMME_COUNT[0].toUpperCase()}${PROGRAMME_COUNT.slice(1)} programmes in design, engineering, security, cloud, marketing and AI automation. Filter by discipline or search, then open a programme for its curriculum, duration, internship and investment.`} />
         <Catalogue />
         <section aria-labelledby="cloud-track" className="mx-auto max-w-6xl px-5 py-14">
-          <div className="rounded-xl border border-ink/10 bg-white p-6 sm:p-10">
+          <div className="rounded-lg border border-ink/10 bg-white p-6 sm:p-10">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 id="cloud-track" className={`${SERIF} text-3xl sm:text-4xl`}>Choosing within the Cloud track</h2>

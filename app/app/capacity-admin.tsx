@@ -40,19 +40,19 @@ export function CapacityReport() {
         {!data.instructors.length ? <Empty>No instructors yet.</Empty> : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="text-ink/60"><tr><th className="py-2 pr-3">Instructor</th><th className="pr-3">Programme</th><th className="pr-3">Students</th><th className="pr-3">Limit</th><th className="pr-3">Used</th><th className="pr-3">Places left</th><th>Notes</th></tr></thead>
+              <thead className="text-ink/65"><tr><th className="py-2 pr-3">Instructor</th><th className="pr-3">Programme</th><th className="pr-3">Students</th><th className="pr-3">Limit</th><th className="pr-3">Used</th><th className="pr-3">Places left</th><th>Notes</th></tr></thead>
               <tbody>
                 {data.instructors.flatMap((r) => (r.programmes.length ? r.programmes : [null]).map((p, i) => (
                   <tr key={`${r.id}-${p?.slug ?? "none"}`} className="border-t border-ink/10 align-top">
                     <td className="py-2 pr-3">{i === 0 && <><b>{r.name}</b>{!r.approvedActive && <span className="ml-2"><Badge s={r.status !== "active" ? r.status : r.verification} /></span>}
-                      <span className="block text-xs text-ink/55">{r.activeStudents} current · {r.historicalStudents} past</span></>}</td>
-                    <td className="pr-3">{p ? p.name : <span className="text-ink/50">no programmes</span>}{p && p.lifecycle !== "published" && <span className="ml-1 text-xs text-ink/55">({p.lifecycle})</span>}</td>
+                      <span className="block text-xs text-ink/70">{r.activeStudents} current · {r.historicalStudents} past</span></>}</td>
+                    <td className="pr-3">{p ? p.name : <span className="text-ink/70">no programmes</span>}{p && p.lifecycle !== "published" && <span className="ml-1 text-xs text-ink/70">({p.lifecycle})</span>}</td>
                     <td className="pr-3">{p?.active ?? 0}</td>
-                    <td className="pr-3">{p?.limit ?? "—"}{p && p.maxStudents === null && p.limit !== null && <span className="block text-xs text-ink/50">default</span>}</td>
+                    <td className="pr-3">{p?.limit ?? "—"}{p && p.maxStudents === null && p.limit !== null && <span className="block text-xs text-ink/70">default</span>}</td>
                     <td className="pr-3">{p?.utilisation != null ? `${p.utilisation}%` : "—"}</td>
                     <td className="pr-3">{p && p.limit !== null ? p.available : "—"}</td>
                     <td className="text-xs">{p && !p.eligible && <span className="text-brand-red">not approved for this programme</span>}{p?.overLimit ? <span className="text-brand-red">over limit</span> : p?.atCapacity ? "at capacity" : ""}
-                      {i === 0 && r.flags.overProposedStandard && <span className="block text-ink/60">above proposed standard</span>}{i === 0 && r.flags.inactiveWithStudents && <span className="block text-brand-red">has students but is not approved and active</span>}</td>
+                      {i === 0 && r.flags.overProposedStandard && <span className="block text-ink/65">above proposed standard</span>}{i === 0 && r.flags.inactiveWithStudents && <span className="block text-brand-red">has students but is not approved and active</span>}</td>
                   </tr>
                 )))}
               </tbody>
@@ -68,9 +68,9 @@ export function CapacityReport() {
             return (
               <li key={k} className="py-2 text-sm">
                 <button type="button" className="flex w-full justify-between text-left" onClick={() => setOpen(open === k ? null : k)} disabled={!s.count}>
-                  <span>{label}</span><b className={s.count ? "text-brand-red" : "text-ink/50"}>{s.count}</b>
+                  <span>{label}</span><b className={s.count ? "text-brand-red" : "text-ink/70"}>{s.count}</b>
                 </button>
-                {open === k && <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-ink/[0.04] p-3 text-xs">{JSON.stringify(s.items, null, 2)}</pre>}
+                {open === k && <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-ink/[0.04] p-3 text-sm">{JSON.stringify(s.items, null, 2)}</pre>}
               </li>
             );
           })}
@@ -102,7 +102,7 @@ export function AssignInstructor({ enrolmentId, currentInstructorId, onDone }: {
         </select>
       </Field>
       {chosen && (chosen.blocks.length > 0 || chosen.warnings.length > 0) && (
-        <ul className="space-y-1 text-xs">
+        <ul className="space-y-1 text-sm">
           {chosen.blocks.map((b) => <li key={b.code} className="text-brand-red">Blocked: {b.message}</li>)}
           {chosen.warnings.map((w) => <li key={w.code} className="text-ink/70">Warning: {w.message}</li>)}
         </ul>

@@ -35,10 +35,10 @@ export function FacultyList({ programme }: { programme?: string }) {
               <h3 className="flex items-center gap-2 font-(family-name:--font-serif) text-2xl font-medium leading-tight">{m.fullName}{m.verified && <VerifiedMark className="text-base" />}</h3>
               {m.headline && <p className="mt-1 text-ink/80">{m.headline}</p>}
               <dl className="mt-3 space-y-1 text-sm">
-                {m.programmes.length > 0 && <div className="flex gap-2"><dt className="w-28 shrink-0 text-ink/60">Teaches</dt><dd className="text-ink/85">{m.programmes.map(name).join(", ")}</dd></div>}
-                {m.specialization && <div className="flex gap-2"><dt className="w-28 shrink-0 text-ink/60">Specialisation</dt><dd className="text-ink/85">{m.specialization}</dd></div>}
-                {quals.length > 0 && <div className="flex gap-2"><dt className="w-28 shrink-0 text-ink/60">Qualifications</dt><dd className="text-ink/85">{quals.join("; ")}</dd></div>}
-                {!!m.languages?.length && <div className="flex gap-2"><dt className="w-28 shrink-0 text-ink/60">Languages</dt><dd className="text-ink/85">{m.languages.join(", ")}</dd></div>}
+                {m.programmes.length > 0 && <div className="flex gap-2"><dt className="w-28 shrink-0 text-ink/65">Teaches</dt><dd className="text-ink/85">{m.programmes.map(name).join(", ")}</dd></div>}
+                {m.specialization && <div className="flex gap-2"><dt className="w-28 shrink-0 text-ink/65">Specialisation</dt><dd className="text-ink/85">{m.specialization}</dd></div>}
+                {quals.length > 0 && <div className="flex gap-2"><dt className="w-28 shrink-0 text-ink/65">Qualifications</dt><dd className="text-ink/85">{quals.join("; ")}</dd></div>}
+                {!!m.languages?.length && <div className="flex gap-2"><dt className="w-28 shrink-0 text-ink/65">Languages</dt><dd className="text-ink/85">{m.languages.join(", ")}</dd></div>}
               </dl>
               {m.bio && <p className="mt-3 line-clamp-4 leading-relaxed text-ink/75">{m.bio}</p>}
               {Object.keys(m.links).length > 0 && (

@@ -32,7 +32,7 @@ function Invite() {
   }
   return (
     <main id="main" className="grid min-h-screen place-items-center bg-paper px-5 py-16">
-      <div className="w-full max-w-sm rounded-2xl border border-ink/[0.07] bg-white p-8 text-center shadow-xl shadow-ink/5">
+      <div className="w-full max-w-sm rounded-lg border border-ink/[0.07] bg-white p-8 text-center shadow-xl shadow-ink/5">
         <Image src={logo} alt="Skill Mountain Academy" unoptimized className="mx-auto h-10 w-auto" />
         <p className="mt-6 text-sm font-semibold text-brand-red">Staff invitation</p>
         <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight">{inv ? `Welcome, ${inv.fullName.split(" ")[0]}` : "Your invitation"}</h1>
@@ -41,8 +41,8 @@ function Invite() {
           <p>For {inv.email}. This link works once and expires {new Date(inv.expiresAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.</p>
         </div>}
         {inv && <div className="mt-6 space-y-2">
-          <button onClick={() => act("accept")} disabled={busy} className="w-full rounded-xl bg-indigo py-3 font-display text-sm font-semibold text-white shadow-lg shadow-indigo/20 transition hover:bg-navy disabled:opacity-60">{busy ? "Please wait…" : "Accept and continue"}</button>
-          <button onClick={() => act("decline")} disabled={busy} className="w-full rounded-xl border border-ink/15 py-3 font-display text-sm font-semibold text-ink/80 transition hover:border-ink/30 disabled:opacity-60">Decline</button>
+          <button onClick={() => act("accept")} disabled={busy} className="w-full rounded-full bg-indigo py-3 font-display text-sm font-semibold text-white shadow-lg shadow-indigo/20 transition hover:bg-navy disabled:opacity-60">{busy ? "Please wait…" : "Accept and continue"}</button>
+          <button onClick={() => act("decline")} disabled={busy} className="w-full rounded-full border border-ink/15 py-3 font-display text-sm font-semibold text-ink/80 transition hover:border-ink/30 disabled:opacity-60">Decline</button>
         </div>}
         {done && <p className="mt-4 text-sm text-ink/75">{done}</p>}
         <Msg text={err} />
