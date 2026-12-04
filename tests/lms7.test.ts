@@ -20,7 +20,16 @@ test("the API list in docs/lms/API.md is current", () => {
 });
 
 test("every non-public route refuses signed-out requests (401); only sign-in (including the authenticator step and owner break-glass recovery, which need a pending or owner session), staff invitation links (Stage E: a valid single-use token), admissions status, the faculty list, call requests and the admissions assistant are public", async () => {
-  const pub = routes.filter((r) => r.roles === "public").map((r) => `${r.method} ${r.path}`).sort();
+  // Careers (recruitment brief, D-R2): the vacancy catalogue and the applicant email link are public; everything under
+  // /api/careers/me needs the applicant's own session (checked just below), never a staff account.
+  const careers = routes.filter((r) => r.roles === "public" && r.path.startsWith("/api/careers"));
+  assert.deepEqual(careers.filter((r) => !r.path.startsWith("/api/careers/me")).map((r) => `${r.method} ${r.path}`).sort(),
+    ["GET /api/careers/programmes", "GET /api/careers/vacancies", "GET /api/careers/vacancies/:slug", "POST /api/careers/link", "POST /api/careers/logout", "POST /api/careers/verify"]);
+  for (const r of careers.filter((x) => x.path.startsWith("/api/careers/me"))) {
+    const res = await w.fetchApi(fill(r.path), { method: r.method, headers: { origin: "https://skillmountainacademy.com", "content-type": "application/json" }, body: r.method === "GET" ? undefined : "{}" });
+    assert.equal(res.status, 401, `${r.method} ${r.path} -> ${res.status}`);
+  }
+  const pub = routes.filter((r) => r.roles === "public" && !r.path.startsWith("/api/careers")).map((r) => `${r.method} ${r.path}`).sort();
   assert.deepEqual(pub, ["GET /api/admissions", "GET /api/faculty", "GET /api/faculty/:id/photo", "POST /api/assistant/ask", "POST /api/auth/invitations/accept", "POST /api/auth/invitations/decline", "POST /api/auth/invitations/preview", "POST /api/auth/logout", "POST /api/auth/mfa/verify", "POST /api/auth/owner-recovery", "POST /api/auth/request", "POST /api/auth/verify", "POST /api/bookings"]);
   for (const r of routes.filter((x) => x.roles !== "public")) {
     const res = await w.fetchApi(fill(r.path), { method: r.method, headers: { origin: "https://skillmountainacademy.com", "content-type": "application/json" }, body: r.method === "GET" ? undefined : "{}" });

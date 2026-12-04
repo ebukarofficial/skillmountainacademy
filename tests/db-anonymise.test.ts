@@ -28,7 +28,7 @@ test("every table and column of the current schema has an explicit anonymisation
   assert.deepEqual(coverage(withNewTable, (t) => t === "parents" ? ["id", "email"] : colsOf(t)), ["table parents has no anonymisation rule"]);
   const sql = anonymiseSql(expected);
   assert.ok(sql[0].startsWith("DROP TRIGGER") && sql.at(-1)!.startsWith("CREATE TRIGGER"), "protective triggers dropped first, re-created last");
-  assert.equal(sql.filter((s) => s.startsWith("CREATE TRIGGER")).length, 4);
+  assert.equal(sql.filter((s) => s.startsWith("CREATE TRIGGER")).length, 8, "audit_log, owner_record and (0019) assessment_scores, recruitment_stage_history");
 });
 
 test("anonymisation refuses anything that is not an isolated local copy", () => {
