@@ -2,6 +2,7 @@
 // Admin dashboard: the academy's command centre, in tabs.
 import { Fragment, useState } from "react";
 import type { Me } from "./page";
+import { SignOutEverywhere } from "./sessions-card";
 import { AppShell, NotificationsPage, type NavItem } from "./shell";
 import { PROGRAMMES } from "@/lib/config";
 import { statusLabel, type PublicStatus } from "@/lib/admissions";
@@ -97,6 +98,7 @@ function Users({ fixedRole, title = "Users", addRoles = ["instructor", "admin", 
               <td className="space-x-1 whitespace-nowrap px-2 py-2.5 text-right">
                 <Btn small kind="ghost" disabled={busy} onClick={() => run(() => api(`/api/app/admin/users/${u.id}/invite`, { method: "POST" }), `Sign-in link sent to ${u.email}.`)}>Send link</Btn>
                 <Btn small kind="ghost" disabled={busy} onClick={() => { const staff = u.role !== "student"; const reason = staff ? prompt(`${u.status === "active" ? "Suspend" : "Reactivate"} ${u.fullName}? Reason (required, recorded in the audit log):`) : ""; if (staff && !reason?.trim()) return; run(() => api(`/api/app/admin/users/${u.id}`, { method: "PATCH", body: { status: u.status === "active" ? "suspended" : "active", ...(staff ? { reason } : {}) } }), "Updated.", reload); }}>{u.status === "active" ? "Suspend" : "Reactivate"}</Btn>
+                {u.id !== meId && <Btn small kind="ghost" disabled={busy} onClick={() => { if (confirm(`Sign ${u.fullName} out of every device? They can sign in again with a new email link.`)) run(async () => { const r = await api<{ sessionsEnded: number }>(`/api/app/admin/users/${u.id}/sign-out`, { method: "POST" }); return r; }, `${u.fullName} was signed out everywhere.`); }}>Sign out everywhere</Btn>}
               </td></tr>
             {u.id !== meId && (access?.owner || (access?.role === "super" && u.role !== "student")) && <tr><td colSpan={9} className="px-2 pb-2 text-right text-sm">
               {access?.owner
@@ -563,7 +565,7 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
       {tab === "recruitment" && (rec && recruitmentVisible(rec) ? <CareersWorkspace access={rec} /> : <Card><Empty>Recruitment access is granted by the Owner. You do not have it.</Empty></Card>)}
       {tab === "owner" && <OwnerConsole />}
       {tab === "institution" && <InstitutionAdmin access={access} meId={me.id} />}
-      {tab === "security" && <div className="space-y-6"><MfaSettings />{mayRead(access, ["people"]) && <Users title="All accounts" access={access} meId={me.id} />}{mayRead(access, ["security"]) && <><RetentionSettings /><Platform /></>}</div>}
+      {tab === "security" && <div className="space-y-6"><MfaSettings /><SignOutEverywhere role="admin" />{mayRead(access, ["people"]) && <Users title="All accounts" access={access} meId={me.id} />}{mayRead(access, ["security"]) && <><RetentionSettings /><Platform /></>}</div>}
     </AppShell>
   );
 }

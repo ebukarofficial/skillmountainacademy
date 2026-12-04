@@ -11,6 +11,7 @@ import { AppShell, useNotifications, type NavItem } from "./shell";
 import { MyInterviews, useRecruitmentAccess } from "./recruitment-admin";
 import { AcademicCalendar, type CalEvent } from "./calendar";
 import { InstructorProfileForm } from "./instructor-profile";
+import { SignOutEverywhere } from "./sessions-card";
 import { AttendancePanel, ClassSessions, MeetSettings, StudentCards } from "./instructor-records";
 import { StaffWeekly } from "./weekly";
 
@@ -354,6 +355,7 @@ function Workspace({ me }: { me: Me }) {
           </Card>
           <MeetSettings />
           <InstructorProfileForm me={me} onboarding={false} />
+          <SignOutEverywhere role="instructor" />
         </div>
       </>}
     </AppShell>

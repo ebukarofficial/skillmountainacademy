@@ -5,6 +5,7 @@
 // Everything shown comes from the student's own records; nothing is invented.
 import { useMemo, useState } from "react";
 import type { Me } from "./page";
+import { SignOutEverywhere } from "./sessions-card";
 import { Messages, ProfileEditor, ProgressView, type Progress } from "./shared";
 import { StudentWeekly } from "./weekly";
 import { RevisionAssistant } from "./assistant";
@@ -459,6 +460,7 @@ function StudentAccount({ me, ov, pay, ins }: { me: Me; ov: Overview | null; pay
             <div className="flex gap-1" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button key={n} role="radio" aria-checked={rate === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} onClick={() => setRate(n)} className={`text-2xl ${n <= rate ? "text-brand-orange" : "text-ink/20"}`}>★</button>)}</div>
             <div className="mt-2"><Btn small disabled={!rate || busy} onClick={() => run(() => api("/api/app/student/ratings", { method: "POST", body: { instructorId: ins.id, rating: rate } }), "Thank you for your feedback.")}>Send rating</Btn></div>
           </Card>}
+          <SignOutEverywhere role="student" />
           <Msg text={msg.text} kind={msg.kind} />
         </div>
       </div>
