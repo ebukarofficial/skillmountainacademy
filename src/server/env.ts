@@ -36,6 +36,16 @@ export interface AppEnv {
 
 export const siteUrl = (env: AppEnv) => (env.SITE_URL || "https://skillmountainacademy.com").replace(/\/$/, "");
 
+// Paystack mode from the secret key's PREFIX only (sk_test_ / sk_live_). The key itself is never returned or logged.
+export type PaystackMode = "off" | "test" | "live" | "unrecognised";
+export function paystackMode(env: Pick<AppEnv, "PAYSTACK_SECRET_KEY">): PaystackMode {
+  const k = (env.PAYSTACK_SECRET_KEY ?? "").trim();
+  if (!k) return "off";
+  if (k.startsWith("sk_test_")) return "test";
+  if (k.startsWith("sk_live_")) return "live";
+  return "unrecognised";
+}
+
 // Which features can run right now. Shown by GET /api/status and used by the website to pick a flow.
 export function readiness(env: AppEnv) {
   return {

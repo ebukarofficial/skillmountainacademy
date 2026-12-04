@@ -2,7 +2,7 @@
 // address is the static website, served by Cloudflare directly from the "out" folder.
 import { schemaStatus } from "./server/schema-version";
 import { FLAGS } from "../lib/config.ts";
-import { readiness, type AppEnv } from "./server/env";
+import { paystackMode, readiness, type AppEnv } from "./server/env";
 import { ApiError, fail, json } from "./server/http";
 import { Repo } from "./server/repo";
 import { runSchedule } from "./server/cron";
@@ -28,7 +28,11 @@ async function status(_req: Request, env: AppEnv): Promise<Response> {
   // Stage 3B: the schema this Worker expects and the database's latest applied migration, so the deployment gate can check
   // compatibility over HTTPS without any database credentials. Migration file names are not sensitive.
   const applied = env.DB ? await env.DB.prepare("SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1").first<{ name: string }>().then((r) => r?.name ?? null).catch(() => null) : null;
-  return json({ ok: true, ready, flags: FLAGS, schema: schemaStatus(applied) }, 200, { "cache-control": "no-store" });
+  // Prompt 02: a production set-up summary the owner can read without a login. Booleans, a mode word and a migration
+  // file name only; no secret, id or key material is ever included.
+  const setup = { migration: applied, r2Bound: !!env.BUCKET, paystackMode: paystackMode(env), emailConfigured: !!env.RESEND_API_KEY,
+    holdSigningKey: !!env.HOLD_SIGNING_KEY, ipHashSalt: !!(env.IP_HASH_SALT && env.IP_HASH_SALT.length >= 16) };
+  return json({ ok: true, ready, flags: FLAGS, schema: schemaStatus(applied), setup }, 200, { "cache-control": "no-store" });
 }
 
 // GET /api/catalogue: the PUBLISHED programme catalogue (Stage B), read by the build-time export and available to the
