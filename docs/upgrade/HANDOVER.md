@@ -3,7 +3,8 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**4 Dec 2026 (latest):** PROMPT 05 security hardening: section "Prompt 05" at the end; owner steps in OWNER-CHECKLIST section S.
+**4 Dec 2026 (latest):** PROMPT 06 programme data: section "Prompt 06" at the end; owner steps in OWNER-CHECKLIST section T.
+**4 Dec 2026:** PROMPT 05 security hardening: section "Prompt 05" at the end; owner steps in OWNER-CHECKLIST section S.
 **4 Dec 2026:** PROMPT 04 operations: section "Prompt 04" at the end; owner steps in OWNER-CHECKLIST section R.
 **4 Dec 2026:** PROMPT 03 administrator security: section "Prompt 03" at the end; owner steps in OWNER-CHECKLIST section Q.
 **4 Dec 2026:** PROMPT 02 production set-up: section "Prompt 02" at the end; owner steps in OWNER-CHECKLIST section P.
@@ -775,3 +776,29 @@ Nothing deployed; no production database, secret or setting touched.
 - Docs: this section, OWNER-CHECKLIST section S
 
 **Not changed:** brand colours, `app/globals.css`, logos, icon, prices, migrations (no database change), secrets, Cloudflare plan. Worker bundle 479 KiB (budget 512 KiB). CPU: the API header adds one header set per response; the FX check adds one KV read twice a day.
+
+
+## Prompt 06: programme data (4 Dec 2026)
+
+Decisions taken (the prompt's defaults): **editable catalogue: YES**; **editable website copy: FAQ and admissions steps only**.
+
+**Already in place before this prompt (reported, not rebuilt):** D1 as the catalogue's source of truth (Expansion Stage B/C): drafts, publication by the owner (or a delegated Super Administrator) with the authenticator code, pause/retire, order, history, field-level audit with prices before and after; Admin > Programmes > Catalogue editor with a card preview (name, tuition, durations, level, audience, blurb, outcomes, curriculum); admission status per programme (Admin > Admissions, Stage C); server-side pricing from the database (`resolveProgramme`); the build exporting the published catalogue from `GET /api/catalogue` into `lib/catalogue.published.ts` (prebuild), with `lib/config.ts` kept only as the seed/fallback; `npm run sheet:fees` and a test keeping the Apps Script FEES block in step with the build.
+
+**What changed**
+
+- **Prices in the static HTML.** Programme pages render the naira tuition in the HTML (`QuotePrice`, `app/currency.tsx`): no more "…" placeholder. In the browser the server quote only ADDS the amount in the visitor's currency underneath (and refreshes the naira figure from the live database price). Programme cards (`ProgrammeCard`, `app/brand.tsx`, home page and /programmes/) now show the naira tuition next to the duration.
+- **/programmes** (no slash) now redirects 301 to `/programmes/` (`public/_redirects`; it used to go to `/#programmes` on the home page). Checked locally with `wrangler dev`: `/programmes` → 301 `/programmes/`, `/programmes/` → 200, old short links unchanged.
+- **Crossed-out price editable.** Migration `0021_catalogue_was_price.sql` (additive) adds `programme_drafts.was_kobo` and carries over existing drafts' crossed-out prices under the old rule. Editor field "Crossed-out price", shown in the detail and the preview; validated (must be higher than the tuition), audited as `catalogue.price_change` `ngn_was`; changing the tuition without restating it removes it; publishing copies it to the live row (NULL removes it).
+- **Checkout uses D1 immediately.** `resolveProgramme` now reads the one published row fresh on every quote/registration/payment (no 60-second instance cache), so a published price change is charged from the next request.
+- **Admissions assistant** quotes fees from the published database catalogue and answers from the saved FAQ (it used the build copy).
+- **Editable FAQ and admissions steps.** Saved in `app_settings` (`site_content.faq`, `site_content.admission_steps`; no new table). `lib/site-copy.ts` holds the shared types, limits, checks (plain text only, length limits, no promises of jobs, placement, guarantees or income) and the seed steps; the FAQ seed is `SEED_FAQ_GROUPS` in `lib/config.ts`. Routes: `GET /api/site-content` (public, cached 60 s, rate limited per address; used by the build), `GET /api/app/admin/site-content` and `PUT /api/app/admin/site-content/:key` (catalogue area: Academic and Super Administrators and the owner write; reporting reads; admissions and others refused; rate limited; every change audited with the list of changed items and digests; the last 10 previous versions kept in `site_content.history.<key>`; `{reset: true}` restores the seed). New prebuild step `scripts/site-content-export.mts` writes `lib/site-content.published.ts`; the home page FAQ (and its FAQPage structured data) and the Admissions page steps use it, falling back to the seed. Admin > Website content has both editors with a preview.
+- **Apps Script** (`docs/google-sheet-script.gs`): `fees()` reads the live published prices from `/api/catalogue` (cached 10 minutes) and falls back to the FEES block, so a price change no longer needs a script edit to take effect there.
+- **Cloud Engineering ₦700,000:** not shown today (owner decision of 20 Nov 2026; cleared by migration 0011). Nothing changed; it can now be set from Admin > Programmes. Evidence note in OWNER-CHECKLIST T6.
+
+**Files touched**
+
+- New: `migrations/0021_catalogue_was_price.sql`, `lib/site-copy.ts`, `lib/site-content.published.ts`, `scripts/site-content-export.mts`, `src/server/site-content.ts`, `src/server/routes/site-content.ts`, `src/server/lms/routes/site-content.ts`, `app/app/site-content-admin.tsx`, `tests/prompt06-programme-data.test.ts` (8 tests)
+- Changed: `app/currency.tsx` (QuotePrice), `app/brand.tsx` (card price), `app/admissions/page.tsx`, `app/app/admin.tsx` (Website content tab), `app/app/catalogue-admin.tsx` (crossed-out price, preview price), `lib/config.ts` (SEED_FAQ_GROUPS, FAQ_GROUPS/ADMISSION_STEPS from the export), `public/_redirects`, `src/worker.ts`, `src/server/catalogue.ts`, `src/server/lms/data/catalogue.ts`, `src/server/lms/routes/catalogue.ts`, `src/server/lms/routes/desk.ts`, `src/server/lms/permissions.ts`, `src/server/lms/index.ts`, `src/server/schema-version.ts`, `db/schema.expected.json`, `scripts/db/rollback.mts`, `scripts/db/anonymise.mts`, `package.json` (prebuild), `docs/google-sheet-script.gs`, `docs/lms/API.md`
+- Tests updated for the new migration and the redirect: `site`, `db-preflight`, `db-gate`, `db-recovery`, `stage3c-staging`, `stageB-catalogue`, `stageD-pricing`, `stageD1-integrity`, `stageE4-payment-race`, `recruitment`
+
+**Not changed:** brand colours, `app/globals.css`, logos, icon, prices, published programmes, the hero text (decision: FAQ and steps only). Worker bundle 486 KiB (budget 512 KiB). Each quote now does one small D1 read (well within the Free plan's 50 queries per request).

@@ -30,8 +30,10 @@ var APPS_SHEET = "Applications";                     // full application details
 var ADMIN_EMAIL = "skillmountainacademy@gmail.com";  // gets a notice for every confirmed payment
 
 // Fees in naira (the discounted price the learner pays). The server uses these, never the amount sent by the browser.
-// The names must match the PUBLISHED programme names exactly. Generate this block with npm run sheet:fees after a catalogue
-// change (Stage B); the Worker prices every registration from the database catalogue and never relies on it.
+// Prompt 06: fees() reads the LIVE published prices from the website's catalogue (the database, edited in Admin >
+// Programmes), cached for 10 minutes. This FEES block is only the fallback when the website cannot be reached. Refresh it
+// with npm run sheet:fees after a price change (a test keeps it in step with the build). The Worker prices every
+// registration from the database catalogue and never relies on either.
 var FEES = {
   "Graphics Design": 350000,
   "UI/UX Design (Product Design)": 400000,
@@ -43,6 +45,24 @@ var FEES = {
   "Cloud & DevOps Engineering": 650000,
   "AI Automation": 300000
 };
+
+var CATALOGUE_URL = "https://skillmountainacademy.com/api/catalogue";
+function fees() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get("sma-fees");
+  if (hit) return JSON.parse(hit);
+  try {
+    var r = UrlFetchApp.fetch(CATALOGUE_URL, { muteHttpExceptions: true, headers: { accept: "application/json" } });
+    var j = JSON.parse(r.getContentText());
+    if (r.getResponseCode() === 200 && j.ok && j.source === "database" && j.programmes && j.programmes.length) {
+      var live = {};
+      j.programmes.forEach(function (p) { if (p.name && p.price > 0) live[p.name] = p.price; });
+      cache.put("sma-fees", JSON.stringify(live), 600);
+      return live;
+    }
+  } catch (e) { /* website unreachable: fall back to FEES */ }
+  return FEES;
+}
 
 // Google Drive link to each curriculum (share as "Anyone with the link can view"). Replace the examples.
 var CURRICULUM = {
@@ -139,7 +159,8 @@ function apply_(d) {
   var c = {};
   APP_FIELDS.forEach(function (f) { c[f[1]] = clean_(d[f[1]], f[1] === "goals" || f[1] === "why" || f[1] === "backgroundDetail" ? 800 : 160); });
   c.email = String(d.email || "").trim().toLowerCase();
-  if (!FEES[c.programme] || !REF_RE.test(String(d.reference)) || !EMAIL_RE.test(c.email)) return;   // only known programmes, valid reference and email
+  var F = fees();
+  if (!F[c.programme] || !REF_RE.test(String(d.reference)) || !EMAIL_RE.test(c.email)) return;   // only known programmes, valid reference and email
   c.reference = String(d.reference);
   c.method = c.method === "Bank transfer" ? "Bank transfer" : "Paystack";
   if (!throttle_("a:" + c.email, 5, 3600)) return;                                                   // max 5 applications per email per hour
@@ -155,7 +176,7 @@ function apply_(d) {
       htmlBody:
         "<p>Hi " + first_(c.fullName) + ",</p>" +
         "<p>Thank you for applying for <b>" + esc_(c.programme) + "</b> at Skill Mountain Academy.</p>" +
-        "<p>Please pay <b>N" + FEES[c.programme].toLocaleString() + "</b> to the account below:</p>" +
+        "<p>Please pay <b>N" + F[c.programme].toLocaleString() + "</b> to the account below:</p>" +
         "<p>Account name: <b>" + BANK.name + "</b><br>Account number: <b>" + BANK.number + "</b><br>Bank: <b>" + BANK.bank + "</b></p>" +
         "<p>Your reference: <b>" + esc_(c.reference) + "</b></p>" +
         "<p>Send us your teller for confirmation on or before the scheduled date for the programme. Reply to this email with a photo of your teller, or send it on WhatsApp.</p>" +
@@ -163,7 +184,7 @@ function apply_(d) {
         "<p>Skill Mountain Academy</p>"
     });
     MailApp.sendEmail(ADMIN_EMAIL, "New bank-transfer application: " + c.programme,
-      c.fullName + " applied for " + c.programme + " (N" + FEES[c.programme].toLocaleString() + ").\nEmail: " + c.email + "\nPhone: " + c.phone + "\nReference: " + c.reference +
+      c.fullName + " applied for " + c.programme + " (N" + F[c.programme].toLocaleString() + ").\nEmail: " + c.email + "\nPhone: " + c.phone + "\nReference: " + c.reference +
       "\nWhen you confirm the money in UBA, type PAID in the Status column of the Form Responses 1 sheet.");
   }
 }
@@ -178,7 +199,7 @@ function verify_(ref) {
     for (var i = 1; i < rows.length; i++) {
       if (String(rows[i][c["reference"] - 1]).trim() !== ref) continue;
       if (rows[i][c["status"] - 1] === "PAID") return;
-      var fee = FEES[String(rows[i][c["programme"] - 1]).trim()];
+      var fee = fees()[String(rows[i][c["programme"] - 1]).trim()];
       if (!fee) return;
       var res = UrlFetchApp.fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(ref), {
         headers: { Authorization: "Bearer " + PropertiesService.getScriptProperties().getProperty("PAYSTACK_SECRET") },
@@ -200,7 +221,7 @@ function welcome_(s, row, c) {
   var v = s.getRange(row, 1, 1, s.getLastColumn()).getValues()[0];
   if (v[c["welcome sent"] - 1]) return;
   var name = v[c["full name"] - 1], email = v[c["email"] - 1], programme = String(v[c["programme"] - 1]).trim();
-  var ref = v[c["reference"] - 1], phone = v[c["phone"] - 1], fee = FEES[programme];
+  var ref = v[c["reference"] - 1], phone = v[c["phone"] - 1], fee = fees()[programme];
   if (!fee || !email) return;
   var when = Utilities.formatDate(new Date(), "Africa/Lagos", "d MMM yyyy, h:mm a");
   var btn = "display:inline-block;background:#c8233a;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:bold";

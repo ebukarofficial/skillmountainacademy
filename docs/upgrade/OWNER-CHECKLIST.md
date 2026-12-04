@@ -724,3 +724,74 @@ Twice a day the Worker fetches new rates. A new rate that moves **more than 15%*
 No action. Every upload is checked by its real contents (a renamed file is refused with a message saying so) and each type has its own size cap: text files (txt, md, csv) 5 MB, images 10 MB, documents, spreadsheets, presentations, PDFs and zip files 25 MB. Profile photos stay at 3 MB and recruitment documents at 10 MB.
 
 **Secrets:** none new. **Database:** no migration.
+
+---
+
+## T. Prompt 06: programme data (4 Dec 2026)
+
+Decisions used (the prompt's defaults): the programme catalogue is **edited in Admin**, and of the website wording only the **FAQ and the admissions steps** are editable. No new secret.
+
+### T1. Apply migration 0021, then deploy
+
+1. **Apply migration `0021_catalogue_was_price.sql`** with the gated procedure (section P2, or `docs/SMA_STAGE_3A_PRODUCTION_MIGRATION_CHECKLIST.md`). It only adds one empty column (`programme_drafts.was_kobo`, the crossed-out price on a draft) and copies existing crossed-out prices onto open drafts. Check first:
+   ```
+   npx wrangler d1 migrations list skillmountainacademy-db --remote
+   ```
+   0020 must already be applied (section R).
+2. **Deploy** (section P1.4):
+   ```
+   npm ci
+   npm run build
+   npm run lint
+   npm test
+   npx wrangler deploy
+   ```
+   The build reads the published catalogue and the saved FAQ and steps from the live site before it builds. In the build output look for `catalogue export: N published programmes` and `site content export: …`. If either says "using the current file", the site could not be reached and the pages keep the last exported copy.
+3. **Check it:**
+   - Open `https://skillmountainacademy.com/programmes`. It must land on the programme list (`/programmes/`), not the home page.
+   - On any programme page, choose **View page source** (Ctrl+U) and search for `₦`. The tuition must be in the source, with no `…`. The cards on the home page and on /programmes/ also show the tuition.
+   - From outside Nigeria (or with a VPN), the naira tuition stays and the amount for your country appears underneath.
+
+### T2. Changing a price, a duration or programme text
+
+1. Admin → **Programmes** → Catalogue → open the programme → **Edit draft**. You can change the name, local tuition (₦), crossed-out price, international tuition (USD), training and internship months, level, who it is for, short and full description, learning outcomes and curriculum. The preview on the right shows the card with the price. Academic and Super Administrators can edit drafts.
+2. **Publish** (owner, or a Super Administrator you have authorised, with the authenticator code). From that moment, quotes, registrations and Paystack charges use the new price.
+3. **Deploy again** (T1 step 2) so the public pages and their static prices show the new values. Until then the pages show the old figure in the HTML, and the live quote on the programme page shows the new one.
+4. **Apps Script:** the updated `docs/google-sheet-script.gs` reads live prices from the website. Paste it into the Google Sheet's Apps Script **once** (Extensions → Apps Script → paste → Save → Deploy → Manage deployments → Edit → New version), and accept the new permission ("connect to an external service"). After a price change, also refresh its fallback list:
+   ```
+   npm run sheet:fees
+   ```
+   Paste the printed `var FEES = {…};` block over the old one in the Apps Script and in `docs/google-sheet-script.gs`. `npm test` fails until the two match the published catalogue, so this cannot be forgotten.
+
+### T3. Editing the FAQ and the admissions steps
+
+1. Admin → **Website content** → **FAQ: Before you apply** or **Admissions steps**. Edit the text, add or remove questions and steps, and check the preview. **Save**.
+2. The text must be plain (no HTML or links), within the length limits, and must not promise jobs, placement, guarantees or income. The form tells you what to fix.
+3. **Restore the original** puts back the text the site launched with.
+4. The admissions assistant uses the saved FAQ straight away. The public pages show it after the next deployment (T1 step 2).
+5. Every save is in Admin → Security and audit → Audit log (`site_content.update`), listing what changed and who changed it. The last 10 previous versions are kept in the database (`app_settings` keys `site_content.history.faq` and `site_content.history.admission_steps`).
+
+### T4. Who can do what
+
+| | Edit drafts, FAQ, steps | Publish prices and programmes |
+|---|---|---|
+| Owner | yes | yes (authenticator code) |
+| Super Administrator | yes | only if you tick "Allow Super Administrators to publish…" in Admin → Programmes → Catalogue, with the code |
+| Academic Administrator | yes | no |
+| Reporting | read only | no |
+| Admissions, Finance, Faculty, Support | no | no |
+
+### T5. Fresh database only
+
+`lib/config.ts` (programmes and FAQ) and `lib/site-copy.ts` (admissions steps) are now only the starting copy for a brand-new database or a build that cannot reach the site. Do not edit prices there to change the website. Use Admin.
+
+### T6. Crossed-out ("was") prices: keep evidence
+
+Nigeria's Federal Competition and Consumer Protection Act (FCCPA 2018) treats misleading price claims as an offence, and a crossed-out price is a claim that the programme was really sold at that price.
+
+- **Cloud Engineering ₦700,000:** it is **not shown on the site today**. You decided on 20 Nov 2026 to show no crossed-out price, and migration 0011 cleared it from the database. This prompt changed nothing there. If you want it shown again, set **Crossed-out price** to 700000 on Cloud Engineering in Admin → Programmes and publish. Do this only if you can prove it was charged.
+- **Before you show any crossed-out price, keep evidence** that students really paid it, for a reasonable period before the reduction. Keep Paystack transaction exports or bank statements showing payments at that amount, with dates, plus the dated website page or flyer that showed the price. Store them in a folder named `price-evidence/<programme>/`, outside the website repository. Keep them at least 6 years (the accounting records period), and for as long as the crossed-out price is shown.
+- If you cannot show that evidence, leave the crossed-out price empty.
+- Every crossed-out price change is in the audit log (`catalogue.price_change`, price `ngn_was`) with the old and new values and who made it.
+
+**Secrets:** none new. **Database:** migration `0021_catalogue_was_price.sql` (additive).
