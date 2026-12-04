@@ -80,6 +80,7 @@ export const CLASSIFICATION: Record<string, TableClass> = {
   recruitment_stage_history: { class: "admissions", note: "append-only" }, recruitment_notes: { class: "admissions" },
   interviews: { class: "admissions" }, interview_panel: { class: "admissions" }, interview_evaluations: { class: "admissions" },
   hiring_decisions: { class: "admissions", note: "Owner approvals linked to staff invitations" },
+  recruitment_rankings: { class: "admissions", note: "append-only ranking snapshots (audit)" },
   recruitment_outbox: { class: "communications", note: "record of every email to an applicant (links redacted)" },
   applicant_tokens: { class: "disposable" },
   applicant_sessions: { class: "disposable" },

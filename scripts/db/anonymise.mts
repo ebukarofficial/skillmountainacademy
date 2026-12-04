@@ -95,7 +95,7 @@ export const POLICY: Record<string, TablePolicy> = {
   // Recruitment (0019). Vacancies, assessments and teams are kept; everything an applicant wrote or that identifies them
   // is replaced or removed. Answers, documents (production R2 keys), sign-in links, sessions and the email record go.
   recruitment_access: { columns: { ...keep("id", "user_id", "role", "granted_by", "granted_at", "revoked_at", "revoked_by"), reason: "text" } },
-  vacancies: { columns: keep("id", "slug", "title", "department_slug", "kind", "employment_type", "work_arrangement", "location", "experience_level", "summary", "description", "responsibilities_json",
+  vacancies: { columns: keep("id", "slug", "title", "department_slug", "kind", "category", "duplicated_from", "employment_type", "work_arrangement", "location", "experience_level", "summary", "description", "responsibilities_json",
     "education_json", "skills_required_json", "skills_desirable_json", "interview_stages_json", "positions", "opens_at", "closes_at", "compensation_text", "compensation_approved", "status", "version",
     "created_by", "created_at", "updated_by", "updated_at", "published_at") },
   vacancy_team: { columns: keep("id", "vacancy_id", "user_id", "assigned_by", "assigned_at", "ended_at", "ended_by") },
@@ -103,32 +103,35 @@ export const POLICY: Record<string, TablePolicy> = {
   assessments: { columns: keep("id", "vacancy_id", "version", "status", "objectives", "time_limit_min", "pass_mark", "opens_at", "closes_at", "rubric_json", "rubric_version", "created_by", "created_at", "updated_at", "activated_at", "activated_by") },
   assessment_items: { columns: keep("id", "assessment_id", "position", "kind", "competency", "prompt", "options_json", "answer_key", "max_points", "guide") },
   applicants: { columns: { ...keep("id", "country", "created_at", "updated_at", "anonymised_at"), email: "email", full_name: "name", phone: "phone", city: "null", links_json: "json_object" } },
-  applications: { columns: { ...keep("id", "ref", "applicant_id", "vacancy_id", "kind", "status", "assessment_id", "submitted_at", "reminder_sent_at", "withdrawn_at", "created_at", "updated_at"),
-    experience: "text", education: "text", skills_json: "keep", motivation: "text", accommodation_request: "null", consent_json: "keep" } },
+  applications: { columns: { ...keep("id", "ref", "applicant_id", "vacancy_id", "kind", "status", "assessment_id", "submitted_at", "reminder_sent_at", "withdrawn_at", "created_at", "updated_at",
+    "years_experience", "source", "extra_minutes"), experience: "text", education: "text", skills_json: "keep", motivation: "text", certifications: "text", employment_history: "text", competencies: "text",
+    accommodation_request: "null", consent_json: "keep" } },
   application_programmes: { columns: { ...keep("application_id", "programme_slug", "name_snapshot", "lifecycle_snapshot", "years"), teaching_experience: "text", professional_experience: "text",
-    qualifications: "text", tools: "text", availability: "text", portfolio_url: "null", projects: "text", industry_experience: "text" } },
+    qualifications: "text", tools: "text", availability: "text", portfolio_url: "null", projects: "text", industry_experience: "text", methodology: "text", outcomes: "text", preferred_arrangement: "keep" } },
   application_documents: { empty: true, why: "file keys point at production storage and file names can identify a person" },
   applicant_tokens: { empty: true, why: "sign-in links" },
   applicant_sessions: { empty: true, why: "sessions" },
-  assessment_attempts: { columns: keep("id", "application_id", "assessment_id", "status", "started_at", "deadline_at", "submitted_at", "score_status", "scoring_at") },
+  assessment_attempts: { columns: keep("id", "application_id", "assessment_id", "status", "started_at", "deadline_at", "submitted_at", "score_status", "scoring_at", "score_tries") },
   assessment_responses: { empty: true, why: "answers written by applicants" },
   assessment_scores: { empty: true, why: "evaluations quote applicants' answers" },
-  review_requests: { columns: { ...keep("id", "application_id", "status", "created_at", "resolved_by", "resolved_at"), reason: "text", resolution: "text" } },
+  review_requests: { columns: { ...keep("id", "application_id", "kind", "status", "created_at", "resolved_by", "resolved_at"), reason: "text", resolution: "text" } },
   recruitment_stage_history: { columns: { ...keep("id", "application_id", "from_status", "to_status", "actor_id", "at"), reason: "text" } },
   recruitment_notes: { columns: { ...keep("id", "application_id", "author_id", "created_at"), body: "text" } },
-  interviews: { columns: { ...keep("id", "application_id", "round", "status", "proposed_slots_json", "scheduled_at", "duration_min", "created_by", "created_at", "updated_at"), location: "null", outcome: "text" } },
+  interviews: { columns: { ...keep("id", "application_id", "round", "status", "proposed_slots_json", "scheduled_at", "duration_min", "created_by", "created_at", "updated_at"), location: "null", outcome: "text", questions_json: "keep" } },
   interview_panel: { columns: keep("interview_id", "user_id") },
   interview_evaluations: { columns: { ...keep("id", "interview_id", "evaluator_id", "scores_json", "recommendation", "created_at"), notes: "text" } },
   hiring_decisions: { columns: { ...keep("id", "application_id", "job_title", "department_slug", "employment_arrangement", "start_date", "account_role", "admin_role", "status", "recommended_by", "recommended_at",
     "decided_by", "decided_at", "invitation_id"), reason: "text", decision_comment: "text" } },
   recruitment_outbox: { empty: true, why: "copies of emails to applicants" },
+  recruitment_rankings: { empty: true, why: "ranking snapshots name applicants by reference and score" },
   owner_record: { empty: true, why: "staging has its own owner, set up fresh with the staging OWNER_EMAIL" },
 };
 // app_settings rows that must not reach staging: the IP-hashing key and the production owner bootstrap.
 export const SETTINGS_REMOVED = ["sec:%", "owner_bootstrap"];
 // Append-only protections, dropped IN THE ISOLATED COPY ONLY and re-created afterwards. The recruitment ones exist from 0019.
 const PROTECTIVE_TRIGGERS = ["owner_record_no_update", "owner_record_no_delete", "audit_log_no_update", "audit_log_min_retention",
-  "assessment_scores_no_update", "assessment_scores_no_delete", "recruitment_stage_history_no_update", "recruitment_stage_history_no_delete"];
+  "assessment_scores_no_update", "assessment_scores_no_delete", "recruitment_stage_history_no_update", "recruitment_stage_history_no_delete",
+  "recruitment_rankings_no_update", "recruitment_rankings_no_delete"];
 
 // Tables that are SQLite/FTS internals rather than Academy tables.
 const internal = (name: string) => name.startsWith("sqlite_") || name.startsWith("_cf_") || /^resource_chunks_/.test(name);
@@ -200,7 +203,7 @@ export function sensitiveValues(data: Data): Set<string> {
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 export function verifyAnonymised(before: Set<string>, after: Data): string[] {
   const problems: string[] = [];
-  for (const t of ["auth_tokens", "auth_sessions", "mfa_factors", "mfa_recovery_codes", "owner_record", "webhook_events", "rate_limits", "applicant_tokens", "applicant_sessions", "recruitment_outbox", "assessment_responses", "application_documents"]) {
+  for (const t of ["auth_tokens", "auth_sessions", "mfa_factors", "mfa_recovery_codes", "owner_record", "webhook_events", "rate_limits", "applicant_tokens", "applicant_sessions", "recruitment_outbox", "recruitment_rankings", "assessment_responses", "application_documents"]) {
     const d = after.get(t); if (d && d.rows.length) problems.push(`${t} still has ${d.rows.length} rows`);
   }
   const settings = after.get("app_settings");

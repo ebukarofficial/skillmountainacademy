@@ -7,7 +7,12 @@
 --     that open a short applicant-only session (applicant_sessions). No account is created for an applicant.
 --   * a hire never creates an account: an Owner-approved hiring decision issues an existing staff invitation.
 --   * scores and pipeline history are append-only (triggers), so the original AI evaluation and every human change
---     are kept; ranking is computed per vacancy and assessment version when read (no stored ranking to drift).
+--     are kept; ranking is computed per vacancy and assessment version when read, and every recalculation after a
+--     score change is ALSO kept as an append-only snapshot (recruitment_rankings) for audit.
+-- Revised 4 Dec 2026 (second recruitment brief) BEFORE any application outside local test databases: archive and
+-- duplicate vacancies, job categories, offer prepared/declined and information-requested stages, extra candidate
+-- fields, appeals, assessment accommodations (extra time), AI retry counter, interview questions and documents,
+-- ranking snapshots and held (not sent) emails.
 
 CREATE TABLE IF NOT EXISTS recruitment_access (
   id          TEXT PRIMARY KEY,
@@ -27,6 +32,7 @@ CREATE TABLE IF NOT EXISTS vacancies (
   title                 TEXT NOT NULL,
   department_slug       TEXT REFERENCES departments(slug),
   kind                  TEXT NOT NULL CHECK (kind IN ('instructor', 'staff')),
+  category              TEXT NOT NULL DEFAULT 'general' CHECK (category IN ('academic', 'institutional', 'technology', 'general')),
   employment_type       TEXT NOT NULL CHECK (employment_type IN ('full_time', 'part_time', 'contract', 'internship', 'volunteer')),
   work_arrangement      TEXT NOT NULL CHECK (work_arrangement IN ('remote', 'hybrid', 'on_site')),
   location              TEXT,
@@ -43,13 +49,14 @@ CREATE TABLE IF NOT EXISTS vacancies (
   closes_at             TEXT,
   compensation_text     TEXT,
   compensation_approved INTEGER NOT NULL DEFAULT 0,
-  status                TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'paused', 'closed')),
+  status                TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'paused', 'closed', 'archived')),
   version               INTEGER NOT NULL DEFAULT 1,
   created_by            TEXT NOT NULL,
   created_at            TEXT NOT NULL,
   updated_by            TEXT NOT NULL,
   updated_at            TEXT NOT NULL,
-  published_at          TEXT
+  published_at          TEXT,
+  duplicated_from       TEXT REFERENCES vacancies(id)
 );
 CREATE INDEX IF NOT EXISTS vacancies_status ON vacancies(status, closes_at);
 
@@ -128,12 +135,18 @@ CREATE TABLE IF NOT EXISTS applications (
   kind                   TEXT NOT NULL CHECK (kind IN ('vacancy', 'general')),
   status                 TEXT NOT NULL DEFAULT 'started' CHECK (status IN ('started', 'submitted', 'awaiting_assessment', 'assessment_in_progress', 'assessment_completed',
                            'awaiting_review', 'shortlisted', 'interview_invited', 'interview_scheduled', 'interview_completed', 'practical_evaluation', 'reference_check',
-                           'final_review', 'offer_issued', 'offer_accepted', 'hired', 'not_selected', 'withdrawn', 'closed')),
+                           'final_review', 'offer_prepared', 'offer_issued', 'offer_accepted', 'offer_declined', 'hired', 'not_selected', 'withdrawn', 'closed', 'info_requested')),
   experience             TEXT,
   education              TEXT,
   skills_json            TEXT NOT NULL DEFAULT '[]',
   motivation             TEXT,
+  years_experience       INTEGER CHECK (years_experience IS NULL OR years_experience BETWEEN 0 AND 60),
+  certifications         TEXT,
+  employment_history     TEXT,
+  competencies           TEXT,
+  source                 TEXT,
   accommodation_request  TEXT,
+  extra_minutes          INTEGER NOT NULL DEFAULT 0 CHECK (extra_minutes BETWEEN 0 AND 240),
   consent_json           TEXT,
   assessment_id          TEXT REFERENCES assessments(id),
   submitted_at           TEXT,
@@ -161,6 +174,9 @@ CREATE TABLE IF NOT EXISTS application_programmes (
   portfolio_url            TEXT,
   projects                 TEXT,
   industry_experience      TEXT,
+  methodology              TEXT,
+  outcomes                 TEXT,
+  preferred_arrangement    TEXT,
   PRIMARY KEY (application_id, programme_slug)
 );
 
@@ -172,6 +188,7 @@ CREATE TABLE IF NOT EXISTS application_documents (
   file_name       TEXT NOT NULL,
   content_type    TEXT NOT NULL,
   size            INTEGER NOT NULL,
+  interview_id    TEXT REFERENCES interviews(id),
   uploaded_by     TEXT NOT NULL,
   uploaded_at     TEXT NOT NULL,
   deleted_at      TEXT
@@ -202,7 +219,8 @@ CREATE TABLE IF NOT EXISTS assessment_attempts (
   deadline_at     TEXT,
   submitted_at    TEXT,
   score_status    TEXT NOT NULL DEFAULT 'pending' CHECK (score_status IN ('pending', 'scoring', 'scored', 'needs_review')),
-  scoring_at      TEXT
+  scoring_at      TEXT,
+  score_tries     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS assessment_attempts_scoring ON assessment_attempts(score_status, submitted_at);
 
@@ -242,6 +260,7 @@ CREATE TRIGGER IF NOT EXISTS assessment_scores_no_delete BEFORE DELETE ON assess
 CREATE TABLE IF NOT EXISTS review_requests (
   id              TEXT PRIMARY KEY,
   application_id  TEXT NOT NULL REFERENCES applications(id),
+  kind            TEXT NOT NULL DEFAULT 'review' CHECK (kind IN ('review', 'appeal')),
   reason          TEXT NOT NULL,
   status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
   created_at      TEXT NOT NULL,
@@ -283,6 +302,7 @@ CREATE TABLE IF NOT EXISTS interviews (
   duration_min         INTEGER NOT NULL DEFAULT 45,
   location             TEXT,
   outcome              TEXT,
+  questions_json       TEXT NOT NULL DEFAULT '[]',
   created_by           TEXT NOT NULL,
   created_at           TEXT NOT NULL,
   updated_at           TEXT NOT NULL
@@ -331,7 +351,21 @@ CREATE TABLE IF NOT EXISTS recruitment_outbox (
   to_email        TEXT NOT NULL,
   subject         TEXT NOT NULL,
   body_html       TEXT NOT NULL,
-  status          TEXT NOT NULL CHECK (status IN ('sent', 'skipped')),
+  status          TEXT NOT NULL CHECK (status IN ('sent', 'skipped', 'held')),
   created_at      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS recruitment_outbox_created ON recruitment_outbox(created_at);
+
+-- Ranking history: each recalculation after a score is added (AI or a person's correction) is kept, never changed.
+CREATE TABLE IF NOT EXISTS recruitment_rankings (
+  id             TEXT PRIMARY KEY,
+  vacancy_id     TEXT NOT NULL REFERENCES vacancies(id),
+  assessment_id  TEXT NOT NULL REFERENCES assessments(id),
+  reason         TEXT NOT NULL,
+  actor_id       TEXT NOT NULL,
+  rows_json      TEXT NOT NULL,
+  computed_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recruitment_rankings_vacancy ON recruitment_rankings(vacancy_id, assessment_id, computed_at);
+CREATE TRIGGER IF NOT EXISTS recruitment_rankings_no_update BEFORE UPDATE ON recruitment_rankings BEGIN SELECT RAISE(ABORT, 'rankings_append_only'); END;
+CREATE TRIGGER IF NOT EXISTS recruitment_rankings_no_delete BEFORE DELETE ON recruitment_rankings BEGIN SELECT RAISE(ABORT, 'rankings_append_only'); END;
