@@ -12,14 +12,17 @@ import { Repo } from "./repo";
 import { refreshRates } from "./routes/geo";
 import { payLink } from "./routes/payments";
 import { runLmsSchedule } from "./lms/schedule";
+import { recruitmentTick } from "./lms/routes/recruitment";
 
 export const MAX_NOTICES_PER_RUN = 20;
 
 export async function runSchedule(env: AppEnv, now = new Date(), _cron = "*/5 * * * *") {
   void _cron;
-  const out = { rates: false, overdue: 0, links: 0, reminders: 0, lms: null as unknown };
+  const out = { rates: false, overdue: 0, links: 0, reminders: 0, lms: null as unknown, recruitment: null as unknown };
   const firstSlot = now.getUTCMinutes() < 5;
   if (env.DB) out.lms = await runLmsSchedule(env, now, firstSlot && now.getUTCHours() === 5).catch((e) => { console.error("lms schedule", e); return null; });
+  // Recruitment: expire overdue assessment attempts, score waiting ones (within the daily AI cap), optional reminders.
+  if (env.DB) out.recruitment = await recruitmentTick(env, firstSlot && now.getUTCHours() === 7).catch(() => null);
   if (firstSlot && (now.getUTCHours() === 5 || now.getUTCHours() === 17)) out.rates = !!(await refreshRates(env));
   const morning = firstSlot && now.getUTCHours() === 5;
   if (!morning || !env.DB) return out;

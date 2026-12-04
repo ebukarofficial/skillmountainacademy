@@ -38,6 +38,15 @@ export const CATEGORIES = {
     sql: "DELETE FROM ai_messages WHERE rowid IN (SELECT rowid FROM ai_messages WHERE created_at < ?1 ORDER BY created_at LIMIT ?2)" },
   audit_log:       { label: "Security audit log", group: "Security logs", defaultDays: 730, minDays: 365, defaultOn: false,
     sql: "DELETE FROM audit_log WHERE rowid IN (SELECT rowid FROM audit_log WHERE at < ?1 ORDER BY at LIMIT ?2)" },
+  // Recruitment (migration 0019). Expired applicant links and sessions are purged like sign-in links; the message
+  // outbox is off until the Owner approves a period (D-R8). Applicants themselves are anonymised by the Owner's
+  // procedure (POST /api/app/recruitment/applicants/:id/anonymise), never deleted automatically.
+  applicant_tokens: { label: "Used or expired applicant links", group: "Recruitment", defaultDays: 1, minDays: 1, defaultOn: true,
+    sql: "DELETE FROM applicant_tokens WHERE rowid IN (SELECT rowid FROM applicant_tokens WHERE expires_at < ?1 ORDER BY expires_at LIMIT ?2)" },
+  applicant_sessions: { label: "Expired applicant sessions", group: "Recruitment", defaultDays: 0, minDays: 0, defaultOn: true,
+    sql: "DELETE FROM applicant_sessions WHERE rowid IN (SELECT rowid FROM applicant_sessions WHERE expires_at < ?1 ORDER BY expires_at LIMIT ?2)" },
+  recruitment_outbox: { label: "Copies of messages sent to applicants", group: "Recruitment", defaultDays: 365, minDays: 90, defaultOn: false,
+    sql: "DELETE FROM recruitment_outbox WHERE rowid IN (SELECT rowid FROM recruitment_outbox WHERE created_at < ?1 ORDER BY created_at LIMIT ?2)" },
 } satisfies Record<string, Category>;
 export type CategoryId = keyof typeof CATEGORIES;
 
@@ -49,6 +58,7 @@ export const NOT_AUTOMATED = [
   { table: "orders, instalments, payments, webhook_events", group: "Financial records", why: "Kept for accounting and legal purposes; never deleted automatically." },
   { table: "enrolments, timetables, class_sessions, assignments, submissions, quizzes, quiz_attempts, lesson_progress, weekly_items", group: "Academic records", why: "The student's academic record; never deleted automatically." },
   { table: "users, registrations", group: "Accounts and applications", why: "Deletion only on a verified request, by hand." },
+  { table: "applicants, applications, assessment results, interview records", group: "Recruitment", why: "Anonymised by the Owner's procedure once every application is decided; recommended 12 months after the decision (D-R8, awaiting approval)." },
 ];
 
 export type Settings = Record<CategoryId, { on: boolean; days: number }>;

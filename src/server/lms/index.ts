@@ -19,4 +19,6 @@ import "./routes/capacity";
 import "./routes/pricing";
 import "./routes/payment-attempts";
 import "./routes/institution";
+import "./routes/careers";
+import "./routes/recruitment";
 export { handleLms } from "./api";

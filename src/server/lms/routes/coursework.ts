@@ -32,7 +32,7 @@ export { MAX_FILE_MB };
 // (6) the content type comes from the server's own list, never from the browser. Uploads are also rate limited per user.
 // Malware scanning is NOT implemented; see docs/SMA_SECURITY_REMEDIATION.md before switching R2 on.
 export const UPLOADS_PER_HOUR = 30;
-async function readCapped(body: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array | null> {
+export async function readCapped(body: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array | null> {
   const reader = body.getReader();
   const parts: Uint8Array[] = [];
   let size = 0;

@@ -29,7 +29,9 @@ export type Area =
   | "users"        // creating, changing, suspending and inviting accounts; administrator groups; MFA resets
   | "security"     // audit log, platform status, test email
   | "catalogue"    // programme catalogue: schools, drafts, prices, order (publishing also needs the owner or a delegate)
-  | "owner";       // the owner console: bootstrap, permanent removals, removal approvals (the owner only)
+  | "owner"        // the owner console: bootstrap, permanent removals, removal approvals (the owner only)
+  | "recruitment"; // careers and recruitment (migration 0019): a CLOSED area, never in ALL_AREAS or any group. Every
+                   // handler requires the Owner or an Owner grant (recruitment_access) plus vacancy-team scope.
 
 type Grant = { read: Area[]; write: Area[] };
 const ALL_AREAS: Area[] = ["any", "overview", "admissions", "orders", "finance", "academic", "records", "faculty", "support", "people", "users", "security", "catalogue"];
@@ -103,6 +105,17 @@ const TABLE: [string, string, Area][] = [
   ["POST", "/api/app/owner/removal-requests/:id", "owner"],
   ["GET", "/api/app/owner/legacy-admins", "owner"], ["PUT", "/api/app/owner/policy", "owner"],
 
+  // Careers and recruitment (migration 0019): one closed area; each handler checks the Owner or an Owner grant.
+  ["GET", "/api/app/recruitment/me", "recruitment"], ["GET", "/api/app/recruitment/access", "recruitment"], ["POST", "/api/app/recruitment/access", "recruitment"], ["POST", "/api/app/recruitment/access/:id/revoke", "recruitment"],
+  ["GET", "/api/app/recruitment/policy", "recruitment"], ["PUT", "/api/app/recruitment/policy", "recruitment"], ["GET", "/api/app/recruitment/options", "recruitment"], ["GET", "/api/app/recruitment/vacancies", "recruitment"],
+  ["POST", "/api/app/recruitment/vacancies", "recruitment"], ["GET", "/api/app/recruitment/vacancies/:id", "recruitment"], ["PATCH", "/api/app/recruitment/vacancies/:id", "recruitment"], ["POST", "/api/app/recruitment/vacancies/:id/status", "recruitment"],
+  ["PUT", "/api/app/recruitment/vacancies/:id/team", "recruitment"], ["POST", "/api/app/recruitment/vacancies/:id/assessments", "recruitment"], ["PUT", "/api/app/recruitment/assessments/:id", "recruitment"], ["POST", "/api/app/recruitment/assessments/:id/activate", "recruitment"],
+  ["GET", "/api/app/recruitment/vacancies/:id/rankings", "recruitment"], ["GET", "/api/app/recruitment/applications", "recruitment"], ["GET", "/api/app/recruitment/applications/:id", "recruitment"], ["GET", "/api/app/recruitment/applications/:id/documents/:docId", "recruitment"],
+  ["POST", "/api/app/recruitment/applications/:id/stage", "recruitment"], ["POST", "/api/app/recruitment/applications/:id/notes", "recruitment"], ["POST", "/api/app/recruitment/applications/:id/override", "recruitment"], ["POST", "/api/app/recruitment/applications/:id/rescore", "recruitment"],
+  ["POST", "/api/app/recruitment/reviews/:id/resolve", "recruitment"], ["POST", "/api/app/recruitment/applications/:id/interviews", "recruitment"], ["PATCH", "/api/app/recruitment/interviews/:id", "recruitment"], ["GET", "/api/app/recruitment/my-interviews", "recruitment"],
+  ["GET", "/api/app/recruitment/interviews/:id", "recruitment"], ["POST", "/api/app/recruitment/interviews/:id/evaluation", "recruitment"], ["POST", "/api/app/recruitment/applications/:id/hire", "recruitment"], ["GET", "/api/app/recruitment/decisions", "recruitment"],
+  ["POST", "/api/app/recruitment/decisions/:id/decide", "recruitment"], ["GET", "/api/app/recruitment/reports", "recruitment"], ["GET", "/api/app/recruitment/reports/export", "recruitment"], ["GET", "/api/app/recruitment/outbox", "recruitment"],
+  ["POST", "/api/app/recruitment/applicants/:id/anonymise", "recruitment"],
   // Programme catalogue (Stage B). Publishing, pausing and retiring are "catalogue" writes AND, in the handler, need the
   // owner or a Super Administrator the owner has delegated (catalogue policy), from a session that passed the code.
   ["GET", "/api/app/admin/catalogue", "catalogue"],
@@ -145,6 +158,8 @@ export function adminMay(role: string | null | undefined, method: string, path: 
   const area = areaFor(method, path);
   if (owner) return true;
   if (!area || area === "owner") return false;
+  // Recruitment: no group or unassigned administrator holds it; the route handlers decide (Owner or Owner grant only).
+  if (area === "recruitment") return true;
   // Unassigned (existing) administrators keep their day-to-day access, including student and instructor accounts.
   // Everything that touches ADMINISTRATORS (creating one, promoting to admin, groups, suspending an administrator, MFA
   // resets, removal requests) is refused in the route handlers by canManageAdmins / groupChangeRefusal /
