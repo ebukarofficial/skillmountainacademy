@@ -1,5 +1,5 @@
 {
-  "migration": "0019_recruitment.sql",
+  "migration": "0020_operations.sql",
   "migrations": [
     "0001_init.sql",
     "0002_seed_programmes.sql",
@@ -19,7 +19,8 @@
     "0016_approval_execution.sql",
     "0017_execution_fencing.sql",
     "0018_payment_reconciliation.sql",
-    "0019_recruitment.sql"
+    "0019_recruitment.sql",
+    "0020_operations.sql"
   ],
   "schema": [
     {
@@ -993,6 +994,30 @@
       "name": "recruitment_rankings_no_delete",
       "tbl_name": "recruitment_rankings",
       "sql": "CREATE TRIGGER recruitment_rankings_no_delete BEFORE DELETE ON recruitment_rankings BEGIN SELECT RAISE(ABORT, 'rankings_append_only'); END"
+    },
+    {
+      "type": "table",
+      "name": "backup_runs",
+      "tbl_name": "backup_runs",
+      "sql": "CREATE TABLE backup_runs (\n  id            TEXT PRIMARY KEY,\n  run_date      TEXT NOT NULL UNIQUE,\n  status        TEXT NOT NULL CHECK (status IN ('running', 'success', 'failed', 'pruned')),\n  monthly       INTEGER NOT NULL DEFAULT 0,\n  attempts      INTEGER NOT NULL DEFAULT 1,\n  prefix        TEXT NOT NULL,\n  tables_json   TEXT NOT NULL DEFAULT '[]',\n  cursor_table  INTEGER NOT NULL DEFAULT 0,\n  cursor_rowid  INTEGER NOT NULL DEFAULT 0,\n  part_no       INTEGER NOT NULL DEFAULT 0,\n  total_rows    INTEGER NOT NULL DEFAULT 0,\n  bytes         INTEGER NOT NULL DEFAULT 0,\n  migration     TEXT,\n  error         TEXT,\n  started_at    TEXT NOT NULL,\n  updated_at    TEXT NOT NULL,\n  finished_at   TEXT,\n  pruned_at     TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "backup_runs_status",
+      "tbl_name": "backup_runs",
+      "sql": "CREATE INDEX backup_runs_status ON backup_runs(status, run_date)"
+    },
+    {
+      "type": "table",
+      "name": "ops_alerts",
+      "tbl_name": "ops_alerts",
+      "sql": "CREATE TABLE ops_alerts (\n  id            TEXT PRIMARY KEY,\n  sent_at       TEXT NOT NULL,\n  to_email      TEXT NOT NULL,\n  reasons_json  TEXT NOT NULL,\n  delivered     INTEGER NOT NULL DEFAULT 0\n)"
+    },
+    {
+      "type": "index",
+      "name": "ops_alerts_sent",
+      "tbl_name": "ops_alerts",
+      "sql": "CREATE INDEX ops_alerts_sent ON ops_alerts(sent_at)"
     }
   ]
 }
