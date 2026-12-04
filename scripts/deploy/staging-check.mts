@@ -1,7 +1,7 @@
 // Stage 3B: proves the staging configuration cannot reach production before anyone deploys it.
 //   npm run staging:check -- [--production-uuid <prod D1 UUID>] [--production-kv <prod KV id>]
 // Exit 0 only when staging has its own Worker, database (by exact UUID), cache, no routes or custom domains, no cron,
-// no Paystack key, no production URL or owner address, and every id is filled in.
+// no Paystack key, no production URL or owner address, no production R2 bucket, and every id is filled in.
 import { readFileSync } from "node:fs";
 import { stripJsonc } from "../db/migrate-remote.mts";
 import { UUID_RE, ACCOUNT_RE } from "../db/d1.mts";
@@ -9,7 +9,7 @@ import { isMain, parseArgs } from "../db/args.mts";
 import { PROD_WORKER } from "../cf.mts";
 
 type Cfg = { name?: string; account_id?: string; routes?: unknown; route?: unknown; workers_dev?: boolean; triggers?: { crons?: string[] };
-  d1_databases?: { binding: string; database_name?: string; database_id?: string }[]; kv_namespaces?: { binding: string; id?: string }[]; r2_buckets?: unknown[];
+  d1_databases?: { binding: string; database_name?: string; database_id?: string }[]; kv_namespaces?: { binding: string; id?: string }[]; r2_buckets?: { binding?: string; bucket_name?: string }[];
   vars?: Record<string, string>; define?: Record<string, string> };
 
 export function checkStaging(staging: Cfg, production: Cfg, o: { productionUuid?: string; productionKv?: string } = {}): string[] {
@@ -18,7 +18,12 @@ export function checkStaging(staging: Cfg, production: Cfg, o: { productionUuid?
   if (staging.routes || staging.route) f.push("staging must not have routes or custom domains");
   if (staging.workers_dev !== true) f.push("staging must be reachable only on workers.dev (workers_dev: true)");
   if (staging.triggers?.crons?.length) f.push("staging must not run the production schedule (crons) unless the owner approves");
-  if (staging.r2_buckets?.length) f.push("staging must not bind R2 (not approved)");
+  // R2 (approved for staging in Prompt 02): only staging's OWN bucket, never production's.
+  const prodBuckets = new Set((production.r2_buckets ?? []).map((b) => b.bucket_name));
+  for (const b of staging.r2_buckets ?? []) {
+    if (!b.bucket_name || !/staging/.test(b.bucket_name)) f.push(`R2 bucket ${b.bucket_name ?? "(none)"} is not a separate staging bucket`);
+    else if (prodBuckets.has(b.bucket_name)) f.push(`staging R2 bucket ${b.bucket_name} IS THE PRODUCTION BUCKET`);
+  }
   if (staging.account_id !== undefined && !ACCOUNT_RE.test(staging.account_id)) f.push("staging account_id is not a valid account ID");
   if (staging.account_id === undefined) f.push("staging account_id is not pinned");
   const db = staging.d1_databases ?? [];
