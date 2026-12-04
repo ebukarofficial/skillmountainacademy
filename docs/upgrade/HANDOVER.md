@@ -3,6 +3,7 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
+**4 Dec 2026 (latest):** PROMPT 02 production set-up: section "Prompt 02" at the end; owner steps in OWNER-CHECKLIST section P.
 **22 Nov 2026 (latest):** Stage 2 security remediation: see `docs/SMA_SECURITY_REMEDIATION.md` (OWNER-CHECKLIST section L).
 **21 Nov 2026:** final refinement brief done (section "Final refinement" at the end). Owner steps: OWNER-CHECKLIST section K.
 Earlier the same day: premium institutional experience (OWNER-CHECKLIST section G).
@@ -551,3 +552,60 @@ migration preflight with an SQLite-aware parser and reviewed exceptions; rehears
 Data classification in `scripts/db/classification.mts`; expected schema in `db/schema.expected.json` and
 `src/server/schema-version.ts` (shown in Admin > Platform). Documents: `docs/SMA_STAGE_3A_*.md`. Tests: `tests/db-preflight.test.ts`,
 `tests/db-recovery.test.ts`.
+
+## Prompt 02: production set-up (4 Dec 2026)
+
+**Goal.** Switch on the features that are coded but off in production: uploads (R2), payments (Paystack), holds,
+the migration level and email DNS.
+
+**Already done before this prompt (checked in the code, not rebuilt):**
+- **Every upload and download path fails safely without R2.** Coursework submissions, learning materials, profile photos,
+  recruitment and applicant documents, and interview documents answer `503 not_configured` with a clear message
+  ("You can type your answer instead", "Add links to your CV instead"). Deletions are skipped.
+- **Dedicated `IP_HASH_SALT` (audit F5), done in Stage 2.** IP pseudonyms are an HMAC under `IP_HASH_SALT`. There is no
+  constant: the old `"sma"` salt is gone. Without the secret, the Worker uses a random key generated once and stored in D1;
+  with `IP_HASH_STRICT="true"` it refuses instead (503).
+  - **Deliberate difference from the prompt:** it does **not** fall back to `HOLD_SIGNING_KEY`. Stage 2 removed that link
+    so one leaked key cannot expose both price holds and visitor pseudonyms, and a test enforces it. If you want the
+    prompt's exact behaviour, tell the engineer; it is a small change.
+- `/api/status` already reported the latest applied migration (`schema.applied`) and whether R2 is bound (`ready.uploads`).
+
+**Changed in this prompt:**
+- **R2 bindings.**
+  - `wrangler.jsonc` now binds `BUCKET` to `sma-files` (the default name; change it if you chose another). **The bucket
+    must exist before the next deploy** (OWNER-CHECKLIST P1).
+  - `wrangler.staging.jsonc` binds staging's own bucket, `sma-files-staging`.
+- **Staging check.** `scripts/deploy/staging-check.mts` now allows R2 in staging only for a bucket whose name contains
+  "staging" and differs from production's. Before, any R2 binding in staging was refused as "not approved".
+- **`/api/status` `setup` block:**
+  - `migration` (latest applied migration file);
+  - `r2Bound`;
+  - `paystackMode`: `off`, `test`, `live` or `unrecognised`, from the key prefix only;
+  - `emailConfigured`, `holdSigningKey` and `ipHashSalt` (booleans only).
+
+  No secret, id or key material is returned (`paystackMode()` in `src/server/env.ts`).
+- **Owner checklist.** New section P covers the R2 bucket and deploy, the gated migration, the secrets, the Paystack
+  webhook, Resend DNS (F4), a TEST payment end to end, switching to live, and creating the three test accounts.
+- **Two failing tests fixed (both were test problems; the code was correct):**
+  - The backup-shipping test expected a fixed November folder while the manifest date was "now", so it failed from
+    December. The test now pins both times.
+  - The staging-configuration test expected staging's ids to be unfilled. The owner has since filled them. The test now
+    checks that the real file is isolated, keeps the unfilled cases, and adds the R2 cases.
+- **Deploy-gate tests updated for the approved R2 binding.** Production `wrangler.jsonc` now binds R2, so the tests'
+  approved release states `R2_APPROVED=true`. The gate rule itself is unchanged: the tests now prove the real
+  configuration is refused when `R2_APPROVED` is false or missing, and that a configuration without R2 needs no
+  approval. If you deploy through the gated workflow, set the repository variable `R2_APPROVED=true`
+  (OWNER-CHECKLIST P1.4).
+
+**Files touched:**
+- `wrangler.jsonc`, `wrangler.staging.jsonc`
+- `src/server/env.ts`, `src/worker.ts`
+- `scripts/deploy/staging-check.mts`
+- `tests/prompt02-production-setup.test.ts` (new, 6 behaviour tests), `tests/stage3b-gates.test.ts`
+- `docs/upgrade/OWNER-CHECKLIST.md` (section P), `docs/upgrade/HANDOVER.md`
+
+**No database change.** No migration was added or edited. Nothing was deployed, and no secret, production setting or
+DNS record was changed.
+
+**Watch out.** `wrangler deploy` from this workspace releases everything not yet live, and needs the database at
+`0019_recruitment.sql` first (OWNER-CHECKLIST P2).

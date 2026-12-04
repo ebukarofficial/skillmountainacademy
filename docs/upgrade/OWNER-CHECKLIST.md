@@ -303,3 +303,218 @@ Read `docs/SMA_STAGE_3A_PRODUCTION_MIGRATION_CHECKLIST.md`. In short, after appr
 3. Take the first ever production backup and verify its restore (`npm run db:backup ...`, `npm run db:restore:verify ...`).
 4. Check D1 Time Travel: `npx wrangler d1 time-travel info skillmountainacademy-db` (read-only).
 5. Only then, and only if something is pending: preflight, rehearsal, and `npm run db:migrate` with your name (Part B).
+
+## P. Prompt 02: production set-up (4 Dec 2026)
+
+Goal: switch on uploads (R2), card payments (Paystack, TEST first) and price holds, and confirm the database and email
+DNS, so the dashboards work live. Work top to bottom. Never paste a secret into chat, a file or the repository.
+
+**Read this warning first.** `npx wrangler deploy` publishes **everything in this workspace**, not just this prompt's
+changes. That includes work that is not yet live: the recruitment system, the Stage E payment hardening and the
+other stages listed in this file since your last release. This Worker also expects the database at migration
+**`0019_recruitment.sql`**. Do **P2 (database) before P1.4 (deploy)**. If you do not want to release everything,
+stop here and tell the engineer which parts to release.
+
+**Free plan check.** Everything below stays within the free tiers: Workers Free, D1 free, R2 free (10 GB stored,
+1 million writes and 10 million reads a month), and Workers AI's free daily allowance. R2 asks for a payment method
+when you turn it on, but charges nothing within the free tier.
+
+### P1. R2 bucket (uploads), then deploy
+
+1. **Turn R2 on.** Cloudflare dashboard → left menu **R2 Object Storage** → **Purchase R2 Plan** / **Get started**.
+   Add the payment method it asks for. The free tier applies automatically.
+2. **Create the bucket.** Use the default name `sma-files` unless you decided otherwise. Run this from the `sma-site` folder:
+   ```
+   npx wrangler login
+   npx wrangler r2 bucket create sma-files
+   npx wrangler r2 bucket list
+   ```
+   The list must show `sma-files`. If you chose another name, change `"bucket_name": "sma-files"` in `wrangler.jsonc` to
+   exactly that name. **Create the bucket BEFORE you push.** `wrangler.jsonc` now binds it, and if it is missing the
+   deploy stops with "bucket not found" (the previous version stays live, so nothing breaks).
+   - Staging (only if you use it): `npx wrangler r2 bucket create sma-files-staging`.
+3. **Do not make the bucket public.** Leave **Settings → Public access** off. Files are served only through the Worker,
+   which checks who is asking.
+4. **Deploy.** Only after P2 says the database is at `0019_recruitment.sql`. Either:
+   - push to `main` (Cloudflare Workers Builds runs `npm run build`, then `npx wrangler deploy`), or
+   - from your computer: `npm ci && npm run build && npx wrangler deploy`.
+
+   If you use the optional GitHub workflow (`deploy-worker.yml`) or `npm run deploy`, its gate refuses an R2 binding until
+   you set the repository variable `R2_APPROVED` = `true`: GitHub → Settings → Secrets and variables → Actions →
+   Variables.
+5. **Check.** Open `https://skillmountainacademy.com/api/status`. Under `"setup"`, `"r2Bound"` must be `true`, and
+   under `"ready"`, `"uploads"` must be `true`. Then sign in as any user, open your profile and upload a photo.
+
+### P2. Database migration level (do this before P1.4)
+
+1. **See what production has (read-only):**
+   ```
+   npx wrangler d1 migrations list skillmountainacademy-db --remote
+   ```
+   It lists the migrations **not yet applied**. If it says none are pending, production is at the latest file and you
+   can go to P3. Another way to see the level, once any version with Prompt 02 is deployed: `/api/status` → `"setup"` →
+   `"migration"` (the latest applied file), and `"schema"` → `"status"` (`compatible` means it matches the Worker).
+2. **If `0007_refinement.sql` or anything later is pending,** apply them through the gated procedure. Do not use plain
+   `wrangler d1 migrations apply`, and do not add migrations to the deploy command. Since Stage 3A, `npm run db:migrate`
+   **refuses** unless a verified backup, a preflight and a rehearsal exist. In order (full detail in
+   `docs/SMA_STAGE_3A_PRODUCTION_MIGRATION_CHECKLIST.md`, Part B):
+   ```
+   npm run db:state -- --remote --owner-approved --account-id "<account id>" --database-uuid "<D1 UUID>" --out backups/prod-state.json
+   npm run db:backup -- --remote --owner-approved --account-id "<account id>" --database-uuid "<D1 UUID>" --encrypt-for "<your backup public key>"
+   npm run db:restore:verify -- "<the .sql.enc file>" --key "<your backup private key>"
+   npm run db:preflight -- --state backups/prod-state.json --backup "<the .sql.enc file>"
+   npm run db:rehearse -- "<the .sql.enc file>" --key "<your backup private key>"
+   npm run db:migrate -- --preflight "<preflight record>" --rehearsal "<the .sql.enc file>.rehearsal.json" --approved-account-id "<account id>" --approved-database-uuid "<D1 UUID>" --confirm-database skillmountainacademy-db --approved-by "<your full name>"
+   ```
+   The last command is a dry run. When it says "All gates passed", run it again with `--execute` added.
+   Find your account id with `npx wrangler whoami`, and the D1 UUID with `npx wrangler d1 list`.
+3. **Check again:** `npx wrangler d1 migrations list skillmountainacademy-db --remote` must report none pending.
+
+### P3. Secrets (Paystack TEST key first)
+
+Set each one with the command below. Wrangler asks for the value; paste it there, never anywhere else. The same can be
+done in Cloudflare → Workers & Pages → `skillmountainacademy` → Settings → Variables and Secrets → Add → type
+**Secret**.
+
+1. **Paystack TEST secret key.** Paystack dashboard → switch to **Test Mode** (top right) → Settings → **API Keys &
+   Webhooks** → copy **Test Secret Key** (it starts with `sk_test_`).
+   ```
+   npx wrangler secret put PAYSTACK_SECRET_KEY
+   ```
+2. **Hold-token signing key** (price holds):
+   ```
+   openssl rand -base64 48
+   npx wrangler secret put HOLD_SIGNING_KEY
+   ```
+   Paste the random value from the first command. On Windows without openssl, type 60+ random characters.
+3. **IP hash salt** (a separate key, used only to pseudonymise visitors' IP addresses):
+   ```
+   openssl rand -base64 36
+   npx wrangler secret put IP_HASH_SALT
+   ```
+   Use a different random value from the hold key. Once Admin → Security shows "IP key: secret", you may also
+   add the plain variable `IP_HASH_STRICT` = `"true"` (section M5), so the site refuses to run without the salt rather
+   than fall back to its stored key.
+4. Secrets take effect immediately; no redeploy is needed. **Check:** `/api/status` → `"setup"`:
+   - `"paystackMode": "test"`;
+   - `"holdSigningKey": true`;
+   - `"ipHashSalt": true`;
+   - and under `"ready"`: `"payments": true` and `"holds": true`.
+
+   `"paystackMode": "unrecognised"` means the value is not a secret key. A common mistake is pasting the public
+   `pk_` key. Set it again.
+
+### P4. Paystack webhook
+
+1. Paystack dashboard, still in **Test Mode** → Settings → **API Keys & Webhooks**.
+2. **Test Webhook URL:** `https://skillmountainacademy.com/api/paystack/webhook` → **Save changes**.
+3. Leave **Test Callback URL** empty. The Worker sends its own return address with each payment.
+4. Later, in **Live Mode**, set the same URL as the **Live Webhook URL** (P7).
+
+The Worker accepts a webhook only if its `x-paystack-signature` matches your secret key. A webhook sent with a test
+key is therefore checked against the test key, and a live one against the live key.
+
+### P5. Resend email DNS (fixes audit finding F4)
+
+Finding F4: the return path (bounce address) is not pointing at Resend. Resend sends from the `send` subdomain, which
+needs these records. **Copy the exact values from Resend, not from here**, because the region and the DKIM key are
+specific to your account.
+
+1. resend.com → **Domains** → `skillmountainacademy.com`. It lists the records with a status beside each.
+2. Cloudflare dashboard → `skillmountainacademy.com` → **DNS** → **Records**. Add each missing record, all
+   **DNS only** (grey cloud):
+
+   | Type | Name (type exactly this) | Content (copy from Resend) | Priority |
+   |---|---|---|---|
+   | `MX` | `send` | e.g. `feedback-smtp.us-east-1.amazonses.com` (the region part may differ) | `10` |
+   | `TXT` | `send` | `v=spf1 include:amazonses.com ~all` | |
+   | `TXT` | `resend._domainkey` | the long `p=…` DKIM key Resend shows | |
+
+   - Type only `send`, not `send.skillmountainacademy.com`.
+   - If Resend shows a CNAME instead, copy whatever it lists.
+   - If a `send` record already exists with a different value, edit it to Resend's value; that is the usual cause of F4.
+   - **Do not touch** the root `MX`, the root SPF `TXT` or `_dmarc`. They run the admission@ mailbox.
+3. Back in Resend, press **Verify DNS records**. Wait until the domain and every record say **Verified**. This is
+   often 15 minutes and can take up to 72 hours.
+4. **Check:** Admin → **Security** → **Email check** card → send a test email. It must answer "Accepted by Resend". In Resend → **Emails**, the
+   message shows **Delivered**.
+
+### P6. A test payment, start to finish (Paystack TEST mode)
+
+A test payment in production creates a **real order, payment record and student account** in the production
+database. It is flagged with Paystack's test reference, but it will appear in the totals. Use a name that marks
+it, such as `TEST Student`, and an email inbox you control. You can use a plus address, e.g.
+`yourname+teststudent@gmail.com`.
+
+1. Make sure `/api/status` shows `"paystackMode": "test"` and `"payments": true`.
+2. Open any programme page → **Apply** (it leads to `/checkout/`). Fill in the form as `TEST Student`.
+3. Choose **Pay in 3 parts**, then **Pay online with Paystack** → continue. You are sent to Paystack's page, which shows
+   a **Test** badge.
+4. Pay with Paystack's test card: `4084 0840 8408 4081`, any future expiry date, CVV `408`. If you are asked for a PIN
+   or OTP, Paystack's test page shows the values to type.
+5. You return to the site's "Payment received" page, and the welcome email arrives at the test inbox.
+6. **Admin → Payments**:
+   - **Payments and balances**: "Total revenue" and "Payments recorded" each go up by the first part (50%). "Recent
+     payments" lists `TEST Student · <programme> · part 1 · paystack` with the Paystack reference and time.
+     "Outstanding balances" shows the remaining 50%.
+   - **Orders**: the order shows **Part paid**.
+7. **Paystack dashboard (Test Mode) → Transactions**: the same reference, **Successful**. Settings → API Keys &
+   Webhooks → the webhook log shows a `200` answer for `charge.success`.
+8. If the payment does not show in Admin:
+   - Check Admin → **Security** → **Recent errors**.
+   - Check that the webhook URL is exactly the one in P4.
+   - Check that the key in P3 is the **test** secret key.
+
+### P7. Switch to the LIVE Paystack key
+
+Only after P6 works end to end.
+
+1. Paystack → turn off **Test Mode** → Settings → **API Keys & Webhooks**:
+   - set **Live Webhook URL** = `https://skillmountainacademy.com/api/paystack/webhook`;
+   - copy the **Live Secret Key** (`sk_live_…`).
+2. Replace the secret:
+   ```
+   npx wrangler secret put PAYSTACK_SECRET_KEY
+   ```
+3. **Check:** `/api/status` → `"setup"` → `"paystackMode": "live"`.
+4. Make one small real payment with your own card (any programme, **Pay in 3 parts**). Confirm it in Admin → Payments
+   and in Paystack's live **Transactions**.
+5. The original checkout page still reads the build variable `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY`. Set it to your
+   `pk_live_…` key only if you still use that page. Cloudflare → Workers & Pages → `skillmountainacademy` → Settings →
+   Build → Variables, then redeploy. If you deploy with the gated workflow, also set the variable `PAYSTACK_APPROVED` =
+   `true`.
+
+### P8. One test student, one test instructor, one test administrator
+
+Use inboxes you control (plus addresses work) and names starting with `TEST`. Suspend them when you finish testing.
+
+1. **Student.** Either use the account created by the P6 test payment, or Admin → **Admit a student**: fill in
+   `TEST Student`, the programme and the payment details. That form records a payment, so prefer the P6 account.
+   The student signs in at `https://skillmountainacademy.com/app/student/login/`.
+2. **Instructor.** Admin → **Institution** → **Invite one staff member**:
+   - Full name `TEST Instructor`; your test email; Role **Instructor**; Position **Staff**.
+   - Press **Send invitation**. Open the email and accept it (the link works once, for 24 hours).
+   - Then go to Admin → **Instructors**, open TEST Instructor, record the checks and press **Approved**, so that
+     students can be assigned to them.
+   - They sign in at `/app/instructor/login/`.
+3. **Administrator.** Admin → **Institution** → **Invite one staff member**:
+   - Role **Administrator**; Administrator group **Read-only reporting**, the narrowest. Choose another group only if you
+     are testing that area.
+   - You must be signed in with your authenticator code, because creating administrators needs it.
+   - Accept the invitation from the test inbox. They sign in at `/app/login/`.
+4. Sign in as each one in a private browser window and check their dashboard opens.
+5. **Afterwards:** Admin → **Security** → **All accounts** → the test account → **Suspend** (or the Owner console). Suspending
+   ends their sessions at once.
+
+### P9. Final check
+
+`https://skillmountainacademy.com/api/status` should show:
+- under `"setup"`: `"migration": "0019_recruitment.sql"`, `"r2Bound": true`, `"paystackMode": "live"`,
+  `"emailConfigured": true`, `"holdSigningKey": true` and `"ipHashSalt": true`;
+- under `"ready"`: every value `true`, except `sheetMirror` if you no longer use the Google Sheet.
+
+No secret value ever appears on that page.
+
+**Secrets you set in this section:** `PAYSTACK_SECRET_KEY`, `HOLD_SIGNING_KEY`, `IP_HASH_SALT`. Optional plain variable:
+`IP_HASH_STRICT`. Already listed elsewhere, if not yet set: `RESEND_API_KEY`, `TURNSTILE_SECRET`,
+`MFA_ENCRYPTION_KEY`, `OWNER_RECOVERY_TOKEN`.
