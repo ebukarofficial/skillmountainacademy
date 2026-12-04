@@ -23,12 +23,17 @@ import {
   createAssessment, createDecision, createInterview, createVacancy, decisionFor, departmentExists, documentsOf, dueAttempts, endTeam, evaluationsOf, getAccess, getApplicant, getApplication,
   getAssessment, getDocument, getInterview, getVacancy, grantAccess, interviewsOf, itemsOf, latestScore, listAccess, listApplications, listOutbox, listVacancies, moveApplication, moveVacancy,
   myInterviews, myVacancyIds, nextAssessmentVersion, notesOf, onPanel, onTeam, panelOf, pendingAttempts, pendingDecisions, pendingInvitationFor, programmesOf, rejectDecision, report,
-  resolveReview, reviewsOf, revokeAccess, saveDraft, scoredFor, scoresOf, setPanel, setScoreStatus, setVacancyProgrammes, stageHistory, stuck, teamOf, updateApplication, updateInterview,
-  updateVacancy, vacancyBySlug, vacancyProgrammes, closeAttempt, responsesOf, type Application, type Item, type Vacancy, type VacancyRow,
+  resolveReview, reviewsOf, revokeAccess, saveDraft, scoresOf, setPanel, setScoreStatus, setVacancyProgrammes, stageHistory, stuck, teamOf, updateApplication, updateInterview,
+  updateVacancy, vacancyBySlug, vacancyProgrammes, closeAttempt, responsesOf, computeRanking, snapshotRanking, rankingHistory, interviewDocuments, addDocument,
+  vacancyAudit, type Application, type Item, type Vacancy, type VacancyRow,
 } from "../data/recruitment";
-import { combine, NEEDS_REASON, rank, rubricProblems, stageRefusal, STATUSES, VACANCY_ACTIONS, VACANCY_TARGET, type Access, type AppStatus, type Competency } from "../recruitment";
-import { recruitmentPolicy, scoreAttempt } from "../recruitment-ai";
-import { teachingOptions, tellApplicant } from "./careers";
+import { CATEGORIES, combine, NEEDS_REASON, parseJson, rubricProblems, stageRefusal, STAFF_LABEL, STATUSES, VACANCY_ACTIONS, VACANCY_TARGET, type Access, type AppStatus, type Competency } from "../recruitment";
+import { NOTIFICATION_KINDS, recruitmentPolicy, scoreAttempt } from "../recruitment-ai";
+import { RECRUIT_MAX_MB, RECRUIT_TYPES, teachingOptions, tellApplicant } from "./careers";
+import { readCapped } from "./coursework";
+import { checkContent, checkUpload } from "../upload-rules";
+import { runModel } from "../ai-client";
+import { Repo } from "../../repo";
 
 const A = ["admin"] as const;
 const INVITE_HOURS = 72;
@@ -98,7 +103,11 @@ route("PUT", "/api/app/recruitment/policy", [...A], async (c) => {
   const cap = ch.int(b.aiDailyCap, 0, 2000, "Daily AI scoring cap");
   ch.done();
   await requireStrongAuth(c, "recruitment.policy");
-  const p = { includeDrafts: b.includeDrafts === true, aiDailyCap: cap, assessmentReminders: b.assessmentReminders === true };
+  // emailEnabled: recruitment emails to applicants go out only once the Owner switches them on (after confirming the
+  // email service works); each kind of message can also be switched off on its own.
+  const given = (b.notifications ?? {}) as Record<string, unknown>;
+  const p = { includeDrafts: b.includeDrafts === true, aiDailyCap: cap, assessmentReminders: b.assessmentReminders === true, emailEnabled: b.emailEnabled === true,
+    notifications: Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, given[k] !== false])) };
   await putSetting(c.db, "recruitment_policy", p, c.user.id, nowIso());
   await c.audit("recruitment.policy_changed", "setting", "recruitment_policy", p);
   return ok({ policy: p });
@@ -118,6 +127,7 @@ async function vacancyFields(c: Ctx, b: Record<string, unknown>) {
   const ch = new Checker();
   const f = {
     title: ch.req(b.title, "Job title", 120), kind: ch.oneOf(b.kind, ["instructor", "staff"] as const, "a vacancy type"),
+    category: b.category === undefined ? "general" : ch.oneOf(b.category, CATEGORIES, "a job category"),
     employment_type: ch.oneOf(b.employmentType, ["full_time", "part_time", "contract", "internship", "volunteer"] as const, "an employment type"),
     work_arrangement: ch.oneOf(b.workArrangement, ["remote", "hybrid", "on_site"] as const, "a work arrangement"), location: ch.opt(b.location, 120),
     experience_level: ch.oneOf(b.experienceLevel, ["entry", "mid", "senior", "lead"] as const, "an experience level"), summary: ch.req(b.summary, "Short description", 400),
@@ -143,7 +153,7 @@ const vacancyView = (v: VacancyRow) => ({ ...v, responsibilities: parseJsonCol<s
 route("GET", "/api/app/recruitment/vacancies", [...A], async (c) => {
   const a = await need(c, "manager", "reviewer");
   const ids = await scopeOf(c, a);
-  return ok({ vacancies: (await listVacancies(c.db)).filter((v) => !ids || ids.includes(v.id)).map(vacancyView) });
+  return ok({ vacancies: (await listVacancies(c.db, c.url.searchParams.get("archived") === "1")).filter((v) => !ids || ids.includes(v.id)).map(vacancyView) });
 });
 route("POST", "/api/app/recruitment/vacancies", [...A], async (c) => {
   await need(c, "manager");
@@ -152,7 +162,7 @@ route("POST", "/api/app/recruitment/vacancies", [...A], async (c) => {
   const at = nowIso();
   let slug = slugify(f.title);
   if (await vacancyBySlug(c.db, slug)) slug = `${slug}-${b64u(4).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
-  const v: Vacancy = { id: crypto.randomUUID(), slug, ...f, compensation_approved: 0, status: "draft", version: 1, created_by: c.user.id, created_at: at, updated_by: c.user.id, updated_at: at, published_at: null };
+  const v: Vacancy = { id: crypto.randomUUID(), slug, ...f, compensation_approved: 0, status: "draft", version: 1, created_by: c.user.id, created_at: at, updated_by: c.user.id, updated_at: at, published_at: null, duplicated_from: null };
   await createVacancy(c.db, v);
   await addTeam(c.db, v.id, c.user.id, c.user.id, at);
   if (programmes) await setVacancyProgrammes(c.db, v.id, programmes);
@@ -169,7 +179,7 @@ route("GET", "/api/app/recruitment/vacancies/:id", [...A], async (c) => {
 route("PATCH", "/api/app/recruitment/vacancies/:id", [...A], async (c) => {
   const a = await need(c, "manager");
   const v = await vacancyFor(c, c.params.id, a);
-  if (v.status === "closed") throw new ApiError(409, "closed", "Reopen the vacancy before editing it.");
+  if (v.status === "closed" || v.status === "archived") throw new ApiError(409, "closed", "Reopen the vacancy before editing it.");
   const b = await c.body();
   const { f, programmes } = await vacancyFields(c, b);
   // Approving pay wording for public display is the Owner's decision (D-R9); any change to it withdraws the approval.
@@ -197,7 +207,7 @@ route("POST", "/api/app/recruitment/vacancies/:id/status", [...A], async (c) => 
     if (v.closes_at && Date.parse(v.closes_at) <= Date.now()) problems.push("set a closing date in the future");
     if (problems.length) throw new ApiError(400, "not_ready", `Before publishing, ${problems.join(", ")}.`);
   } else if (!reason) throw new ApiError(400, "invalid", "Reason is required.");
-  if (!(await moveVacancy(c.db, v.id, VACANCY_ACTIONS[action], VACANCY_TARGET[action], c.user.id, nowIso()))) throw new ApiError(409, "changed", `A ${v.status} vacancy cannot be ${action === "reopen" ? "reopened" : `${action}d`}.`);
+  if (!(await moveVacancy(c.db, v.id, VACANCY_ACTIONS[action], VACANCY_TARGET[action], c.user.id, nowIso()))) throw new ApiError(409, "changed", `A ${v.status} vacancy cannot be ${action === "reopen" ? "reopened" : action === "archive" ? "archived" : `${action}d`}.`);
   await c.audit(`recruitment.vacancy_${action}`, "vacancy", v.id, { from: v.status, to: VACANCY_TARGET[action], reason });
   return ok({ vacancy: vacancyView((await getVacancy(c.db, v.id))!) });
 });
@@ -212,6 +222,40 @@ route("PUT", "/api/app/recruitment/vacancies/:id/team", [...A], async (c) => {
   await addTeam(c.db, v.id, uid, c.user.id, at);
   await c.audit("recruitment.team_added", "vacancy", v.id, { user: uid });
   return ok({ team: await teamOf(c.db, v.id) });
+});
+
+// A new DRAFT copied from an earlier vacancy (any status, archived included): its details, programmes and its latest
+// assessment as a draft version 1. Nothing is published; dates and pay approval are not copied.
+route("POST", "/api/app/recruitment/vacancies/:id/duplicate", [...A], async (c) => {
+  const a = await need(c, "manager");
+  const src = await vacancyFor(c, c.params.id, a);
+  const at = nowIso();
+  const title = `${src.title} (copy)`.slice(0, 120);
+  let slug = slugify(title);
+  if (await vacancyBySlug(c.db, slug)) slug = `${slug}-${b64u(4).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
+  const { department_name: _d, applications: _n, ...base } = src; void _d; void _n;
+  const v: Vacancy = { ...base, id: crypto.randomUUID(), slug, title, opens_at: null, closes_at: null, compensation_approved: 0, status: "draft", version: 1, created_by: c.user.id, created_at: at,
+    updated_by: c.user.id, updated_at: at, published_at: null, duplicated_from: src.id };
+  await createVacancy(c.db, v);
+  await addTeam(c.db, v.id, c.user.id, c.user.id, at);
+  const progs = await vacancyProgrammes(c.db, src.id);
+  if (progs.length) await setVacancyProgrammes(c.db, v.id, progs.map((p) => ({ slug: p.programme_slug, name: p.name_snapshot })));
+  const from = (await activeAssessment(c.db, src.id)) ?? (await assessmentsFor(c.db, src.id))[0] ?? null;
+  if (from) {
+    const id = crypto.randomUUID();
+    await createAssessment(c.db, { id, vacancy_id: v.id, version: 1, status: "draft", objectives: from.objectives, time_limit_min: from.time_limit_min, pass_mark: from.pass_mark, opens_at: null, closes_at: null,
+      rubric_json: from.rubric_json, rubric_version: 1, created_by: c.user.id, created_at: at, updated_at: at, activated_at: null, activated_by: null });
+    await saveDraft(c.db, { id, objectives: from.objectives, time_limit_min: from.time_limit_min, pass_mark: from.pass_mark, opens_at: null, closes_at: null, rubric_json: from.rubric_json, updated_at: at },
+      (await itemsOf(c.db, from.id)).map((i) => ({ ...i, id: crypto.randomUUID(), assessment_id: id })));
+  }
+  await c.audit("recruitment.vacancy_duplicated", "vacancy", v.id, { from: src.id, assessmentCopied: !!from });
+  return ok({ vacancy: vacancyView((await getVacancy(c.db, v.id))!) }, 201);
+});
+// The vacancy's audit history (who created, changed, published, paused, closed, archived or duplicated it, and when).
+route("GET", "/api/app/recruitment/vacancies/:id/history", [...A], async (c) => {
+  const a = await need(c, "manager", "reviewer");
+  const v = await vacancyFor(c, c.params.id, a);
+  return ok({ history: (await vacancyAudit(c.db, v.id)).map((h) => ({ ...h, detail: parseJsonCol(h.detail, {}) })) });
 });
 
 // ---------- assessments (versioned per vacancy; an active version never changes) ----------
@@ -269,6 +313,35 @@ route("POST", "/api/app/recruitment/assessments/:id/activate", [...A], async (c)
   return ok({});
 });
 
+// AI-drafted questions for a DRAFT assessment, from the vacancy's own description, skills and rubric. The suggestions
+// are returned to the manager to edit, keep or discard; nothing is saved and nothing reaches applicants until a person
+// saves and activates the version. Counts against the daily AI cap.
+const DRAFT_RULES = `You draft assessment questions for ONE job vacancy at Skill Mountain Academy, an online skills institution.
+Use only the vacancy details given as data. Questions must test job-relevant knowledge and practical judgement for this role, never personal characteristics, and must be answerable in writing.
+Reply with ONE JSON object and nothing else: {"items": [{"kind": "written" | "scenario" | "practical" | "short", "competency": "<one of the given competency keys>", "prompt": "<the question>", "guide": "<what a strong answer shows>", "maxPoints": <integer 5 to 20>}]} with 3 to 6 items.`;
+route("POST", "/api/app/recruitment/assessments/:id/draft-questions", [...A], async (c) => {
+  const a = await need(c, "manager");
+  const x = await assessmentFor(c, c.params.id, a);
+  if (x.status !== "draft") throw new ApiError(409, "locked", "Questions can be drafted only for a draft version.");
+  if (!c.env.AI) throw new ApiError(503, "ai_unavailable", "AI drafting is not available. Write the questions yourself or start from a template.");
+  const policy = await recruitmentPolicy(c.db);
+  if (!policy.aiDailyCap || !(await new Repo(c.db).hit(`recruit-ai:${nowIso().slice(0, 10)}`, policy.aiDailyCap, 86400))) throw new ApiError(429, "ai_cap", "Today's AI allowance for recruitment is used up. Try again tomorrow.");
+  const v = (await getVacancy(c.db, x.vacancy_id))!;
+  const rubric = parseJsonCol<Competency[]>(x.rubric_json, []);
+  if (!rubric.length) throw new ApiError(400, "no_rubric", "Add the competencies and their weights first, so questions can be drafted for each.");
+  const data = { title: v.title, kind: v.kind, level: v.experience_level, summary: v.summary, description: (v.description ?? "").slice(0, 2000), responsibilities: parseJsonCol(v.responsibilities_json, []),
+    skillsRequired: parseJsonCol(v.skills_required_json, []), programmes: (await vacancyProgrammes(c.db, v.id)).map((p) => p.name_snapshot), competencies: rubric.map((r) => ({ key: r.key, label: r.label, weight: r.weight })) };
+  const reply = await runModel(c.env, [{ role: "system", content: DRAFT_RULES }, { role: "user", content: JSON.stringify(data) }], 1200).catch(() => null);
+  const j = reply ? parseJson(reply) : null;
+  const keys = new Set(rubric.map((r) => r.key));
+  const items = (Array.isArray(j?.items) ? (j!.items as Record<string, unknown>[]) : []).slice(0, 8).map((i) => ({
+    kind: ["written", "scenario", "practical", "short"].includes(String(i.kind)) ? String(i.kind) : "written", competency: keys.has(String(i.competency)) ? String(i.competency) : rubric[0].key,
+    prompt: text(i.prompt, 1500), guide: text(i.guide, 1000), maxPoints: Math.max(5, Math.min(20, Math.round(Number(i.maxPoints) || 10))) })).filter((i) => i.prompt.length >= 15);
+  await c.audit("recruitment.questions_drafted", "assessment", x.id, { suggestions: items.length });
+  if (!items.length) throw new ApiError(502, "ai_unreadable", "The AI could not draft usable questions this time. Try again, or write them yourself.");
+  return ok({ items, note: "AI-drafted suggestions. Review and edit every question before saving; nothing is used until you save and activate this version." });
+});
+
 // Ranking: ONE vacancy and ONE assessment version at a time (never across roles). Decision support only.
 route("GET", "/api/app/recruitment/vacancies/:id/rankings", [...A], async (c) => {
   const a = await need(c, "manager", "reviewer");
@@ -276,15 +349,31 @@ route("GET", "/api/app/recruitment/vacancies/:id/rankings", [...A], async (c) =>
   const chosen = c.url.searchParams.get("assessment");
   const x = chosen ? await getAssessment(c.db, chosen) : (await activeAssessment(c.db, v.id)) ?? (await assessmentsFor(c.db, v.id))[0] ?? null;
   if (!x || x.vacancy_id !== v.id) return ok({ assessment: null, rows: [] });
-  const rubric = parseJsonCol<Competency[]>(x.rubric_json, []);
-  const all = await scoredFor(c.db, v.id, x.id);
   // Uncertain evaluations (flagged, or incomplete) are listed for human review and ranked only once a person has
-  // reviewed them (a human score row clears the flag).
-  const rows = all.filter((r) => r.overall !== null && !r.needs_review).map((r) => ({ id: r.id, ref: r.ref, name: r.full_name, status: r.status, completedAt: r.submitted_at,
-    overall: r.overall!, competencies: parseJsonCol<Record<string, number | null>>(r.competencies_json, {}), source: r.source }));
-  return ok({ assessment: { id: x.id, version: x.version, rubric, passMark: x.pass_mark }, rows: rank(rows, rubric),
-    awaitingReview: all.filter((r) => r.overall === null || r.needs_review).map((r) => ({ id: r.id, ref: r.ref, name: r.full_name, status: r.status, overall: r.overall })),
+  // reviewed them (a human score row clears the flag). Filters narrow what is SHOWN; ranks stay those of the full
+  // ranking, so a filtered view never renumbers candidates.
+  const { rubric, rows, awaitingReview } = await computeRanking(c.db, v.id, x);
+  const q = c.url.searchParams;
+  const minYears = q.get("minYears") ? Number(q.get("minYears")) : null;
+  const shown = rows.filter((r) => (!q.get("stage") || r.status === q.get("stage")) && (!q.get("programme") || r.programmes.includes(q.get("programme")!))
+    && (minYears === null || (r.years ?? 0) >= minYears) && (!q.get("interview") || (q.get("interview") === "none" ? !r.interview : r.interview === q.get("interview")))
+    && (!q.get("from") || (r.appliedAt ?? "") >= q.get("from")!) && (!q.get("to") || (r.appliedAt ?? "") < q.get("to")!));
+  const sort = q.get("sort");
+  if (sort === "lowest") shown.reverse();
+  else if (sort === "experience") shown.sort((a, b) => (b.years ?? -1) - (a.years ?? -1));
+  else if (sort === "applied") shown.sort((a, b) => (a.appliedAt ?? "").localeCompare(b.appliedAt ?? ""));
+  return ok({ assessment: { id: x.id, version: x.version, rubric, passMark: x.pass_mark }, rows: shown, total: rows.length, awaitingReview,
     method: "Overall score, then each competency from the highest weight down; candidates equal on every figure share a rank (tied). Flagged evaluations are ranked after human review." });
+});
+
+// Earlier rankings for this vacancy and version (append-only snapshots, newest first) for audit.
+route("GET", "/api/app/recruitment/vacancies/:id/rankings/history", [...A], async (c) => {
+  const a = await need(c, "manager", "reviewer");
+  const v = await vacancyFor(c, c.params.id, a);
+  const chosen = c.url.searchParams.get("assessment");
+  const x = chosen ? await getAssessment(c.db, chosen) : (await activeAssessment(c.db, v.id)) ?? (await assessmentsFor(c.db, v.id))[0] ?? null;
+  if (!x || x.vacancy_id !== v.id) return ok({ snapshots: [] });
+  return ok({ snapshots: (await rankingHistory(c.db, v.id, x.id)).map((r) => ({ ...r, rows: parseJsonCol(r.rows_json, {}) })) });
 });
 
 // ---------- applications ----------
@@ -295,7 +384,8 @@ route("GET", "/api/app/recruitment/applications", [...A], async (c) => {
   const { limit, offset } = page(c.url, 100);
   const vacancy = q.get("vacancy");
   if (vacancy === "general" && !a.owner && a.role !== "manager") throw forbidden();
-  const r = await listApplications(c.db, { vacancyIds: vacancy === "general" ? null : ids, vacancy, status: q.get("status"), q: text(q.get("q"), 80) || null, country: q.get("country"), limit, offset });
+  const r = await listApplications(c.db, { vacancyIds: vacancy === "general" ? null : ids, vacancy, status: q.get("status"), q: text(q.get("q"), 80) || null, country: q.get("country"),
+    programme: q.get("programme"), assessment: q.get("assessment"), sort: q.get("sort"), limit, offset });
   return ok({ applications: r.rows, total: r.total, limit, offset });
 });
 route("GET", "/api/app/recruitment/applications/:id", [...A], async (c) => {
@@ -308,13 +398,16 @@ route("GET", "/api/app/recruitment/applications/:id", [...A], async (c) => {
     application: { ...app, skills: parseJsonCol<string[]>(app.skills_json, []), consent: parseJsonCol(app.consent_json, null) },
     applicant: p && { id: p.id, fullName: p.full_name, email: p.email, phone: p.phone, country: p.country, city: p.city, links: parseJsonCol(p.links_json, {}), anonymised: !!p.anonymised_at },
     vacancy: v && { id: v.id, title: v.title, kind: v.kind, slug: v.slug },
+    stageLabels: STAFF_LABEL,
     programmes: await programmesOf(c.db, app.id), documents: (await documentsOf(c.db, app.id)).map((d) => ({ id: d.id, kind: d.kind, name: d.file_name, size: d.size, uploadedAt: d.uploaded_at })),
     attempt: t, assessment: asm && { id: asm.id, version: asm.version, rubric: parseJsonCol<Competency[]>(asm.rubric_json, []), passMark: asm.pass_mark, items: (await itemsOf(c.db, asm.id)).map((i) => ({ id: i.id, kind: i.kind, competency: i.competency, prompt: i.prompt, maxPoints: i.max_points })) },
     responses: t ? Object.fromEntries((await responsesOf(c.db, t.id)).map((r) => [r.item_id, r.answer])) : {},
     scores: t ? (await scoresOf(c.db, t.id)).map((s) => ({ ...s, competencies: parseJsonCol(s.competencies_json, {}), items: parseJsonCol(s.items_json, []), strengths: parseJsonCol(s.strengths_json, []), gaps: parseJsonCol(s.gaps_json, []),
       interviewQuestions: parseJsonCol(s.interview_questions_json, []), reviewReasons: parseJsonCol(s.review_reasons_json, []) })) : [],
     history: await stageHistory(c.db, app.id), notes: await notesOf(c.db, app.id), reviews: await reviewsOf(c.db, app.id),
-    interviews: await Promise.all(ivs.map(async (i) => ({ ...i, proposedSlots: parseJsonCol(i.proposed_slots_json, []), panel: await panelOf(c.db, i.id), evaluations: (await evaluationsOf(c.db, i.id)).map((e) => ({ ...e, scores: parseJsonCol(e.scores_json, {}) })) }))),
+    interviews: await Promise.all(ivs.map(async (i) => ({ ...i, proposedSlots: parseJsonCol(i.proposed_slots_json, []), questions: parseJsonCol(i.questions_json, []), panel: await panelOf(c.db, i.id),
+      documents: (await interviewDocuments(c.db, i.id)).map((d) => ({ id: d.id, name: d.file_name, size: d.size, uploadedAt: d.uploaded_at })),
+      evaluations: (await evaluationsOf(c.db, i.id)).map((e) => ({ ...e, scores: parseJsonCol(e.scores_json, {}) })) }))),
     decision: await decisionFor(c.db, app.id), access: a,
   });
 });
@@ -331,13 +424,17 @@ async function tellStage(c: Ctx, app: Application, to: string) {
   const p = await getApplicant(c.db, app.applicant_id);
   if (!p || p.anonymised_at) return;
   const greet = `Dear ${esc((p.full_name ?? "").split(" ")[0] || "applicant")}`;
+  const why = (await stageHistory(c.db, app.id)).filter((h) => h.to_status === to).pop()?.reason ?? "";
   const msg: Record<string, [string, string]> = {
+    shortlisted: ["You have been shortlisted", `<p>Good news: application <b>${esc(app.ref)}</b> has been shortlisted. We will contact you about the next step shortly.</p>`],
+    info_requested: ["More information needed", `<p>To continue reviewing application <b>${esc(app.ref)}</b>, we need some more information from you:</p><p>${esc(why)}</p><p>Open your application from the careers page, add the information and press "Send the information".</p>`],
     not_selected: ["Update on your application", `<p>Thank you for your interest in Skill Mountain Academy. After careful review by our team, we will not be progressing application <b>${esc(app.ref)}</b> further. We appreciate the time you gave us.</p>`],
     closed: ["Application closed", `<p>Application <b>${esc(app.ref)}</b> has been closed. Thank you for your interest in Skill Mountain Academy.</p>`],
     offer_accepted: ["Welcome to Skill Mountain Academy", `<p>Thank you for accepting. Your onboarding continues through the staff invitation you received.</p>`],
   };
   const m = msg[to];
-  if (m) c.exec.waitUntil(tellApplicant(c, p.email, app.id, to === "offer_accepted" ? "status_update" : to === "closed" ? "application_closed" : "status_update", m[0], letter(m[0], greet, m[1], "notification")));
+  // The kind matches the Owner's per-message switches (NOTIFICATION_KINDS).
+  if (m) c.exec.waitUntil(tellApplicant(c, p.email, app.id, to, m[0], letter(m[0], greet, m[1], "notification")));
 }
 route("POST", "/api/app/recruitment/applications/:id/stage", [...A], async (c) => {
   const a = await need(c, "manager", "reviewer");
@@ -389,8 +486,23 @@ route("POST", "/api/app/recruitment/applications/:id/override", [...A], async (c
   await addScore(c.db, { ...prev, id, source: "human", model: null, prompt_version: null, overall, competencies_json: JSON.stringify(competencies), needs_review: overall === null ? 1 : 0,
     review_reasons_json: overall === null ? JSON.stringify(["incomplete_score"]) : "[]", supersedes_id: prev.id, override_reason: reason, created_by: c.user.id, created_at: at });
   await setScoreStatus(c.db, t.id, overall === null ? "needs_review" : "scored");
+  await snapshotRanking(c.db, app.id, asm.id, `Score corrected for ${app.ref}: ${reason}`.slice(0, 500), c.user.id).catch(() => undefined);
   await c.audit("recruitment.score_overridden", "application", app.id, { from: { overall: prev.overall, competencies: parseJsonCol(prev.competencies_json, {}), score: prev.id }, to: { overall, competencies, score: id }, reason });
   return ok({ overall });
+});
+// Reasonable accommodation: extra assessment time for this applicant, granted by a person before the attempt starts.
+route("POST", "/api/app/recruitment/applications/:id/accommodation", [...A], async (c) => {
+  const a = await need(c, "manager", "reviewer");
+  const app = await applicationFor(c, c.params.id, a);
+  const b = await c.body();
+  const ch = new Checker();
+  const minutes = ch.int(b.extraMinutes, 0, 240, "Extra minutes");
+  const reason = ch.req(b.reason, "Reason", 500);
+  ch.done();
+  if (await attemptFor(c.db, app.id)) throw new ApiError(409, "started", "The assessment has already started; extra time can be granted only before it starts.");
+  await updateApplication(c.db, app.id, { extra_minutes: minutes, updated_at: nowIso() });
+  await c.audit("recruitment.accommodation_granted", "application", app.id, { extraMinutes: minutes, reason });
+  return ok({ extraMinutes: minutes });
 });
 route("POST", "/api/app/recruitment/applications/:id/rescore", [...A], async (c) => {
   const a = await need(c, "manager");
@@ -434,7 +546,7 @@ route("POST", "/api/app/recruitment/applications/:id/interviews", [...A], async 
   const at = nowIso();
   const id = crypto.randomUUID();
   await createInterview(c.db, { id, application_id: app.id, round, status: scheduled ? "scheduled" : "proposed", proposed_slots_json: JSON.stringify(slots), scheduled_at: scheduled, duration_min: duration,
-    location: text(b.location, 300) || null, outcome: null, created_by: c.user.id, created_at: at, updated_at: at }, panel);
+    location: text(b.location, 300) || null, outcome: null, questions_json: JSON.stringify(list(b.questions, 20, 600)), created_by: c.user.id, created_at: at, updated_at: at }, panel);
   const to = scheduled ? "interview_scheduled" : "interview_invited";
   if (app.status !== to && ["shortlisted", "interview_invited"].includes(app.status)) await moveApplication(c.db, app.id, app.status, to, c.user.id, `Interview: ${round}`, at);
   await c.audit("recruitment.interview_created", "application", app.id, { interview: id, round, scheduled, panel });
@@ -463,7 +575,8 @@ route("PATCH", "/api/app/recruitment/interviews/:id", [...A], async (c) => {
   const status = b.status === undefined ? (scheduled ? "scheduled" : i.status) : ch.oneOf(b.status, ["proposed", "scheduled", "completed", "cancelled"] as const, "an interview status");
   ch.done();
   if (b.panel !== undefined) await setPanel(c.db, i.id, await panelIds(c, b.panel));
-  await updateInterview(c.db, i.id, { scheduled_at: scheduled, status, location: b.location === undefined ? i.location : text(b.location, 300) || null, outcome: b.outcome === undefined ? i.outcome : text(b.outcome, 2000) || null, updated_at: nowIso() });
+  await updateInterview(c.db, i.id, { scheduled_at: scheduled, status, location: b.location === undefined ? i.location : text(b.location, 300) || null, outcome: b.outcome === undefined ? i.outcome : text(b.outcome, 2000) || null,
+    questions_json: b.questions === undefined ? i.questions_json : JSON.stringify(list(b.questions, 20, 600)), updated_at: nowIso() });
   const at = nowIso();
   if (status === "scheduled" && ["shortlisted", "interview_invited"].includes(app.status)) await moveApplication(c.db, app.id, app.status, "interview_scheduled", c.user.id, `Interview scheduled: ${i.round}`, at);
   if (status === "completed" && app.status === "interview_scheduled") await moveApplication(c.db, app.id, app.status, "interview_completed", c.user.id, `Interview completed: ${i.round}`, at);
@@ -481,12 +594,40 @@ route("GET", "/api/app/recruitment/interviews/:id", ["admin", "instructor"], asy
   const [p, v, t] = await Promise.all([getApplicant(c.db, app.applicant_id), app.vacancy_id ? getVacancy(c.db, app.vacancy_id) : null, attemptFor(c.db, app.id)]);
   const s = t ? await latestScore(c.db, t.id) : null;
   const evals = await evaluationsOf(c.db, i.id);
-  return ok({ interview: { ...i, proposedSlots: parseJsonCol(i.proposed_slots_json, []), panel: await panelOf(c.db, i.id) },
+  return ok({ interview: { ...i, proposedSlots: parseJsonCol(i.proposed_slots_json, []), questions: parseJsonCol(i.questions_json, []), panel: await panelOf(c.db, i.id),
+      documents: (await interviewDocuments(c.db, i.id)).map((d) => ({ id: d.id, name: d.file_name, size: d.size, uploadedAt: d.uploaded_at })) },
     candidate: { name: p?.full_name ?? null, ref: app.ref, vacancy: v?.title ?? "General application", experience: app.experience, education: app.education, skills: parseJsonCol(app.skills_json, []), motivation: app.motivation,
       programmes: await programmesOf(c.db, app.id) },
     assessment: s && { overall: s.overall, competencies: parseJsonCol(s.competencies_json, {}), summary: s.summary, strengths: parseJsonCol(s.strengths_json, []), gaps: parseJsonCol(s.gaps_json, []),
       interviewQuestions: parseJsonCol(s.interview_questions_json, []), source: s.source },
     myEvaluation: evals.find((e) => e.evaluator_id === c.user.id) ?? null, evaluations: team ? evals : undefined, criteria: CRITERIA });
+});
+// Interview evaluation documents (for example a scored rubric or a demonstration record), uploaded by the team or a
+// panel member. Private storage; served only to the team and the panel, every download audited.
+route("PUT", "/api/app/recruitment/interviews/:id/documents", ["admin", "instructor"], async (c) => {
+  const { i, app } = await interviewAccess(c, c.params.id);
+  if (!c.env.BUCKET) throw new ApiError(503, "not_configured", "Document storage is not available yet.");
+  if ((await interviewDocuments(c.db, i.id)).length >= 10) throw new ApiError(409, "too_many", "An interview can have up to 10 documents.");
+  const chk = checkUpload(c.url.searchParams.get("name") || "", Number(c.req.headers.get("content-length") || 0), RECRUIT_TYPES, RECRUIT_MAX_MB);
+  if (!chk.ok) { await c.req.body?.cancel().catch(() => undefined); throw new ApiError(chk.status, chk.code, chk.message); }
+  if (!c.req.body) throw new ApiError(400, "empty", "The file is empty.");
+  const bytes = await readCapped(c.req.body, RECRUIT_MAX_MB * 1024 * 1024);
+  if (!bytes) throw new ApiError(413, "too_large", `Files can be up to ${RECRUIT_MAX_MB} MB.`);
+  const content = checkContent(chk.name.split(".").pop()!.toLowerCase(), bytes);
+  if (!content.ok) throw new ApiError(400, "file_content", content.message);
+  const id = crypto.randomUUID();
+  const key = `recruitment/${app.id}/interviews/${i.id}/${id}`;
+  await c.env.BUCKET.put(key, bytes, { httpMetadata: { contentType: chk.type }, customMetadata: { name: chk.name } });
+  await addDocument(c.db, { id, application_id: app.id, interview_id: i.id, kind: "interview_evaluation", file_key: key, file_name: chk.name, content_type: chk.type, size: bytes.byteLength, uploaded_by: c.user.id, uploaded_at: nowIso() });
+  await c.audit("recruitment.interview_document_added", "application", app.id, { interview: i.id, document: id });
+  return ok({ document: { id, name: chk.name, size: bytes.byteLength } }, 201);
+});
+route("GET", "/api/app/recruitment/interviews/:id/documents/:docId", ["admin", "instructor"], async (c) => {
+  const { i, app } = await interviewAccess(c, c.params.id);
+  const d = await getDocument(c.db, c.params.docId);
+  if (!d || d.interview_id !== i.id) throw notFound("That document");
+  await c.audit("recruitment.document_viewed", "application", app.id, { document: d.id, kind: d.kind, interview: i.id });
+  return sendFile(c, d.file_key, d.file_name);
 });
 export const CRITERIA = ["Role knowledge", "Practical problem-solving", "Communication", "Professional judgement", "Fit with the role's responsibilities"];
 route("POST", "/api/app/recruitment/interviews/:id/evaluation", ["admin", "instructor"], async (c) => {
@@ -522,6 +663,8 @@ route("POST", "/api/app/recruitment/applications/:id/hire", [...A], async (c) =>
   if (existing && existing.status !== "rejected") throw new ApiError(409, "exists", "A hiring decision already exists for this application.");
   if (existing) throw new ApiError(409, "exists", "A hiring decision was already made for this application.");
   await createDecision(c.db, d);
+  // "Offer prepared": the candidate waits for the Owner's decision (the stage remembers where they were).
+  await moveApplication(c.db, app.id, app.status, "offer_prepared", c.user.id, `Recommended for hire: ${d.job_title}`, d.recommended_at);
   await c.audit("recruitment.hire_recommended", "application", app.id, { decision: d.id, jobTitle: d.job_title, accountRole, adminRole, department: d.department_slug, startDate: d.start_date });
   return ok({ decision: d }, 201);
 });
@@ -536,6 +679,7 @@ route("POST", "/api/app/recruitment/decisions/:id/decide", [...A], async (c) => 
   const at = nowIso();
   if (b.approve !== true) {
     await rejectDecision(c.db, pend.id, c.user.id, comment, at);
+    await moveApplication(c.db, pend.application_id, "offer_prepared", "final_review", c.user.id, `Hiring decision not approved${comment ? `: ${comment}` : ""}`, at);
     await c.audit("recruitment.hire_rejected", "application", pend.application_id, { decision: pend.id, comment });
     return ok({ status: "rejected" });
   }
@@ -567,7 +711,9 @@ route("GET", "/api/app/recruitment/reports", [...A], async (c) => {
   const t = r.totals ?? {};
   const rate = (x: number | null | undefined, y: number | null | undefined) => (y ? Math.round(((x ?? 0) / y) * 1000) / 10 : null);
   return ok({ ...r, activeVacancies: a.owner ? await activeVacancyCount(c.db, nowIso()) : null,
-    rates: { assessmentCompletion: rate(t.assessments_completed as number, t.with_assessment as number), shortlist: rate(t.shortlisted as number, t.applications as number), offer: rate(t.offers as number, t.applications as number), hire: rate(t.hires as number, t.applications as number) },
+    rates: { assessmentCompletion: rate(t.assessments_completed as number, t.with_assessment as number), shortlist: rate(t.ever_shortlisted as number, t.applications as number),
+      interviewConversion: rate(t.interviewed as number, t.ever_shortlisted as number), offer: rate(t.offers as number, t.applications as number),
+      offerAcceptance: rate(t.offers_accepted as number, ((t.offers_accepted as number) ?? 0) + ((t.offers_declined as number) ?? 0)), hire: rate(t.hires as number, t.applications as number) },
     bottlenecks: await stuck(c.db, ids, new Date(Date.now() - 7 * 86400_000).toISOString()) });
 });
 route("GET", "/api/app/recruitment/reports/export", [...A], async (c) => {
@@ -576,7 +722,7 @@ route("GET", "/api/app/recruitment/reports/export", [...A], async (c) => {
   const q = c.url.searchParams;
   const r = await listApplications(c.db, { vacancyIds: await scopeOf(c, a), vacancy: q.get("vacancy"), status: q.get("status"), country: q.get("country"), q: null, limit: 5000, offset: 0 });
   const cell = (v: unknown) => { const s = String(v ?? ""); return /^[=+\-@]/.test(s) ? `"'${s.replace(/"/g, '""')}"` : `"${s.replace(/"/g, '""')}"`; };
-  const csv = ["Reference,Name,Country,Vacancy,Stage,Submitted,Overall score,Score status", ...r.rows.map((x) => [x.ref, x.full_name, x.country, x.title ?? "General", x.status, x.submitted_at, x.overall, x.score_status].map(cell).join(","))].join("\r\n");
+  const csv = ["Reference,Name,Country,Vacancy,Stage,Submitted,Overall score,Score status", ...r.rows.map((x) => [x.ref, x.full_name, x.country, x.title ?? "General", STAFF_LABEL[x.status as AppStatus] ?? x.status, x.submitted_at, x.overall, x.score_status].map(cell).join(","))].join("\r\n");
   await c.audit("recruitment.exported", "report", "applications", { rows: r.rows.length });
   return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="sma-recruitment-${nowIso().slice(0, 10)}.csv"`, "cache-control": "no-store" } });
 });

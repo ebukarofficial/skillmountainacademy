@@ -115,7 +115,9 @@ const TABLE: [string, string, Area][] = [
   ["POST", "/api/app/recruitment/reviews/:id/resolve", "recruitment"], ["POST", "/api/app/recruitment/applications/:id/interviews", "recruitment"], ["PATCH", "/api/app/recruitment/interviews/:id", "recruitment"], ["GET", "/api/app/recruitment/my-interviews", "recruitment"],
   ["GET", "/api/app/recruitment/interviews/:id", "recruitment"], ["POST", "/api/app/recruitment/interviews/:id/evaluation", "recruitment"], ["POST", "/api/app/recruitment/applications/:id/hire", "recruitment"], ["GET", "/api/app/recruitment/decisions", "recruitment"],
   ["POST", "/api/app/recruitment/decisions/:id/decide", "recruitment"], ["GET", "/api/app/recruitment/reports", "recruitment"], ["GET", "/api/app/recruitment/reports/export", "recruitment"], ["GET", "/api/app/recruitment/outbox", "recruitment"],
-  ["POST", "/api/app/recruitment/applicants/:id/anonymise", "recruitment"],
+  ["POST", "/api/app/recruitment/applicants/:id/anonymise", "recruitment"], ["POST", "/api/app/recruitment/vacancies/:id/duplicate", "recruitment"], ["GET", "/api/app/recruitment/vacancies/:id/history", "recruitment"],
+  ["POST", "/api/app/recruitment/assessments/:id/draft-questions", "recruitment"], ["GET", "/api/app/recruitment/vacancies/:id/rankings/history", "recruitment"], ["POST", "/api/app/recruitment/applications/:id/accommodation", "recruitment"],
+  ["PUT", "/api/app/recruitment/interviews/:id/documents", "recruitment"], ["GET", "/api/app/recruitment/interviews/:id/documents/:docId", "recruitment"],
   // Programme catalogue (Stage B). Publishing, pausing and retiring are "catalogue" writes AND, in the handler, need the
   // owner or a Super Administrator the owner has delegated (catalogue policy), from a session that passed the code.
   ["GET", "/api/app/admin/catalogue", "catalogue"],

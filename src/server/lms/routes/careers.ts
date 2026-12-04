@@ -21,7 +21,7 @@ import { notify } from "../notify";
 import {
   activeAssessment, addDocument, addOutbox, addReview, addSession, addToken, applicantByEmail, applicationsOf, attemptFor, catalogueOptions, closeAttempt, consumeToken, createApplicant,
   createApplication, createAttempt, deleteDocument, documentsOf, endSession, findApplication, getAssessment, getVacancy, getDocument, itemsOf, moveApplication, ownApplication, programmesOf,
-  publicVacancies, responsesOf, reviewsOf, saveAnswers, sessionApplicant, setProgrammes, teamOf, updateApplicant, updateApplication, vacancyBySlug, vacancyProgrammes, type Applicant, type Application,
+  publicVacancies, responsesOf, reviewsOf, saveAnswers, sessionApplicant, setProgrammes, stageHistory, statusBefore, teamOf, updateApplicant, updateApplication, vacancyBySlug, vacancyProgrammes, type Applicant, type Application,
   type AppProgramme, type Attempt, type VacancyRow,
 } from "../data/recruitment";
 import { APPLICANT_LABEL, isOpen, newRef, openness, type AppStatus } from "../recruitment";
@@ -38,12 +38,16 @@ const FINAL: string[] = ["withdrawn", "hired", "not_selected", "closed"];
 type P = Parameters<Parameters<typeof publicRoute>[2]>[0];
 
 // One message to one applicant, recorded in the outbox. Links are never stored there (the stored copy is redacted).
+// Every applicant email is individual and recorded. Status emails are sent only once the Owner has switched recruitment
+// emails on (and that kind is not switched off); until then they are recorded as "held". Sign-in links always go out.
 export async function tellApplicant(c: Pick<P, "env" | "db">, to: string, appId: string | null, kind: string, subject: string, html: string, stored = html) {
-  const sent = await sendEmail(c.env, { to, subject, html }).catch(() => false);
-  await addOutbox(c.db, { id: crypto.randomUUID(), application_id: appId, kind, to_email: to, subject, body_html: stored, status: sent ? "sent" : "skipped", created_at: nowIso() }).catch(() => undefined);
+  const policy = await recruitmentPolicy(c.db);
+  const allowed = kind === "access_link" || (policy.emailEnabled && policy.notifications[kind] !== false);
+  const sent = allowed ? await sendEmail(c.env, { to, subject, html }).catch(() => false) : false;
+  await addOutbox(c.db, { id: crypto.randomUUID(), application_id: appId, kind, to_email: to, subject, body_html: stored, status: !allowed ? "held" : sent ? "sent" : "skipped", created_at: nowIso() }).catch(() => undefined);
   return sent;
 }
-const card = (v: VacancyRow) => ({ slug: v.slug, title: v.title, department: v.department_name, kind: v.kind, employmentType: v.employment_type, workArrangement: v.work_arrangement,
+const card = (v: VacancyRow) => ({ slug: v.slug, title: v.title, department: v.department_name, kind: v.kind, category: v.category, employmentType: v.employment_type, workArrangement: v.work_arrangement,
   location: v.location, experienceLevel: v.experience_level, summary: v.summary, opensAt: v.opens_at, closesAt: v.closes_at, positions: v.positions, availability: openness(v) });
 
 async function applicantOf(c: P): Promise<Applicant> {
@@ -69,7 +73,7 @@ publicRoute("GET", "/api/careers/vacancies", async (c) => {
   const all = await publicVacancies(c.db, nowIso());
   const term = (f("q") ?? "").toLowerCase();
   const list = all.filter((v) => (!term || v.title.toLowerCase().includes(term)) && (!f("department") || v.department_slug === f("department")) && (!f("type") || v.employment_type === f("type"))
-    && (!f("arrangement") || v.work_arrangement === f("arrangement")) && (!f("level") || v.experience_level === f("level")));
+    && (!f("arrangement") || v.work_arrangement === f("arrangement")) && (!f("level") || v.experience_level === f("level")) && (!f("category") || v.category === f("category")));
   const departments = [...new Map(all.filter((v) => v.department_slug).map((v) => [v.department_slug!, { slug: v.department_slug!, name: v.department_name ?? v.department_slug! }])).values()];
   return ok({ vacancies: list.map(card), departments, total: all.length });
 });
@@ -109,7 +113,7 @@ publicRoute("POST", "/api/careers/link", async (c) => {
       const token = b64u(32);
       await addToken(c.db, await sha256(`at|${token}`), a.id, at, new Date(Date.now() + LINK_MINUTES * 60_000).toISOString());
       const slug = typeof b.vacancy === "string" && /^[a-z0-9-]{1,80}$/.test(b.vacancy) ? `&v=${b.vacancy}` : "";
-      const link = `${siteUrl(c.env)}/careers/apply/?t=${token}${slug}`;
+      const link = `${siteUrl(c.env)}/career/apply/?t=${token}${slug}`;
       const body = (l: string) => letter("Your secure careers link", "Hello", `<p>Use this link to start or continue your application to Skill Mountain Academy. It works once and expires in ${LINK_MINUTES} minutes.</p>${l}<p style="opacity:.7;font-size:14px">If you did not ask for this, you can ignore this email.</p>`, "notification");
       c.exec.waitUntil(tellApplicant(c, email, null, "access_link", "Your Skill Mountain Academy careers link", body(button(link, "Open my application")), body("<p>[secure link removed from this copy]</p>")));
     }
@@ -136,7 +140,11 @@ publicRoute("POST", "/api/careers/logout", async (c) => {
 // ---------- the applicant's own records ----------
 const appView = (a: Application & { title?: string | null; vacancy_slug?: string | null }) => ({ id: a.id, ref: a.ref, kind: a.kind, title: a.title ?? (a.kind === "general" ? "General expression of interest" : null),
   vacancySlug: a.vacancy_slug ?? null, status: a.status, statusLabel: APPLICANT_LABEL[a.status as AppStatus], submittedAt: a.submitted_at, needsAssessment: a.status === "awaiting_assessment" || a.status === "assessment_in_progress",
-  canWithdraw: !FINAL.includes(a.status) });
+  canWithdraw: !FINAL.includes(a.status), infoRequested: a.status === "info_requested" });
+// The applicant may change their application before submitting it, and again while the team has asked for more
+// information (the request and the resubmission are both recorded in the stage history).
+const editable = (status: string) => status === "started" || status === "info_requested";
+const SOURCES = ["website", "linkedin", "referral", "social_media", "job_board", "event", "other"];
 const profileView = (a: Applicant) => ({ email: a.email, fullName: a.full_name, phone: a.phone, country: a.country, city: a.city, links: parseJsonCol<Record<string, string>>(a.links_json, {}) });
 
 publicRoute("GET", "/api/careers/me", async (c) => {
@@ -154,7 +162,7 @@ publicRoute("PUT", "/api/careers/me/profile", async (c) => {
   const country = ch.req(b.country, "Country", 60);
   const city = ch.req(b.city, "City", 80);
   const links: Record<string, string> = {};
-  for (const k of ["linkedin", "portfolio", "profile"]) {
+  for (const k of ["linkedin", "github", "portfolio", "profile"]) {
     const v = text((b.links as Record<string, unknown> | undefined)?.[k], 300);
     if (v && !URL_RE.test(v)) ch.errors.push("Links must start with https://.");
     if (v) links[k] = v;
@@ -166,7 +174,7 @@ publicRoute("PUT", "/api/careers/me/profile", async (c) => {
 
 publicRoute("POST", "/api/careers/me/applications", async (c) => {
   const a = await applicantOf(c);
-  const b = await c.body<{ vacancy?: string; general?: boolean }>();
+  const b = await c.body<{ vacancy?: string; general?: boolean; source?: string }>();
   let v: VacancyRow | null = null;
   if (!b.general) {
     v = typeof b.vacancy === "string" ? await vacancyBySlug(c.db, b.vacancy) : null;
@@ -176,7 +184,8 @@ publicRoute("POST", "/api/careers/me/applications", async (c) => {
   if (existing) return ok({ application: appView({ ...existing, title: v?.title }), existing: true });
   const at = nowIso();
   const app: Application = { id: crypto.randomUUID(), ref: newRef(), applicant_id: a.id, vacancy_id: v?.id ?? null, kind: v ? "vacancy" : "general", status: "started", experience: null, education: null,
-    skills_json: "[]", motivation: null, accommodation_request: null, consent_json: null, assessment_id: null, submitted_at: null, reminder_sent_at: null, withdrawn_at: null, created_at: at, updated_at: at };
+    skills_json: "[]", motivation: null, years_experience: null, certifications: null, employment_history: null, competencies: null,
+    source: typeof b.source === "string" && SOURCES.includes(b.source) ? b.source : null, accommodation_request: null, extra_minutes: 0, consent_json: null, assessment_id: null, submitted_at: null, reminder_sent_at: null, withdrawn_at: null, created_at: at, updated_at: at };
   try { await createApplication(c.db, app); }
   catch (e) { if (/UNIQUE/i.test(String(e))) { const again = await findApplication(c.db, a.id, v?.id ?? null); if (again) return ok({ application: appView(again), existing: true }); } throw e; }
   await record(c, a, "recruitment.application_started", app.id, { vacancy: v?.slug ?? "general" });
@@ -188,23 +197,30 @@ publicRoute("GET", "/api/careers/me/applications/:id", async (c) => {
   const v = app.vacancy_id ? await getVacancy(c.db, app.vacancy_id) : null;
   return ok({
     application: { ...appView({ ...app, title: v?.title }), experience: app.experience, education: app.education, skills: parseJsonCol<string[]>(app.skills_json, []), motivation: app.motivation,
-      accommodation: app.accommodation_request, editable: app.status === "started" },
+      yearsExperience: app.years_experience, certifications: app.certifications, employmentHistory: app.employment_history, capabilities: app.competencies, source: app.source,
+      accommodation: app.accommodation_request, editable: editable(app.status),
+      // What the team asked for (the reason recorded with the request), shown to the applicant.
+      infoRequest: app.status === "info_requested" ? ((await stageHistory(c.db, app.id)).filter((h) => h.to_status === "info_requested").pop()?.reason ?? null) : null },
     vacancy: v ? { slug: v.slug, title: v.title, kind: v.kind, open: isOpen(v), programmes: v.kind === "instructor" ? await vacancyProgrammes(c.db, v.id) : [] } : null,
     programmes: (await programmesOf(c.db, app.id)).map((p) => { const { application_id, ...rest } = p; void application_id; return rest; }),
     documents: (await documentsOf(c.db, app.id)).map((d) => ({ id: d.id, kind: d.kind, name: d.file_name, size: d.size })),
-    reviews: (await reviewsOf(c.db, app.id)).map((r) => ({ reason: r.reason, status: r.status, createdAt: r.created_at, resolution: r.resolution })),
+    reviews: (await reviewsOf(c.db, app.id)).map((r) => ({ kind: r.kind, reason: r.reason, status: r.status, createdAt: r.created_at, resolution: r.resolution })),
     storage: !!c.env.BUCKET, profile: profileView(a),
   });
 });
 
 publicRoute("PATCH", "/api/careers/me/applications/:id", async (c) => {
   const { a, app } = await mine(c);
-  if (app.status !== "started") throw new ApiError(409, "submitted", "A submitted application cannot be edited.");
+  if (!editable(app.status)) throw new ApiError(409, "submitted", "A submitted application cannot be edited.");
   const b = await c.body();
   const ch = new Checker();
   const skills = Array.isArray(b.skills) ? b.skills.map((s) => text(s, 60)).filter(Boolean).slice(0, 30) : [];
+  const years = b.yearsExperience === undefined || b.yearsExperience === null || b.yearsExperience === "" ? null : Number(b.yearsExperience);
+  if (years !== null && (!Number.isInteger(years) || years < 0 || years > 60)) ch.errors.push("Years of experience must be a whole number between 0 and 60.");
   const patch: Partial<Application> = { experience: ch.opt(b.experience, 4000), education: ch.opt(b.education, 3000), skills_json: JSON.stringify(skills), motivation: ch.opt(b.motivation, 2000),
+    years_experience: years, certifications: ch.opt(b.certifications, 2000), employment_history: ch.opt(b.employmentHistory, 4000), competencies: ch.opt(b.capabilities, 2000),
     accommodation_request: ch.opt(b.accommodation, 1000), updated_at: nowIso() };
+  if (typeof b.source === "string") patch.source = SOURCES.includes(b.source) ? b.source : null;
   // Teaching interest for instructor applications: one, several or all the applicant is qualified for, from the
   // catalogue options. Each keeps the programme's name and lifecycle as they are now (historical snapshot).
   let progs: AppProgramme[] | null = null;
@@ -220,7 +236,8 @@ publicRoute("PATCH", "/api/careers/me/applications/:id", async (c) => {
       if (years !== null && (!Number.isInteger(years) || years < 0 || years > 60)) ch.errors.push("Years of experience must be a whole number between 0 and 60.");
       progs.push({ application_id: app.id, programme_slug: o.slug, name_snapshot: o.name, lifecycle_snapshot: o.status, teaching_experience: text(raw.teachingExperience, 2000) || null,
         professional_experience: text(raw.professionalExperience, 2000) || null, years, qualifications: text(raw.qualifications, 1500) || null, tools: text(raw.tools, 800) || null,
-        availability: text(raw.availability, 300) || null, portfolio_url: portfolio, projects: text(raw.projects, 1500) || null, industry_experience: text(raw.industryExperience, 1500) || null });
+        availability: text(raw.availability, 300) || null, portfolio_url: portfolio, projects: text(raw.projects, 1500) || null, industry_experience: text(raw.industryExperience, 1500) || null,
+        methodology: text(raw.methodology, 2000) || null, outcomes: text(raw.outcomes, 1500) || null, preferred_arrangement: text(raw.preferredArrangement, 60) || null });
     }
   }
   ch.done();
@@ -232,7 +249,7 @@ publicRoute("PATCH", "/api/careers/me/applications/:id", async (c) => {
 
 publicRoute("PUT", "/api/careers/me/applications/:id/documents", async (c) => {
   const { a, app } = await mine(c);
-  if (app.status !== "started") throw new ApiError(409, "submitted", "Documents can be changed only before you submit.");
+  if (!editable(app.status)) throw new ApiError(409, "submitted", "Documents can be changed only before you submit.");
   if (!c.env.BUCKET) throw new ApiError(503, "not_configured", "Document upload is not available yet. Add links to your CV or portfolio in your profile instead.");
   const kind = text(c.url.searchParams.get("kind"), 20) as (typeof DOC_KINDS)[number];
   if (!DOC_KINDS.includes(kind)) throw new ApiError(400, "invalid", "Choose the kind of document.");
@@ -248,13 +265,13 @@ publicRoute("PUT", "/api/careers/me/applications/:id/documents", async (c) => {
   const id = crypto.randomUUID();
   const key = `recruitment/${app.id}/${id}`;
   await c.env.BUCKET.put(key, bytes, { httpMetadata: { contentType: chk.type }, customMetadata: { name: chk.name, applicant: a.id } });
-  await addDocument(c.db, { id, application_id: app.id, kind, file_key: key, file_name: chk.name, content_type: chk.type, size: bytes.byteLength, uploaded_by: by(a), uploaded_at: nowIso() });
+  await addDocument(c.db, { id, application_id: app.id, interview_id: null, kind, file_key: key, file_name: chk.name, content_type: chk.type, size: bytes.byteLength, uploaded_by: by(a), uploaded_at: nowIso() });
   return ok({ document: { id, kind, name: chk.name, size: bytes.byteLength } }, 201);
 });
 
 publicRoute("DELETE", "/api/careers/me/applications/:id/documents/:docId", async (c) => {
   const { app } = await mine(c);
-  if (app.status !== "started") throw new ApiError(409, "submitted", "Documents can be changed only before you submit.");
+  if (!editable(app.status)) throw new ApiError(409, "submitted", "Documents can be changed only before you submit.");
   const d = await getDocument(c.db, c.params.docId);
   if (!d || d.application_id !== app.id) throw notFound("That document");
   await deleteDocument(c.db, d.id, nowIso());
@@ -292,12 +309,29 @@ publicRoute("POST", "/api/careers/me/applications/:id/submit", async (c) => {
   await record(c, a, "recruitment.application_submitted", app.id, { vacancy: v?.slug ?? "general", assessment: assess?.version ?? null });
   const title = v?.title ?? "General expression of interest";
   c.exec.waitUntil(tellApplicant(c, a.email, app.id, "application_received", `Application received: ${title}`, letter("Application received", `Dear ${esc((a.full_name ?? "").split(" ")[0] || "applicant")}`,
-    `<p>Thank you for applying to Skill Mountain Academy. Your reference is <b>${esc(app.ref)}</b>.</p>${assess ? `<p>This role includes an online assessment${assess.time_limit_min ? ` of ${assess.time_limit_min} minutes` : ""}. Open your application from the careers page to take it when you are ready.</p>` : ""}<p>Every application is reviewed by people. AI-assisted assessment supports their decisions and does not decide on its own.</p>${button(`${siteUrl(c.env)}/careers/apply/`, "View my application")}`, "notification")));
+    `<p>Thank you for applying to Skill Mountain Academy. Your reference is <b>${esc(app.ref)}</b>.</p>${assess ? `<p>This role includes an online assessment${assess.time_limit_min ? ` of ${assess.time_limit_min} minutes` : ""}. Open your application from the careers page to take it when you are ready.</p>` : ""}<p>Every application is reviewed by people. AI-assisted assessment supports their decisions and does not decide on its own.</p>${button(`${siteUrl(c.env)}/career/apply/`, "View my application")}`, "notification")));
+  if (assess) c.exec.waitUntil(tellApplicant(c, a.email, app.id, "assessment_invitation", `Your assessment: ${title}`, letter("Your role assessment", `Dear ${esc((a.full_name ?? "").split(" ")[0] || "applicant")}`,
+    `<p>Application <b>${esc(app.ref)}</b> includes an online assessment designed for this role${assess.time_limit_min ? ` (${assess.time_limit_min} minutes once you start)` : ""}. AI assists the recruitment team in reviewing written answers; people review every result and make the decisions.</p>${button(`${siteUrl(c.env)}/career/apply/`, "Take the assessment")}`, "notification")));
   if (v) {
     const team = await teamOf(c.db, v.id);
     c.exec.waitUntil(notify(c.env, c.db, team.map((t) => ({ id: t.user_id, email: t.email, name: t.full_name })), { kind: "recruitment.application", title: `New application: ${v.title}`, body: `Reference ${app.ref}.`, link: "/app/?tab=recruitment" }, false).catch(() => 0));
   }
   return ok({ application: appView({ ...app, status: assess ? "awaiting_assessment" : "submitted", title }) });
+});
+
+// Sends the requested information back: the application returns to the stage it was at when the team asked.
+publicRoute("POST", "/api/careers/me/applications/:id/resubmit", async (c) => {
+  const { a, app } = await mine(c);
+  if (app.status !== "info_requested") throw new ApiError(409, "not_requested", "The recruitment team has not asked for more information.");
+  const note = text((await c.body()).note, 1500) || "Information sent";
+  const back = (await statusBefore(c.db, app.id, "info_requested")) ?? "awaiting_review";
+  if (!(await moveApplication(c.db, app.id, "info_requested", back, by(a), note, nowIso()))) throw new ApiError(409, "changed", "This application changed. Reload and try again.");
+  await record(c, a, "recruitment.information_sent", app.id, { to: back });
+  if (app.vacancy_id) {
+    const team = await teamOf(c.db, app.vacancy_id);
+    c.exec.waitUntil(notify(c.env, c.db, team.map((t) => ({ id: t.user_id, email: t.email, name: t.full_name })), { kind: "recruitment.information", title: "Applicant sent more information", body: `Reference ${app.ref}.`, link: "/app/?tab=recruitment" }, false).catch(() => 0));
+  }
+  return ok({ status: back });
 });
 
 publicRoute("POST", "/api/careers/me/applications/:id/withdraw", async (c) => {
@@ -306,17 +340,23 @@ publicRoute("POST", "/api/careers/me/applications/:id/withdraw", async (c) => {
   const reason = text((await c.body()).reason, 500) || null;
   if (!(await moveApplication(c.db, app.id, app.status, "withdrawn", by(a), reason, nowIso(), { withdrawn_at: nowIso() }))) throw new ApiError(409, "changed", "This application changed. Reload and try again.");
   await record(c, a, "recruitment.application_withdrawn", app.id, { from: app.status });
+  c.exec.waitUntil(tellApplicant(c, a.email, app.id, "application_withdrawn", "Application withdrawn", letter("Application withdrawn", `Dear ${esc((a.full_name ?? "").split(" ")[0] || "applicant")}`,
+    `<p>We have withdrawn application <b>${esc(app.ref)}</b> as you asked. Thank you for your interest in Skill Mountain Academy.</p>`, "notification")));
   return ok({});
 });
 
 publicRoute("POST", "/api/careers/me/applications/:id/review-request", async (c) => {
   const { a, app } = await mine(c);
   if (app.status === "started") throw new ApiError(409, "not_submitted", "Submit your application first.");
-  const reason = text((await c.body()).reason, 1500);
+  const body = await c.body();
+  const reason = text(body.reason, 1500);
+  // "review": a problem with the assessment (for example a technical fault); "appeal": the applicant contests an
+  // outcome. Both are handled by people and recorded.
+  const kind = body.kind === "appeal" ? "appeal" : "review";
   if (reason.length < 10) throw new ApiError(400, "invalid", "Please describe the issue (at least 10 characters).");
-  try { await addReview(c.db, app.id, reason, nowIso()); }
+  try { await addReview(c.db, app.id, reason, nowIso(), kind); }
   catch (e) { if (/UNIQUE/i.test(String(e))) throw new ApiError(409, "open_exists", "You already have a review request open. The recruitment team will respond."); throw e; }
-  await record(c, a, "recruitment.review_requested", app.id);
+  await record(c, a, kind === "appeal" ? "recruitment.appeal_lodged" : "recruitment.review_requested", app.id);
   return ok({}, 201);
 });
 
@@ -337,7 +377,7 @@ publicRoute("GET", "/api/careers/me/applications/:id/assessment", async (c) => {
   const t = await expireIfDue(c, await attemptFor(c.db, app.id), app.id);
   const now = Date.now();
   const window = (!a.opens_at || Date.parse(a.opens_at) <= now) && (!a.closes_at || Date.parse(a.closes_at) > now);
-  const info = { objectives: a.objectives, timeLimitMin: a.time_limit_min, questions: (await itemsOf(c.db, a.id)).length, closesAt: a.closes_at };
+  const info = { objectives: a.objectives, timeLimitMin: a.time_limit_min ? a.time_limit_min + app.extra_minutes : null, extraMinutes: app.extra_minutes, questions: (await itemsOf(c.db, a.id)).length, closesAt: a.closes_at };
   if (!t) return ok({ state: app.status === "awaiting_assessment" ? (window ? "ready" : "unavailable") : "none", ...info });
   if (t.status !== "in_progress") return ok({ state: "submitted", submittedAt: t.submitted_at, ...info });
   const answers = Object.fromEntries((await responsesOf(c.db, t.id)).map((r) => [r.item_id, r.answer]));
@@ -352,7 +392,7 @@ publicRoute("POST", "/api/careers/me/applications/:id/assessment/start", async (
   const now = Date.now();
   if (!asm || (asm.opens_at && Date.parse(asm.opens_at) > now) || (asm.closes_at && Date.parse(asm.closes_at) <= now)) throw new ApiError(409, "not_available", "The assessment is not available at the moment.");
   const at = nowIso();
-  await createAttempt(c.db, { id: crypto.randomUUID(), application_id: app.id, assessment_id: asm.id, status: "in_progress", started_at: at, deadline_at: asm.time_limit_min ? new Date(now + asm.time_limit_min * 60_000).toISOString() : null });
+  await createAttempt(c.db, { id: crypto.randomUUID(), application_id: app.id, assessment_id: asm.id, status: "in_progress", started_at: at, deadline_at: asm.time_limit_min ? new Date(now + (asm.time_limit_min + app.extra_minutes) * 60_000).toISOString() : null });
   await moveApplication(c.db, app.id, "awaiting_assessment", "assessment_in_progress", by(a), null, at);
   await record(c, a, "recruitment.assessment_started", app.id, { assessment: asm.id, version: asm.version });
   return ok({ started: true });
@@ -361,6 +401,8 @@ publicRoute("PUT", "/api/careers/me/applications/:id/assessment/answers", async 
   const { app } = await mine(c);
   const t = await expireIfDue(c, await attemptFor(c.db, app.id), app.id);
   if (!t || t.status !== "in_progress") throw new ApiError(409, "closed", "This assessment is no longer open.");
+  // Autosave runs every 15 seconds; this cap only stops scripted abuse.
+  await new Repo(c.db).limitOrThrow(`careers-answers:${t.id}`, 600, 3600);
   const raw = (await c.body<{ answers?: Record<string, unknown> }>()).answers ?? {};
   const answers = Object.entries(raw).slice(0, 60).map(([k, v]) => [k.slice(0, 64), text(v, 8000)] as [string, string]).filter(([, v]) => v);
   if (answers.length) await saveAnswers(c.db, t.id, answers, nowIso());

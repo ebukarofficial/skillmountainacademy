@@ -1,11 +1,12 @@
 // Careers and recruitment data (migration 0019). SQL only; rules are in src/server/lms/recruitment.ts.
 import { all, batch, insert, insertStmt, one, run, stmt, update, type DB } from "./base";
+import { rank, type Competency } from "../recruitment";
 
-export type Vacancy = { id: string; slug: string; title: string; department_slug: string | null; kind: "instructor" | "staff"; employment_type: string; work_arrangement: string;
+export type Vacancy = { id: string; slug: string; title: string; department_slug: string | null; kind: "instructor" | "staff"; category: string; employment_type: string; work_arrangement: string;
   location: string | null; experience_level: string; summary: string; description: string | null; responsibilities_json: string; education_json: string; skills_required_json: string;
   skills_desirable_json: string; interview_stages_json: string; positions: number; opens_at: string | null; closes_at: string | null; compensation_text: string | null;
-  compensation_approved: number; status: "draft" | "published" | "paused" | "closed"; version: number; created_by: string; created_at: string; updated_by: string; updated_at: string;
-  published_at: string | null };
+  compensation_approved: number; status: "draft" | "published" | "paused" | "closed" | "archived"; version: number; created_by: string; created_at: string; updated_by: string; updated_at: string;
+  published_at: string | null; duplicated_from: string | null };
 export type Assessment = { id: string; vacancy_id: string; version: number; status: "draft" | "active" | "retired"; objectives: string | null; time_limit_min: number | null; pass_mark: number;
   opens_at: string | null; closes_at: string | null; rubric_json: string; rubric_version: number; created_by: string; created_at: string; updated_at: string; activated_at: string | null; activated_by: string | null };
 export type Item = { id: string; assessment_id: string; position: number; kind: "mcq" | "short" | "written" | "scenario" | "practical"; competency: string; prompt: string;
@@ -13,18 +14,20 @@ export type Item = { id: string; assessment_id: string; position: number; kind: 
 export type Applicant = { id: string; email: string; full_name: string | null; phone: string | null; country: string | null; city: string | null; links_json: string; created_at: string;
   updated_at: string; anonymised_at: string | null };
 export type Application = { id: string; ref: string; applicant_id: string; vacancy_id: string | null; kind: "vacancy" | "general"; status: string; experience: string | null; education: string | null;
-  skills_json: string; motivation: string | null; accommodation_request: string | null; consent_json: string | null; assessment_id: string | null; submitted_at: string | null;
+  skills_json: string; motivation: string | null; years_experience: number | null; certifications: string | null; employment_history: string | null; competencies: string | null;
+  source: string | null; accommodation_request: string | null; extra_minutes: number; consent_json: string | null; assessment_id: string | null; submitted_at: string | null;
   reminder_sent_at: string | null; withdrawn_at: string | null; created_at: string; updated_at: string };
 export type AppProgramme = { application_id: string; programme_slug: string; name_snapshot: string; lifecycle_snapshot: string; teaching_experience: string | null; professional_experience: string | null;
-  years: number | null; qualifications: string | null; tools: string | null; availability: string | null; portfolio_url: string | null; projects: string | null; industry_experience: string | null };
-export type Doc = { id: string; application_id: string; kind: string; file_key: string; file_name: string; content_type: string; size: number; uploaded_by: string; uploaded_at: string; deleted_at: string | null };
+  years: number | null; qualifications: string | null; tools: string | null; availability: string | null; portfolio_url: string | null; projects: string | null; industry_experience: string | null;
+  methodology: string | null; outcomes: string | null; preferred_arrangement: string | null };
+export type Doc = { id: string; application_id: string; kind: string; file_key: string; file_name: string; content_type: string; size: number; interview_id: string | null; uploaded_by: string; uploaded_at: string; deleted_at: string | null };
 export type Attempt = { id: string; application_id: string; assessment_id: string; status: "in_progress" | "submitted" | "expired"; started_at: string; deadline_at: string | null; submitted_at: string | null;
-  score_status: "pending" | "scoring" | "scored" | "needs_review"; scoring_at: string | null };
+  score_status: "pending" | "scoring" | "scored" | "needs_review"; scoring_at: string | null; score_tries: number };
 export type Score = { id: string; attempt_id: string; source: "ai" | "human"; rubric_version: number; model: string | null; prompt_version: string | null; overall: number | null; competencies_json: string;
   items_json: string; summary: string | null; strengths_json: string; gaps_json: string; interview_questions_json: string; needs_review: number; review_reasons_json: string;
   supersedes_id: string | null; override_reason: string | null; created_by: string; created_at: string };
 export type Interview = { id: string; application_id: string; round: string; status: "proposed" | "scheduled" | "completed" | "cancelled"; proposed_slots_json: string; scheduled_at: string | null;
-  duration_min: number; location: string | null; outcome: string | null; created_by: string; created_at: string; updated_at: string };
+  duration_min: number; location: string | null; outcome: string | null; questions_json: string; created_by: string; created_at: string; updated_at: string };
 export type Decision = { id: string; application_id: string; job_title: string; department_slug: string | null; employment_arrangement: string; start_date: string; account_role: "instructor" | "admin";
   admin_role: string | null; reason: string; status: "pending_approval" | "approved" | "rejected"; recommended_by: string; recommended_at: string; decided_by: string | null; decided_at: string | null;
   decision_comment: string | null; invitation_id: string | null };
@@ -48,7 +51,7 @@ export const endTeam = (db: DB, vacancyId: string, userId: string, by: string, a
 const VAC_LIST = "SELECT v.*, d.name AS department_name, (SELECT COUNT(*) FROM applications a WHERE a.vacancy_id = v.id AND a.status <> 'started') AS applications FROM vacancies v LEFT JOIN departments d ON d.slug = v.department_slug";
 export type VacancyRow = Vacancy & { department_name: string | null; applications: number };
 export const publicVacancies = (db: DB, now: string) => all<VacancyRow>(db, `${VAC_LIST} WHERE v.status = 'published' AND (v.opens_at IS NULL OR v.opens_at <= ?1) AND (v.closes_at IS NULL OR v.closes_at > ?1) ORDER BY v.published_at DESC, v.title`, now);
-export const listVacancies = (db: DB) => all<VacancyRow>(db, `${VAC_LIST} ORDER BY CASE v.status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, v.updated_at DESC LIMIT 500`);
+export const listVacancies = (db: DB, archived = false) => all<VacancyRow>(db, `${VAC_LIST} WHERE ${archived ? "v.status = 'archived'" : "v.status <> 'archived'"} ORDER BY CASE v.status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, v.updated_at DESC LIMIT 500`);
 export const getVacancy = (db: DB, id: string) => one<VacancyRow>(db, `${VAC_LIST} WHERE v.id = ?1`, id);
 export const vacancyBySlug = (db: DB, slug: string) => one<VacancyRow>(db, `${VAC_LIST} WHERE v.slug = ?1`, slug);
 export const createVacancy = (db: DB, v: Vacancy) => insert(db, "vacancies", v);
@@ -126,19 +129,28 @@ export const stageHistory = (db: DB, id: string) => all<{ from_status: string | 
 export const programmesOf = (db: DB, appId: string) => all<AppProgramme>(db, "SELECT * FROM application_programmes WHERE application_id = ?1 ORDER BY name_snapshot", appId);
 export const setProgrammes = (db: DB, appId: string, list: AppProgramme[]) =>
   batch(db, [stmt(db, "DELETE FROM application_programmes WHERE application_id = ?1", appId), ...list.map((p) => insertStmt(db, "application_programmes", p))]);
-export const documentsOf = (db: DB, appId: string) => all<Doc>(db, "SELECT * FROM application_documents WHERE application_id = ?1 AND deleted_at IS NULL ORDER BY uploaded_at", appId);
+// Applicant documents only (interview evaluation documents are staff records, listed with their interview).
+export const documentsOf = (db: DB, appId: string) => all<Doc>(db, "SELECT * FROM application_documents WHERE application_id = ?1 AND deleted_at IS NULL AND interview_id IS NULL ORDER BY uploaded_at", appId);
+export const interviewDocuments = (db: DB, interviewId: string) => all<Doc>(db, "SELECT * FROM application_documents WHERE interview_id = ?1 AND deleted_at IS NULL ORDER BY uploaded_at", interviewId);
+// The stage an application was at before the request for more information (to return it there on resubmission).
+export const statusBefore = async (db: DB, appId: string, status: string) =>
+  (await one<{ from_status: string | null }>(db, "SELECT from_status FROM recruitment_stage_history WHERE application_id = ?1 AND to_status = ?2 ORDER BY at DESC, rowid DESC LIMIT 1", appId, status))?.from_status ?? null;
 export const getDocument = (db: DB, id: string) => one<Doc>(db, "SELECT * FROM application_documents WHERE id = ?1 AND deleted_at IS NULL", id);
 export const addDocument = (db: DB, d: Omit<Doc, "deleted_at">) => insert(db, "application_documents", d);
 export const deleteDocument = (db: DB, id: string, at: string) => run(db, "UPDATE application_documents SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL", id, at);
 
-export type AppFilter = { vacancyIds: string[] | null; vacancy?: string | null; status?: string | null; q?: string | null; country?: string | null; limit: number; offset: number };
-function appWhere(f: Omit<AppFilter, "limit" | "offset">): [string, (string | null)[]] {
+export type AppFilter = { vacancyIds: string[] | null; vacancy?: string | null; status?: string | null; q?: string | null; country?: string | null; programme?: string | null; assessment?: string | null;
+  sort?: string | null; limit: number; offset: number };
+function appWhere(f: Omit<AppFilter, "limit" | "offset" | "sort">): [string, (string | null)[]] {
   const w = ["a.status <> 'started'"], v: (string | null)[] = [];
   const p = (x: string | null) => { v.push(x); return `?${v.length}`; };
   if (f.vacancyIds) w.push(`a.vacancy_id IN (SELECT value FROM json_each(${p(JSON.stringify(f.vacancyIds))}))`);
   if (f.vacancy === "general") w.push("a.kind = 'general'"); else if (f.vacancy) w.push(`a.vacancy_id = ${p(f.vacancy)}`);
   if (f.status) w.push(`a.status = ${p(f.status)}`);
   if (f.country) w.push(`p.country = ${p(f.country)}`);
+  if (f.programme) w.push(`EXISTS (SELECT 1 FROM application_programmes ap WHERE ap.application_id = a.id AND ap.programme_slug = ${p(f.programme)})`);
+  if (f.assessment === "completed") w.push("EXISTS (SELECT 1 FROM assessment_attempts x WHERE x.application_id = a.id AND x.status IN ('submitted', 'expired'))");
+  else if (f.assessment === "incomplete") w.push("a.assessment_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM assessment_attempts x WHERE x.application_id = a.id AND x.status IN ('submitted', 'expired'))");
   if (f.q) { const q = p(`%${f.q.toLowerCase()}%`); w.push(`(lower(p.full_name) LIKE ${q} OR lower(p.email) LIKE ${q} OR lower(a.ref) LIKE ${q})`); }
   return [w.join(" AND "), v];
 }
@@ -149,7 +161,7 @@ export async function listApplications(db: DB, f: AppFilter) {
     title: string | null; overall: number | null; score_status: string | null }>(db,
     `SELECT a.id, a.ref, a.status, a.kind, a.submitted_at, p.full_name, p.email, p.country, a.vacancy_id, vc.title, t.score_status,
        (SELECT s.overall FROM assessment_scores s WHERE s.attempt_id = t.id ORDER BY s.created_at DESC, s.rowid DESC LIMIT 1) AS overall
-     ${from.replace("WHERE", "LEFT JOIN assessment_attempts t ON t.application_id = a.id WHERE")} ORDER BY a.submitted_at DESC LIMIT ${f.limit} OFFSET ${f.offset}`, ...v);
+     ${from.replace("WHERE", "LEFT JOIN assessment_attempts t ON t.application_id = a.id WHERE")} ORDER BY ${f.sort === "score_desc" ? "overall IS NULL, overall DESC," : f.sort === "score_asc" ? "overall IS NULL, overall ASC," : f.sort === "oldest" ? "" : ""} a.submitted_at ${f.sort === "oldest" ? "ASC" : "DESC"} LIMIT ${f.limit} OFFSET ${f.offset}`, ...v);
   const total = (await one<{ n: number }>(db, `SELECT COUNT(*) AS n ${from}`, ...v))?.n ?? 0;
   return { rows, total };
 }
@@ -157,7 +169,7 @@ export async function listApplications(db: DB, f: AppFilter) {
 // ---------- assessment attempts and scores ----------
 export const attemptFor = (db: DB, appId: string) => one<Attempt>(db, "SELECT * FROM assessment_attempts WHERE application_id = ?1", appId);
 export const getAttempt = (db: DB, id: string) => one<Attempt>(db, "SELECT * FROM assessment_attempts WHERE id = ?1", id);
-export const createAttempt = (db: DB, t: Omit<Attempt, "submitted_at" | "score_status" | "scoring_at">) =>
+export const createAttempt = (db: DB, t: Omit<Attempt, "submitted_at" | "score_status" | "scoring_at" | "score_tries">) =>
   run(db, "INSERT INTO assessment_attempts (id, application_id, assessment_id, status, started_at, deadline_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(application_id) DO NOTHING", t.id, t.application_id, t.assessment_id, t.status, t.started_at, t.deadline_at);
 export const responsesOf = (db: DB, attemptId: string) => all<{ item_id: string; answer: string }>(db, "SELECT item_id, answer FROM assessment_responses WHERE attempt_id = ?1", attemptId);
 // Answers are saved only while the attempt is open and before its deadline (checked in the same statement).
@@ -173,19 +185,26 @@ export const claimScoring = (db: DB, id: string, at: string, staleBefore: string
   run(db, "UPDATE assessment_attempts SET score_status = 'scoring', scoring_at = ?2 WHERE id = ?1 AND status IN ('submitted', 'expired') AND (score_status = 'pending' OR (score_status = 'scoring' AND scoring_at < ?3))", id, at, staleBefore);
 export const dueAttempts = (db: DB, at: string, limit: number) => all<Attempt>(db, "SELECT * FROM assessment_attempts WHERE status = 'in_progress' AND deadline_at IS NOT NULL AND deadline_at <= ?1 LIMIT ?2", at, limit);
 export const setScoreStatus = (db: DB, id: string, s: Attempt["score_status"]) => run(db, "UPDATE assessment_attempts SET score_status = ?2 WHERE id = ?1", id, s);
+// After an AI failure: count the try and put the attempt back in the queue (the schedule retries it).
+export const retryLater = (db: DB, id: string) => run(db, "UPDATE assessment_attempts SET score_status = 'pending', scoring_at = NULL, score_tries = score_tries + 1 WHERE id = ?1", id);
 export const addScore = (db: DB, s: Score) => insert(db, "assessment_scores", s);
 export const scoresOf = (db: DB, attemptId: string) => all<Score>(db, "SELECT * FROM assessment_scores WHERE attempt_id = ?1 ORDER BY created_at, rowid", attemptId);
 export const latestScore = (db: DB, attemptId: string) => one<Score>(db, "SELECT * FROM assessment_scores WHERE attempt_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1", attemptId);
-export const scoredFor = (db: DB, vacancyId: string, assessmentId: string) => all<{ id: string; ref: string; status: string; full_name: string | null; submitted_at: string | null; overall: number | null;
-  competencies_json: string; needs_review: number; source: string }>(db,
-  `SELECT a.id, a.ref, a.status, p.full_name, t.submitted_at, s.overall, s.competencies_json, s.needs_review, s.source FROM applications a JOIN applicants p ON p.id = a.applicant_id
+export const scoredFor = (db: DB, vacancyId: string, assessmentId: string) => all<{ id: string; ref: string; status: string; full_name: string | null; submitted_at: string | null; app_submitted_at: string | null;
+  overall: number | null; competencies_json: string; needs_review: number; source: string; summary: string | null; years: number | null; programmes: string | null; interview: string | null }>(db,
+  `SELECT a.id, a.ref, a.status, p.full_name, t.submitted_at, a.submitted_at AS app_submitted_at, s.overall, s.competencies_json, s.needs_review, s.source, s.summary,
+     COALESCE(a.years_experience, (SELECT MAX(years) FROM application_programmes WHERE application_id = a.id)) AS years,
+     (SELECT group_concat(programme_slug) FROM application_programmes WHERE application_id = a.id) AS programmes,
+     (SELECT status FROM interviews WHERE application_id = a.id ORDER BY created_at DESC LIMIT 1) AS interview
+   FROM applications a JOIN applicants p ON p.id = a.applicant_id
    JOIN assessment_attempts t ON t.application_id = a.id AND t.assessment_id = ?2
    JOIN assessment_scores s ON s.id = (SELECT id FROM assessment_scores WHERE attempt_id = t.id ORDER BY created_at DESC, rowid DESC LIMIT 1)
    WHERE a.vacancy_id = ?1 AND a.status NOT IN ('withdrawn')`, vacancyId, assessmentId);
 
 // ---------- review requests, notes ----------
-export const addReview = (db: DB, appId: string, reason: string, at: string) => run(db, "INSERT INTO review_requests (id, application_id, reason, created_at) VALUES (?1, ?2, ?3, ?4)", crypto.randomUUID(), appId, reason, at);
-export const reviewsOf = (db: DB, appId: string) => all<{ id: string; reason: string; status: string; created_at: string; resolution: string | null; resolved_at: string | null }>(db, "SELECT * FROM review_requests WHERE application_id = ?1 ORDER BY created_at", appId);
+export const addReview = (db: DB, appId: string, reason: string, at: string, kind: "review" | "appeal" = "review") =>
+  run(db, "INSERT INTO review_requests (id, application_id, reason, created_at, kind) VALUES (?1, ?2, ?3, ?4, ?5)", crypto.randomUUID(), appId, reason, at, kind);
+export const reviewsOf = (db: DB, appId: string) => all<{ id: string; kind: string; reason: string; status: string; created_at: string; resolution: string | null; resolved_at: string | null }>(db, "SELECT * FROM review_requests WHERE application_id = ?1 ORDER BY created_at", appId);
 export const resolveReview = (db: DB, id: string, appId: string, by: string, resolution: string, at: string) =>
   run(db, "UPDATE review_requests SET status = 'resolved', resolved_by = ?3, resolution = ?4, resolved_at = ?5 WHERE id = ?1 AND application_id = ?2 AND status = 'open'", id, appId, by, resolution, at);
 export const addNote = (db: DB, appId: string, author: string, body: string, at: string) => run(db, "INSERT INTO recruitment_notes (id, application_id, author_id, body, created_at) VALUES (?1, ?2, ?3, ?4, ?5)", crypto.randomUUID(), appId, author, body, at);
@@ -251,16 +270,27 @@ export async function report(db: DB, f: ReportFilter) {
   if (f.assessment === "completed") w.push("t.status IN ('submitted', 'expired')"); else if (f.assessment === "not_started") w.push("t.id IS NULL AND a.assessment_id IS NOT NULL"); else if (f.assessment === "in_progress") w.push("t.status = 'in_progress'");
   const base = `FROM applications a JOIN applicants pp ON pp.id = a.applicant_id LEFT JOIN vacancies vc ON vc.id = a.vacancy_id LEFT JOIN assessment_attempts t ON t.application_id = a.id WHERE ${w.join(" AND ")}`;
   const latest = "(SELECT s.overall FROM assessment_scores s WHERE s.attempt_id = t.id ORDER BY s.created_at DESC, s.rowid DESC LIMIT 1)";
-  const [totals, byStatus, byVacancy, byDepartment, byCountry] = await Promise.all([
+  // Days from submission to the first time a stage was reached (only applications that reached it).
+  const days = (stage: string) => `SELECT AVG(julianday((SELECT MIN(h.at) FROM recruitment_stage_history h WHERE h.application_id = a.id AND h.to_status = '${stage}')) - julianday(a.submitted_at)) AS d ${base} AND EXISTS (SELECT 1 FROM recruitment_stage_history h WHERE h.application_id = a.id AND h.to_status = '${stage}')`;
+  const [totals, byStatus, byVacancy, byDepartment, byCountry, distribution, byProgramme, bySource, toShortlist, toHire] = await Promise.all([
     one<Record<string, number | null>>(db, `SELECT COUNT(*) AS applications, SUM(a.assessment_id IS NOT NULL) AS with_assessment, SUM(t.status IN ('submitted', 'expired')) AS assessments_completed,
-      AVG(${latest}) AS average_score, SUM(a.status = 'shortlisted') AS shortlisted, SUM(a.status IN ('offer_issued', 'offer_accepted', 'hired')) AS offers, SUM(a.status = 'hired') AS hires,
+      AVG(${latest}) AS average_score, SUM(a.status = 'shortlisted') AS shortlisted, SUM(a.status = 'awaiting_review') AS awaiting_review,
+      SUM(a.status IN ('offer_issued', 'offer_accepted', 'offer_declined', 'hired')) AS offers, SUM(a.status IN ('offer_accepted', 'hired')) AS offers_accepted, SUM(a.status = 'offer_declined') AS offers_declined, SUM(a.status = 'hired') AS hires,
+      SUM(EXISTS (SELECT 1 FROM recruitment_stage_history h WHERE h.application_id = a.id AND h.to_status = 'shortlisted')) AS ever_shortlisted,
+      SUM(EXISTS (SELECT 1 FROM interviews i WHERE i.application_id = a.id AND i.status <> 'cancelled')) AS interviewed,
       (SELECT COUNT(*) FROM interviews i WHERE i.status = 'scheduled' AND i.application_id IN (SELECT a.id ${base})) AS interviews_scheduled ${base}`, ...v),
     all<{ status: string; n: number }>(db, `SELECT a.status, COUNT(*) AS n ${base} GROUP BY a.status`, ...v),
     all<{ id: string | null; title: string | null; n: number; avg: number | null; hires: number }>(db, `SELECT a.vacancy_id AS id, COALESCE(vc.title, 'General applications') AS title, COUNT(*) AS n, AVG(${latest}) AS avg, SUM(a.status = 'hired') AS hires ${base} GROUP BY a.vacancy_id ORDER BY n DESC LIMIT 50`, ...v),
     all<{ department: string | null; n: number }>(db, `SELECT vc.department_slug AS department, COUNT(*) AS n ${base} GROUP BY vc.department_slug ORDER BY n DESC`, ...v),
     all<{ country: string | null; n: number }>(db, `SELECT pp.country, COUNT(*) AS n ${base} GROUP BY pp.country ORDER BY n DESC LIMIT 30`, ...v),
+    // Latest overall score in bands of 10 (scored applications only).
+    all<{ band: number; n: number }>(db, `SELECT MIN(9, CAST(${latest} / 10 AS INTEGER)) AS band, COUNT(*) AS n ${base} AND ${latest} IS NOT NULL GROUP BY band ORDER BY band`, ...v),
+    all<{ programme: string; n: number }>(db, `SELECT ap.name_snapshot AS programme, COUNT(*) AS n FROM application_programmes ap WHERE ap.application_id IN (SELECT a.id ${base}) GROUP BY ap.programme_slug ORDER BY n DESC LIMIT 40`, ...v),
+    all<{ source: string | null; n: number }>(db, `SELECT a.source, COUNT(*) AS n ${base} GROUP BY a.source ORDER BY n DESC LIMIT 20`, ...v),
+    one<{ d: number | null }>(db, days("shortlisted"), ...v),
+    one<{ d: number | null }>(db, days("hired"), ...v),
   ]);
-  return { totals, byStatus, byVacancy, byDepartment, byCountry };
+  return { totals, byStatus, byVacancy, byDepartment, byCountry, distribution, byProgramme, bySource, daysToShortlist: toShortlist?.d ?? null, daysToHire: toHire?.d ?? null };
 }
 export const activeVacancyCount = async (db: DB, now: string) => (await one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM vacancies WHERE status = 'published' AND (closes_at IS NULL OR closes_at > ?1)", now))?.n ?? 0;
 export const exportRows = (db: DB, f: AppFilter) => listApplications(db, f);
@@ -271,8 +301,8 @@ export async function anonymise(db: DB, applicantId: string, at: string) {
   const apps = "SELECT id FROM applications WHERE applicant_id = ?1";
   await batch(db, [
     stmt(db, "UPDATE applicants SET email = 'anonymised-' || id || '@invalid', full_name = NULL, phone = NULL, city = NULL, links_json = '{}', anonymised_at = ?2, updated_at = ?2 WHERE id = ?1", applicantId, at),
-    stmt(db, `UPDATE applications SET experience = NULL, education = NULL, skills_json = '[]', motivation = NULL, accommodation_request = NULL, updated_at = ?2 WHERE id IN (${apps})`, applicantId, at),
-    stmt(db, `UPDATE application_programmes SET teaching_experience = NULL, professional_experience = NULL, qualifications = NULL, tools = NULL, availability = NULL, portfolio_url = NULL, projects = NULL, industry_experience = NULL WHERE application_id IN (${apps})`, applicantId),
+    stmt(db, `UPDATE applications SET experience = NULL, education = NULL, skills_json = '[]', motivation = NULL, certifications = NULL, employment_history = NULL, competencies = NULL, accommodation_request = NULL, updated_at = ?2 WHERE id IN (${apps})`, applicantId, at),
+    stmt(db, `UPDATE application_programmes SET teaching_experience = NULL, professional_experience = NULL, qualifications = NULL, tools = NULL, availability = NULL, portfolio_url = NULL, projects = NULL, industry_experience = NULL, methodology = NULL, outcomes = NULL, preferred_arrangement = NULL WHERE application_id IN (${apps})`, applicantId),
     stmt(db, `UPDATE application_documents SET deleted_at = ?2, file_name = 'deleted' WHERE application_id IN (${apps}) AND deleted_at IS NULL`, applicantId, at),
     stmt(db, `DELETE FROM assessment_responses WHERE attempt_id IN (SELECT id FROM assessment_attempts WHERE application_id IN (${apps}))`, applicantId),
     stmt(db, `DELETE FROM recruitment_outbox WHERE application_id IN (${apps})`, applicantId),
@@ -293,3 +323,30 @@ export const stuck = (db: DB, vacancyIds: string[] | null, before: string) => al
 export const pendingInvitationFor = async (db: DB, email: string) => !!(await one(db, "SELECT 1 AS x FROM staff_invitations WHERE email = ?1 AND status = 'pending'", email));
 export const awaitingReminder = (db: DB, before: string, limit: number) => all<{ id: string; ref: string; email: string; full_name: string | null; title: string | null }>(db,
   "SELECT a.id, a.ref, p.email, p.full_name, v.title FROM applications a JOIN applicants p ON p.id = a.applicant_id LEFT JOIN vacancies v ON v.id = a.vacancy_id WHERE a.status = 'awaiting_assessment' AND a.reminder_sent_at IS NULL AND a.submitted_at < ?1 LIMIT ?2", before, limit);
+
+// ---------- ranking history (append-only snapshots taken whenever a score is added) ----------
+export const addRankingSnapshot = (db: DB, r: { id: string; vacancy_id: string; assessment_id: string; reason: string; actor_id: string; rows_json: string; computed_at: string }) => insert(db, "recruitment_rankings", r);
+export const rankingHistory = (db: DB, vacancyId: string, assessmentId: string, limit = 30) => all<{ id: string; reason: string; actor_id: string; actor_name: string | null; rows_json: string; computed_at: string }>(db,
+  "SELECT r.id, r.reason, r.actor_id, u.full_name AS actor_name, r.rows_json, r.computed_at FROM recruitment_rankings r LEFT JOIN users u ON u.id = r.actor_id WHERE r.vacancy_id = ?1 AND r.assessment_id = ?2 ORDER BY r.computed_at DESC, r.rowid DESC LIMIT ?3", vacancyId, assessmentId, limit);
+
+// The ranking for ONE vacancy and ONE assessment version. Only completed, unflagged evaluations are ranked; flagged
+// or incomplete ones are listed separately ("awaiting human review") until a person reviews them.
+export async function computeRanking(db: DB, vacancyId: string, x: Assessment) {
+  const rubric = JSON.parse(x.rubric_json || "[]") as Competency[];
+  const all = await scoredFor(db, vacancyId, x.id);
+  const comp = (j: string) => { try { return JSON.parse(j) as Record<string, number | null>; } catch { return {}; } };
+  const rows = all.filter((r) => r.overall !== null && !r.needs_review).map((r) => ({ id: r.id, ref: r.ref, name: r.full_name, status: r.status, completedAt: r.submitted_at, appliedAt: r.app_submitted_at,
+    overall: r.overall!, competencies: comp(r.competencies_json), source: r.source, summary: r.summary, years: r.years, programmes: r.programmes ? r.programmes.split(",") : [], interview: r.interview }));
+  return { rubric, rows: rank(rows, rubric), awaitingReview: all.filter((r) => r.overall === null || r.needs_review).map((r) => ({ id: r.id, ref: r.ref, name: r.full_name, status: r.status, overall: r.overall, completedAt: r.submitted_at })) };
+}
+// Kept after every score added (AI or a person's correction): who was where, and why it was recalculated.
+export async function snapshotRanking(db: DB, appId: string, assessmentId: string, reason: string, actor: string) {
+  const app = await one<{ vacancy_id: string | null }>(db, "SELECT vacancy_id FROM applications WHERE id = ?1", appId);
+  const x = await one<Assessment>(db, "SELECT * FROM assessments WHERE id = ?1", assessmentId);
+  if (!app?.vacancy_id || !x) return;
+  const r = await computeRanking(db, app.vacancy_id, x);
+  const rows = r.rows.map((x) => ({ id: x.id, ref: x.ref, rank: x.rank, tied: x.tied, overall: x.overall, source: x.source }));
+  await addRankingSnapshot(db, { id: crypto.randomUUID(), vacancy_id: app.vacancy_id, assessment_id: x.id, reason, actor_id: actor, rows_json: JSON.stringify({ ranked: rows, awaitingReview: r.awaitingReview.map((a) => a.ref) }), computed_at: new Date().toISOString() });
+}
+export const vacancyAudit = (db: DB, vacancyId: string) => all<{ at: string; action: string; actor_name: string | null; detail: string | null }>(db,
+  "SELECT l.at, l.action, u.full_name AS actor_name, l.detail FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id WHERE l.target_type = 'vacancy' AND l.target_id = ?1 ORDER BY l.at DESC LIMIT 200", vacancyId);

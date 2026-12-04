@@ -4,32 +4,50 @@
 // Super Administrators and unassigned administrators get nothing implicitly. Interviewers see only their interviews.
 
 export const STATUSES = ["started", "submitted", "awaiting_assessment", "assessment_in_progress", "assessment_completed", "awaiting_review", "shortlisted",
-  "interview_invited", "interview_scheduled", "interview_completed", "practical_evaluation", "reference_check", "final_review", "offer_issued", "offer_accepted",
-  "hired", "not_selected", "withdrawn", "closed"] as const;
+  "interview_invited", "interview_scheduled", "interview_completed", "practical_evaluation", "reference_check", "final_review", "offer_prepared", "offer_issued",
+  "offer_accepted", "offer_declined", "hired", "not_selected", "withdrawn", "closed", "info_requested"] as const;
 export type AppStatus = (typeof STATUSES)[number];
 export type Access = { owner: boolean; role: "manager" | "reviewer" | null };
 
-// Stages staff may set by hand. Offer and hire stages follow an approved hiring decision (enforced in the route).
-// Reviewers (HR) work up to the interview and practical stages; managers and the Owner cover the rest.
-const REVIEWER_TARGETS: AppStatus[] = ["awaiting_review", "shortlisted", "interview_invited", "interview_scheduled", "interview_completed", "practical_evaluation", "reference_check"];
-const MANAGER_TARGETS: AppStatus[] = [...REVIEWER_TARGETS, "final_review", "offer_accepted", "hired", "not_selected", "closed"];
+// Stages staff may set by hand. "Offer prepared" follows a hire recommendation and "offer sent" (offer_issued) an
+// Owner-approved hiring decision (both enforced in the route). Reviewers (HR) work up to the interview, demonstration
+// and reference stages and may ask the applicant for more information; managers and the Owner cover the rest.
+const REVIEWER_TARGETS: AppStatus[] = ["awaiting_review", "shortlisted", "interview_invited", "interview_scheduled", "interview_completed", "practical_evaluation", "reference_check", "info_requested"];
+const MANAGER_TARGETS: AppStatus[] = [...REVIEWER_TARGETS, "final_review", "offer_accepted", "offer_declined", "hired", "not_selected", "closed"];
 export const TERMINAL: AppStatus[] = ["hired", "withdrawn"];
-export const NEEDS_REASON: AppStatus[] = ["not_selected", "closed"];
+export const NEEDS_REASON: AppStatus[] = ["not_selected", "closed", "info_requested", "offer_declined"];
+// Stages from which a request for more information makes sense (before shortlisting decisions are recorded).
+const INFO_FROM: AppStatus[] = ["submitted", "awaiting_assessment", "assessment_completed", "awaiting_review", "shortlisted"];
 export function stageRefusal(a: Access, from: AppStatus, to: AppStatus): string | null {
   if (TERMINAL.includes(from)) return "This application is final and cannot be moved.";
   if (from === "started") return "The applicant has not submitted this application yet.";
   if (from === to) return "The application is already at that stage.";
   const allowed = a.owner || a.role === "manager" ? MANAGER_TARGETS : a.role === "reviewer" ? REVIEWER_TARGETS : [];
-  if (!allowed.includes(to)) return to === "offer_issued" ? "An offer is issued only when the Owner approves a hiring decision." : "Your recruitment role cannot set this stage.";
+  if (to === "offer_issued") return "An offer is sent only when the Owner approves a hiring decision.";
+  if (to === "offer_prepared") return "An offer is prepared by recommending the candidate for hire.";
+  if (!allowed.includes(to)) return "Your recruitment role cannot set this stage.";
+  if (to === "info_requested" && !INFO_FROM.includes(from)) return "More information can be requested only before interviews start.";
+  if (to === "offer_declined" && from !== "offer_issued") return "Only a sent offer can be recorded as declined.";
+  if (from === "info_requested" && to !== "not_selected" && to !== "closed") return "Wait for the applicant to send the information (or close the application).";
+  if (from === "offer_prepared") return "This candidate awaits the Owner's hiring decision.";
   return null;
 }
+// Staff names for each stage, following the institution's recruitment workflow.
+export const STAFF_LABEL: Record<AppStatus, string> = {
+  started: "Not submitted", submitted: "Application received", awaiting_assessment: "AI assessment pending", assessment_in_progress: "Assessment in progress",
+  assessment_completed: "AI assessment completed", awaiting_review: "Awaiting human review", shortlisted: "Shortlisted", interview_invited: "Interview invited",
+  interview_scheduled: "Interview scheduled", interview_completed: "First interview completed", practical_evaluation: "Technical or teaching demonstration",
+  reference_check: "Reference verification", final_review: "Final interview", offer_prepared: "Offer prepared", offer_issued: "Offer sent", offer_accepted: "Offer accepted",
+  offer_declined: "Offer declined", hired: "Hired", not_selected: "Unsuccessful", withdrawn: "Withdrawn", closed: "Closed", info_requested: "Additional information requested",
+};
 
 // What the applicant sees: plain stage names, never scores, rankings or internal notes.
 export const APPLICANT_LABEL: Record<AppStatus, string> = {
   started: "Not submitted yet", submitted: "Received", awaiting_assessment: "Assessment to complete", assessment_in_progress: "Assessment in progress",
   assessment_completed: "Under review", awaiting_review: "Under review", shortlisted: "Under review", interview_invited: "Interview invitation", interview_scheduled: "Interview scheduled",
-  interview_completed: "Interview completed", practical_evaluation: "Practical evaluation", reference_check: "Reference checks", final_review: "Final review",
-  offer_issued: "Offer issued", offer_accepted: "Offer accepted", hired: "Hired", not_selected: "Not selected", withdrawn: "Withdrawn", closed: "Closed",
+  interview_completed: "Interview completed", practical_evaluation: "Practical evaluation", reference_check: "Reference checks", final_review: "Final interview",
+  offer_prepared: "Under review", offer_issued: "Offer issued", offer_accepted: "Offer accepted", offer_declined: "Offer declined", hired: "Hired", not_selected: "Unsuccessful",
+  withdrawn: "Withdrawn", closed: "Closed", info_requested: "More information needed from you",
 };
 
 // ---------- vacancies ----------
@@ -38,8 +56,9 @@ export const isOpen = (v: VacancyState, now = Date.now()) =>
   v.status === "published" && (!v.opens_at || Date.parse(v.opens_at) <= now) && (!v.closes_at || Date.parse(v.closes_at) > now);
 export const openness = (v: VacancyState, now = Date.now()) =>
   !isOpen(v, now) ? "closed" : v.closes_at && Date.parse(v.closes_at) - now < 7 * 86400_000 ? "closing_soon" : "open";
-export const VACANCY_ACTIONS = { publish: ["draft", "paused"], pause: ["published"], close: ["draft", "published", "paused"], reopen: ["closed"] } as const;
-export const VACANCY_TARGET = { publish: "published", pause: "paused", close: "closed", reopen: "draft" } as const;
+export const VACANCY_ACTIONS = { publish: ["draft", "paused"], pause: ["published"], close: ["draft", "published", "paused"], reopen: ["closed", "archived"], archive: ["closed"] } as const;
+export const VACANCY_TARGET = { publish: "published", pause: "paused", close: "closed", reopen: "draft", archive: "archived" } as const;
+export const CATEGORIES = ["academic", "institutional", "technology", "general"] as const;
 
 // ---------- rubric, scoring, ranking ----------
 export type Competency = { key: string; label: string; weight: number };

@@ -10,13 +10,23 @@ import type { AppEnv } from "../env";
 import { runModel, DEFAULT_MODEL } from "./ai-client";
 import { getSetting } from "./data/engagement";
 import { Repo } from "../repo";
-import { addScore, claimScoring, getApplication, getAssessment, getAttempt, itemsOf, moveApplication, responsesOf, setScoreStatus } from "./data/recruitment";
+import { addScore, claimScoring, getApplication, getAssessment, getAttempt, itemsOf, moveApplication, responsesOf, retryLater, setScoreStatus, snapshotRanking } from "./data/recruitment";
 import { autoMark, checkReply, combine, parseJson, type Competency, type ItemScore } from "./recruitment";
 
 export const PROMPT_VERSION = "rec-score-1";
 export const DEFAULT_AI_CAP = 150;
-export type RecruitmentPolicy = { includeDrafts: boolean; aiDailyCap: number; assessmentReminders: boolean };
-export const recruitmentPolicy = async (db: D1Database): Promise<RecruitmentPolicy> => ({ includeDrafts: false, aiDailyCap: DEFAULT_AI_CAP, assessmentReminders: false, ...((await getSetting<Partial<RecruitmentPolicy>>(db, "recruitment_policy")) ?? {}) });
+// emailEnabled: the Owner's switch for recruitment emails to applicants (off until the email service is verified and
+// the Owner enables it; until then every message is recorded as "held" and not sent). Secure sign-in links are the
+// exception: an applicant cannot reach their application without one. notifications: per-kind switches.
+export const NOTIFICATION_KINDS = ["application_received", "assessment_invitation", "assessment_reminder", "assessment_completed", "shortlisted", "interview_invitation", "interview_rescheduled",
+  "info_requested", "offer_issued", "offer_accepted", "not_selected", "application_withdrawn", "closed"] as const;
+export type RecruitmentPolicy = { includeDrafts: boolean; aiDailyCap: number; assessmentReminders: boolean; emailEnabled: boolean; notifications: Record<string, boolean> };
+export const recruitmentPolicy = async (db: D1Database): Promise<RecruitmentPolicy> => {
+  const p = { includeDrafts: false, aiDailyCap: DEFAULT_AI_CAP, assessmentReminders: false, emailEnabled: false, notifications: {} as Record<string, boolean>, ...((await getSetting<Partial<RecruitmentPolicy>>(db, "recruitment_policy")) ?? {}) };
+  return { ...p, notifications: Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, p.notifications?.[k] !== false])) };
+};
+// After this many failed AI calls on one attempt (each call is tried twice), unanswered items go to a person.
+export const MAX_SCORE_TRIES = 3;
 
 const RULES = `You score ONE answer from a job applicant against a scoring guide, for Skill Mountain Academy.
 Rules:
@@ -59,8 +69,16 @@ export async function scoreAttempt(env: AppEnv, db: D1Database, attemptId: strin
     // Today's cap used up: the attempt waits and the schedule scores it once the next day's allowance starts.
     if (!(await budget())) { await setScoreStatus(db, t.id, "pending"); return "deferred"; }
     usedAi = true;
-    const reply = await runModel(env, [{ role: "system", content: RULES.replace("MAX", String(i.max_points)) },
-      { role: "user", content: `Competency: ${i.competency}\nTask: ${i.prompt}\nScoring guide: ${i.guide ?? "Use professional judgement for this role."}\nMaximum points: ${i.max_points}\n<answer>\n${fence(answer)}\n</answer>` }], 400).catch(() => null);
+    const msgs = [{ role: "system" as const, content: RULES.replace("MAX", String(i.max_points)) },
+      { role: "user" as const, content: `Competency: ${i.competency}\nTask: ${i.prompt}\nScoring guide: ${i.guide ?? "Use professional judgement for this role."}\nMaximum points: ${i.max_points}\n<answer>\n${fence(answer)}\n</answer>` }];
+    // A failed call (service error, timeout) is tried again at once; if it fails again, the whole attempt goes back in
+    // the queue for a later run, up to MAX_SCORE_TRIES; after that the item is left for a person to score.
+    const reply = await runModel(env, msgs, 400).catch(() => runModel(env, msgs, 400)).catch(() => undefined);
+    if (reply === undefined) {
+      if (t.score_tries + 1 < MAX_SCORE_TRIES) { await retryLater(db, t.id); return "retry"; }
+      scores.push({ ...base, points: null, evidence: [], note: "The AI service did not respond after several tries; a person must score this answer.", flag: "ai_unavailable" });
+      continue;
+    }
     scores.push(checkReply(i, answer, reply));
   }
   const { competencies, overall } = combine(rubric, scores);
@@ -79,6 +97,7 @@ export async function scoreAttempt(env: AppEnv, db: D1Database, attemptId: strin
     strengths_json: list(summary?.strengths), gaps_json: list(summary?.gaps), interview_questions_json: list(summary?.interviewQuestions), needs_review: needs ? 1 : 0,
     review_reasons_json: JSON.stringify(reasons), supersedes_id: null, override_reason: null, created_by: "system", created_at: at });
   await setScoreStatus(db, t.id, needs ? "needs_review" : "scored");
+  await snapshotRanking(db, t.application_id, a.id, "AI evaluation added", "system").catch(() => undefined);
   // Human review always follows; the AI never moves an application further than this.
   const app = await getApplication(db, t.application_id);
   if (app?.status === "assessment_completed") await moveApplication(db, app.id, "assessment_completed", "awaiting_review", "system", "Assessment scored; awaiting human review", at);
