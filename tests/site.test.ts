@@ -52,7 +52,7 @@ test("old IELTS and Data Analytics paths redirect home with the notice", () => {
   for (const [src, dest, code] of rules) {
     assert.equal(code, "301");
     if (/ielts|data/.test(src)) assert.equal(dest, "/?notice=removed", src);
-    else assert.match(dest, /^\/(#programmes|programmes\/(cybersecurity|webdev)\/)$/, src);
+    else assert.match(dest, /^\/programmes\/((cybersecurity|webdev)\/)?$/, src);
   }
   // Cloudflare requires static rules before wildcard rules.
   const firstSplat = sources.findIndex((s) => s.includes("*"));

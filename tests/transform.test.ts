@@ -30,10 +30,11 @@ test("navigation: Home, About, Programmes, Our Faculty, The Learning Experience,
   if (map) for (const [h] of NAV.slice(1)) assert.ok(map.includes(h), `sitemap ${h}`);
 });
 
-test("programme cards: title, image, description, one Explore Programme action; no price and no topic list", () => {
+// Prompt 06: cards now carry the naira tuition in the static HTML (owner instruction, 4 Dec 2026); still no topic list.
+test("programme cards: title, image, description, naira tuition, one Explore Programme action; no topic list", () => {
   const brand = read("app/brand.tsx");
   const card = brand.slice(brand.indexOf("export function ProgrammeCard"), brand.indexOf("export function ProgrammeGrid"));
-  assert.doesNotMatch(card, /price|Money|Price|learn\.map|learnList|curriculum/i);
+  assert.doesNotMatch(card, /learn\.map|learnList|curriculum/i);
   assert.equal(card.match(/Explore Programme/g)?.length, 1);
   const html = built("index.html");
   if (html) for (const p of PROGRAMMES) assert.ok(html.includes(`/programmes/${p.slug}/`), p.slug);

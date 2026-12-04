@@ -1,4 +1,6 @@
 import { PUBLISHED_SNAPSHOT } from "./catalogue.published.ts";
+import { PUBLISHED_SITE_CONTENT } from "./site-content.published.ts";
+import { SEED_ADMISSION_STEPS, type AdmissionStep, type FaqGroup } from "./site-copy.ts";
 import type { SnapshotProgramme, SnapshotSchool } from "./catalogue-types.ts";
 
 export const SITE_URL = "https://skillmountainacademy.com";
@@ -286,7 +288,9 @@ export const STEPS: { title: string; text: string; cta?: [string, string] }[] = 
 
 // "Before you apply": sixteen questions in four groups of four (owner brief, 21 Nov 2026). The flat FAQ list below
 // is derived from it, for the structured data and anywhere a single list is needed.
-export const FAQ_GROUPS: { title: string; items: [string, string][] }[] = [
+// Prompt 06: this is the SEED. The FAQ is edited in Admin > Website content (saved in the database); the website shows
+// the saved copy after the next build (lib/site-content.published.ts), and this list only when nothing was saved.
+export const SEED_FAQ_GROUPS: FaqGroup[] = [
   { title: "Studying with the Academy", items: [
     ["How is teaching organised?", "Each student is taught by one assigned instructor in a live one-on-one session every week. Questions are answered as they arise, and the pace follows the student's progress rather than a class timetable."],
     ["Do I need prior experience?", "Most programmes begin at beginner level. DevOps Engineering expects basic cloud knowledge. Each programme page states its level and who it suits."],
@@ -312,7 +316,10 @@ export const FAQ_GROUPS: { title: string; items: [string, string][] }[] = [
     ["Do you teach children?", "Yes, through the children's package, which runs through a parent or guardian's account and with their consent. Send an enquiry from the children's package page."],
   ] },
 ];
+export const FAQ_GROUPS: FaqGroup[] = PUBLISHED_SITE_CONTENT.faq ?? SEED_FAQ_GROUPS;
 export const FAQ: [string, string][] = FAQ_GROUPS.flatMap((g) => g.items);
+// "How admission works" on the Admissions page: edited in Admin > Website content, seed in lib/site-copy.ts.
+export const ADMISSION_STEPS: AdmissionStep[] = PUBLISHED_SITE_CONTENT.admissionSteps ?? SEED_ADMISSION_STEPS;
 
 // Shown in the FAQ only when group classes are switched on (FLAGS.GROUP_ENABLED).
 export const FAQ_GROUP: [string, string] = ["Can I learn with friends?", "Yes. You can learn with 1 or 2 friends in one shared live class, for one group price. The person registering adds the others by name and email, and each learner keeps their own record, grades and attendance."];
