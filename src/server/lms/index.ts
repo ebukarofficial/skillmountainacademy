@@ -22,4 +22,5 @@ import "./routes/institution";
 import "./routes/careers";
 import "./routes/recruitment";
 import "./routes/ops";
+import "./routes/site-content";
 export { handleLms } from "./api";

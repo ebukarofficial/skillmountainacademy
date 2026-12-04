@@ -4,6 +4,7 @@ import { schemaStatus } from "./server/schema-version";
 import { FLAGS } from "../lib/config.ts";
 import { paystackMode, readiness, type AppEnv } from "./server/env";
 import { ApiError, fail, json, withApiSecurity } from "./server/http";
+import { handleSiteContent } from "./server/routes/site-content";
 import { Repo } from "./server/repo";
 import { recordCronFailure, runSchedule } from "./server/cron";
 import { handleRegister } from "./server/routes/register";
@@ -47,6 +48,7 @@ const ROUTES: Record<string, Partial<Record<"GET" | "POST", Handler>>> = {
   "/api/status": { GET: status },
   "/api/geo": { GET: handleGeo },
   "/api/catalogue": { GET: catalogue },
+  "/api/site-content": { GET: handleSiteContent },
   "/api/quote": { GET: handleQuote },
   "/api/hold": { GET: handleHold },
   "/api/register": { POST: handleRegister },

@@ -127,6 +127,9 @@ const TABLE: [string, string, Area][] = [
   ["POST", "/api/app/admin/catalogue/programmes/:slug/publish", "catalogue"], ["POST", "/api/app/admin/catalogue/programmes/:slug/pause", "catalogue"],
   ["POST", "/api/app/admin/catalogue/programmes/:slug/retire", "catalogue"],
   ["PUT", "/api/app/owner/catalogue-policy", "owner"],
+  // Prompt 06: editable website copy (FAQ, admissions steps). Same rule as catalogue edits: Academic or Super
+  // Administrators (and the owner) write; catalogue readers read.
+  ["GET", "/api/app/admin/site-content", "catalogue"], ["PUT", "/api/app/admin/site-content/:key", "catalogue"],
   // Stage C: lifecycle history and resume (resume follows the catalogue publisher rule in its handler), instructor
   // capacity and assignment options (the Academic group, who allocate instructors), and the owner's capacity policy.
   ["POST", "/api/app/admin/catalogue/programmes/:slug/resume", "catalogue"], ["GET", "/api/app/admin/catalogue/programmes/:slug/history", "catalogue"],

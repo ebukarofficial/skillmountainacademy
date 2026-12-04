@@ -45,7 +45,7 @@ const list = (j: string | null) => { try { const v = JSON.parse(j ?? "[]"); retu
 function draftFromLive(l: LiveRow): DraftFields {
   return {
     name: l.name, school_slug: l.school_slug ?? "", blurb: l.blurb, description: l.description, learn_json: l.learn_json, curriculum_json: l.curriculum_json,
-    final_project: l.final_project, training_months: l.training_months, internship_months: l.internship_months, price_usd_cents: l.price_usd_cents, price_kobo: l.price_kobo,
+    final_project: l.final_project, training_months: l.training_months, internship_months: l.internship_months, price_usd_cents: l.price_usd_cents, price_kobo: l.price_kobo, was_kobo: l.was_kobo ?? null,
     level: l.level, audience: l.audience, full_payment_only: Number(l.full_payment_only), position: l.position,
   };
 }
@@ -79,6 +79,11 @@ async function readFields(c: Ctx, b: Record<string, unknown>, base: DraftFields)
   if (has("internshipMonths")) f.internship_months = ch.int(b.internshipMonths, 0, 12, "Internship months");
   if (has("priceUsdCents")) f.price_usd_cents = money(b.priceUsdCents, "International tuition (US cents)", 10_000_000);
   if (has("priceNgnKobo")) f.price_kobo = money(b.priceNgnKobo, "Local NGN tuition (kobo)", 10_000_000_000);
+  // Crossed-out ("was") price (Prompt 06). Changing the tuition without restating it removes it, so an old "was" figure
+  // is never shown against a new price by accident; it must be higher than the tuition.
+  if (has("wasNgnKobo")) f.was_kobo = money(b.wasNgnKobo, "Crossed-out price (kobo)", 10_000_000_000);
+  else if (f.price_kobo !== base.price_kobo) f.was_kobo = null;
+  if (f.was_kobo != null && !(f.price_kobo != null && f.was_kobo > f.price_kobo)) ch.errors.push("The crossed-out price must be higher than the local tuition.");
   if (has("level")) f.level = ch.opt(b.level, 80);
   if (has("audience")) f.audience = ch.opt(b.audience, 300);
   if (has("fullPaymentOnly")) { if (typeof b.fullPaymentOnly !== "boolean") ch.errors.push("fullPaymentOnly must be true or false."); else f.full_payment_only = b.fullPaymentOnly ? 1 : 0; }
@@ -91,7 +96,7 @@ async function readFields(c: Ctx, b: Record<string, unknown>, base: DraftFields)
 
 const fieldsOut = (d: DraftFields | null) => d && ({
   name: d.name, schoolSlug: d.school_slug || null, blurb: d.blurb, description: d.description, learn: list(d.learn_json), curriculum: list(d.curriculum_json),
-  finalProject: d.final_project, trainingMonths: d.training_months, internshipMonths: d.internship_months, priceUsdCents: d.price_usd_cents, priceNgnKobo: d.price_kobo,
+  finalProject: d.final_project, trainingMonths: d.training_months, internshipMonths: d.internship_months, priceUsdCents: d.price_usd_cents, priceNgnKobo: d.price_kobo, wasNgnKobo: d.was_kobo ?? null,
   level: d.level, audience: d.audience, fullPaymentOnly: Number(d.full_payment_only) === 1, position: d.position,
 });
 
@@ -104,7 +109,9 @@ function diff(a: DraftFields | null, b: DraftFields): Record<string, { from: unk
   }
   return out;
 }
-async function auditPrices(c: Ctx, slug: string, stage: "draft" | "published", before: { price_kobo: number | null; price_usd_cents: number | null } | null, after: { price_kobo: number | null; price_usd_cents: number | null }) {
+async function auditPrices(c: Ctx, slug: string, stage: "draft" | "published", before: { price_kobo: number | null; price_usd_cents: number | null; was_kobo?: number | null } | null, after: { price_kobo: number | null; price_usd_cents: number | null; was_kobo?: number | null }) {
+  if ((before?.was_kobo ?? null) !== (after.was_kobo ?? null))
+    await c.audit("catalogue.price_change", "programme", slug, { stage, price: "ngn_was", unit: "kobo", previous: before?.was_kobo ?? null, next: after.was_kobo ?? null });
   if ((before?.price_kobo ?? null) !== (after.price_kobo ?? null))
     await c.audit("catalogue.price_change", "programme", slug, { stage, price: "ngn_local", unit: "kobo", previous: before?.price_kobo ?? null, next: after.price_kobo ?? null });
   if ((before?.price_usd_cents ?? null) !== (after.price_usd_cents ?? null))
@@ -122,7 +129,7 @@ route("GET", "/api/app/admin/catalogue", ["admin"], async (c) => {
     const current: DraftFields = d ?? draftFromLive(l!);
     const usd = current.price_usd_cents;
     return {
-      slug, status: l?.status ?? "draft", hasDraft: !!d, live: l ? { ...fieldsOut(draftFromLive(l)), wasKobo: l.was_kobo, publishedAt: l.published_at, retiredAt: l.retired_at, retiredReason: l.retired_reason } : null,
+      slug, status: l?.status ?? "draft", hasDraft: !!d, live: l ? { ...fieldsOut(draftFromLive(l)), publishedAt: l.published_at, retiredAt: l.retired_at, retiredReason: l.retired_reason } : null,
       draft: fieldsOut(d), name: current.name, schoolSlug: current.school_slug || null, position: current.position,
       problems: d ? publishProblems(d) : [], missingNgn: !current.price_kobo, missingUsd: !current.price_usd_cents,
       international: { USD: internationalAmount(usd, "USD", rates), GBP: internationalAmount(usd, "GBP", rates), EUR: internationalAmount(usd, "EUR", rates) },
@@ -150,7 +157,7 @@ route("POST", "/api/app/admin/catalogue/programmes", ["admin"], async (c) => {
   if (RESERVED_SLUGS.includes(slug)) throw new ApiError(409, "reserved", "That web address belonged to an earlier programme and cannot be reused. Choose another.");
   if ((await getLive(c.db, slug)) || (await getDraft(c.db, slug))) throw new ApiError(409, "exists", "A programme with that web address already exists.");
   const base: DraftFields = { name: "", school_slug: "", blurb: null, description: null, learn_json: "[]", curriculum_json: "[]", final_project: null,
-    training_months: 1, internship_months: 0, price_usd_cents: null, price_kobo: null, level: null, audience: null, full_payment_only: 0, position: 999 };
+    training_months: 1, internship_months: 0, price_usd_cents: null, price_kobo: null, was_kobo: null, level: null, audience: null, full_payment_only: 0, position: 999 };
   const f = await readFields(c, { ...b, name: b.name ?? "" }, base);
   const at = nowIso();
   if (!(await insertDraft(c.db, slug, f, c.user.id, at, "admin"))) throw new ApiError(409, "exists", "A programme with that web address already exists.");
@@ -203,20 +210,20 @@ route("POST", "/api/app/admin/catalogue/programmes/:slug/publish", ["admin"], as
   }
   const problems = publishProblems(d);
   if (problems.length) throw new ApiError(409, "incomplete", `This programme cannot be published yet. Missing: ${problems.join(", ")}.`);
+  if (d.was_kobo != null && !(d.price_kobo != null && d.was_kobo > d.price_kobo)) throw new ApiError(409, "incomplete", "The crossed-out price must be higher than the local tuition.");
   const school = await getSchool(c.db, d.school_slug);
   if (!school) throw new ApiError(409, "incomplete", "This programme's school no longer exists.");
   // Existing enrolments keep the durations recorded when they started (enrolments.training_months, migration 0011).
   const durationChanged = !!l && (l.training_months !== d.training_months || l.internship_months !== d.internship_months);
   const enrolled = durationChanged ? await enrolmentCount(c.db, slug) : 0;
-  const priceChanged = !!l && l.price_kobo !== d.price_kobo;
   // A reused programme keeps its card colours; a new one takes its school's.
   const tone = safeTone(l?.tone ?? school.tone);
-  await applyDraft(c.db, d as DraftRow, school.tab_label, tone, c.user.id, at, priceChanged);
+  await applyDraft(c.db, d as DraftRow, school.tab_label, tone, c.user.id, at);
   invalidateCatalogue();
   const before = l ? fieldsOut(draftFromLive(l)) : null;
   await c.audit("catalogue.publish", "programme", slug, { first: !l, previousStatus: l?.status ?? "draft", before, after: fieldsOut(d), durationChanged, existingEnrolmentsKeepDurations: enrolled });
   if (l && (l.school_slug ?? null) !== d.school_slug) await c.audit("catalogue.school_change", "programme", slug, { stage: "published", previous: l.school_slug, next: d.school_slug });
-  await auditPrices(c, slug, "published", l ? { price_kobo: l.price_kobo, price_usd_cents: l.price_usd_cents } : null, d);
+  await auditPrices(c, slug, "published", l ? { price_kobo: l.price_kobo, price_usd_cents: l.price_usd_cents, was_kobo: l.was_kobo } : null, d);
   return ok({ slug, status: "published", note: "The website shows this after the next build and deployment; registration and prices use it immediately." });
 });
 

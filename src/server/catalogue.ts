@@ -4,13 +4,14 @@
 //   never included (retired ones contribute their NAME only, so old records still read correctly). When the database is
 //   missing or older than migration 0011 (production is at 0009/0010 until the owner migrates), it falls back to the
 //   bundled seed list in lib/config.ts, exactly as the website worked before, and says so (source: "fallback").
-// * resolveProgramme(): the programme a registration or a quote is priced from. The DB's published row wins; the bundled
-//   list is used only when the catalogue tables are not there. A draft can never be registered for.
+// * resolveProgramme(): the programme a registration or a quote is priced from. The DB's published row wins, read fresh
+//   on every call (Prompt 06); the bundled list is used only when the catalogue tables are not there. A draft can never
+//   be registered for.
 // * Rules for drafts and publication (validation, reserved slugs). Prices never come from the browser.
 import { PROGRAMMES, findProgramme, LEGACY_SLUGS, safeTone, type Programme } from "../../lib/config.ts";
 import type { CatalogueSnapshot, SnapshotProgramme, SnapshotSchool } from "../../lib/catalogue-types.ts";
 import { ApiError } from "./http";
-import { publicSchools, publishedRows, retiredRows, type DraftRow, type LiveRow } from "./lms/data/catalogue";
+import { publicSchools, publishedRow, publishedRows, retiredRows, type DraftRow, type LiveRow } from "./lms/data/catalogue";
 
 type DB = D1Database;
 const TTL_MS = 60_000;
@@ -61,9 +62,18 @@ export async function publishedCatalogue(db: DB | undefined, now = Date.now()): 
 export async function resolveProgramme(db: DB | undefined, slug: string | null | undefined): Promise<Programme | undefined> {
   if (!slug) return undefined;
   const s = LEGACY_SLUGS[slug] ?? slug;
-  const cat = await publishedCatalogue(db);
-  if (cat.source === "fallback") return findProgramme(s);
-  const p = cat.programmes.find((x) => x.slug === s);
+  // Prompt 06: read the one row fresh, so a published price change is charged from the next request (the public list
+  // above may be up to a minute old in this Worker instance). Older schema or no database: the bundled list, as before.
+  let p: SnapshotProgramme | undefined;
+  try {
+    if (!db) throw new Error("no database");
+    const row = await publishedRow(db, s);
+    p = row ? toSnapshotProgramme(row) : undefined;
+  } catch {
+    const cat = await publishedCatalogue(db);
+    if (cat.source === "fallback") return findProgramme(s);
+    p = cat.programmes.find((x) => x.slug === s);
+  }
   if (!p) return undefined;
   const bundled = findProgramme(s);
   return {

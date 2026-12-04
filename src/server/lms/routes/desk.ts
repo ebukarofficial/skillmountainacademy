@@ -5,7 +5,9 @@
 //   PATCH /api/app/admin/bookings/:id       Assign, record contact, close (admin)
 //   GET  /api/app/admin/enquiries           Assistant questions and follow-ups (admin)
 //   POST /api/app/admin/enquiries/:id/handled
-import { BUSINESS, FAQ_GROUPS, PAY_PLAN, PROGRAMMES, duration, findProgramme } from "../../../../lib/config.ts";
+import { BUSINESS, PAY_PLAN, PROGRAMMES, duration, findProgramme, type Programme } from "../../../../lib/config.ts";
+import { publishedCatalogue } from "../../catalogue";
+import { siteContent } from "../../site-content";
 import { STANDARDS } from "../../../../lib/institution.ts";
 import { ApiError, clientIp, nowIso } from "../../http";
 import { Repo } from "../../repo";
@@ -94,8 +96,10 @@ route("PATCH", "/api/app/admin/bookings/:id", ["admin"], async (c) => {
 async function knowledge(db: D1Database): Promise<string> {
   let status: Record<string, { state: string; listed: boolean }> = {};
   try { status = await publicAdmissions(db); } catch { /* admissions tables missing: status unknown */ }
-  const progs = PROGRAMMES.map((p) => `- ${p.name} (slug ${p.slug}): fee ₦${p.price.toLocaleString("en-NG")}; ${duration(p)}; level: ${p.level}; ${p.fullPaymentOnly ? "full payment only" : `full payment or 3 parts (${PAY_PLAN.split.join("%, ")}%)`}; admission status: ${status[p.slug]?.state ?? "see the programme page"}; topics: ${p.learn.join("; ")}. Page: /programmes/${p.slug}/`).join("\n");
-  const faq = FAQ_GROUPS.flatMap((g) => g.items).map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n");
+  // Prompt 06: fees and copy from the database (published catalogue and saved website copy), not the build.
+  const [cat, copy] = await Promise.all([publishedCatalogue(db), siteContent(db)]);
+  const progs = cat.programmes.map((p) => `- ${p.name} (slug ${p.slug}): fee ₦${p.price.toLocaleString("en-NG")}; ${duration(p as unknown as Programme)}; level: ${p.level}; ${p.fullPaymentOnly ? "full payment only" : `full payment or 3 parts (${PAY_PLAN.split.join("%, ")}%)`}; admission status: ${status[p.slug]?.state ?? "see the programme page"}; topics: ${p.learn.join("; ")}. Page: /programmes/${p.slug}/`).join("\n");
+  const faq = copy.faq.flatMap((g) => g.items).map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n");
   const std = STANDARDS.map(([t, d]) => `- ${t}: ${d}`).join("\n");
   return `PROGRAMMES\n${progs}\n\nFACTS\n- Teaching: one assigned instructor, a weekly one-on-one live session of 45–60 minutes on Google Meet, and 10–20 hours of independent study a week.\n- Currency: the country of residence sets the displayed currency (NGN where the naira is the national currency, GBP in the UK, EUR in eurozone countries, USD elsewhere). Paystack charges in naira (NGN); the exact charge is shown before payment.\n- Payment methods: Paystack online, or bank transfer.\n- Certificate: a Skill Mountain Academy certificate on completing requirements; not a degree or government/professional qualification.\n- Admissions email: ${BUSINESS.email}. Visitors can book a call with Admissions on the website.\n\nBEFORE YOU APPLY\n${faq}\n\nSTANDARDS\n${std}`;
 }
