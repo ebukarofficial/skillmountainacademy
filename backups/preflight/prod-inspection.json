@@ -1,0 +1,340 @@
+{
+  "result": "FAIL",
+  "at": "2026-12-04T21:59:38.752Z",
+  "database": "skillmountainacademy-db",
+  "targetKind": null,
+  "stateCapturedAt": null,
+  "failures": [
+    "state: the database's migration state was not provided or could not be read (fail closed)."
+  ],
+  "warnings": [],
+  "applied": [],
+  "pending": [],
+  "latestApplied": null,
+  "expectedByWorker": "0022_payment_operations.sql",
+  "files": [
+    {
+      "name": "0001_init.sql",
+      "sha256": "276b2a758e0cf4826751c46b16f703a2b0473f653cb4f13076b69c19270319da",
+      "statements": 14,
+      "findings": []
+    },
+    {
+      "name": "0002_seed_programmes.sql",
+      "sha256": "9a0f876675045c32ecfbc8651b38f40bb5cb0a70d1efe7fa9dc2695a5b338c3c",
+      "statements": 8,
+      "findings": [
+        {
+          "line": 2,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        },
+        {
+          "line": 3,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        },
+        {
+          "line": 4,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        },
+        {
+          "line": 5,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        },
+        {
+          "line": 6,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        },
+        {
+          "line": 7,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        },
+        {
+          "line": 8,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        },
+        {
+          "line": 9,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        }
+      ]
+    },
+    {
+      "name": "0003_lms.sql",
+      "sha256": "3065823e3dc956a6c6cd13ccb645429fb988f349d13dfa32099819e8ac48c145",
+      "statements": 39,
+      "findings": []
+    },
+    {
+      "name": "0004_admissions.sql",
+      "sha256": "8dbbb7d38df8e5a0a8ef0f64337895fedfec7fd3675bec78d74925e4b58abc81",
+      "statements": 12,
+      "findings": [
+        {
+          "line": 51,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE users SET verification = 'approved' WHERE role = 'instructor'"
+        }
+      ]
+    },
+    {
+      "name": "0005_identity.sql",
+      "sha256": "fb38cfc1199d6ceae9cd5475d87c337624b815fd5ed5e80ad85ea14334b51c21",
+      "statements": 9,
+      "findings": [
+        {
+          "line": 16,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE users SET staff_no = 'SMA/ADM/' || printf('%06d', (SELECT COUNT(*) FROM users u2 WHERE u2.role = 'admin' AND (u2.created_at < users.created_at OR (u2...."
+        },
+        {
+          "line": 18,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE users SET staff_no = 'SMA/FAC/' || printf('%06d', (SELECT COUNT(*) FROM users u2 WHERE u2.role = 'instructor' AND u2.verification = 'approved' AND (u2..."
+        }
+      ]
+    },
+    {
+      "name": "0006_instructor_profile.sql",
+      "sha256": "b89b4fac154d03ff24b4a10e5171488217515cac72e484f0dcafeb3fb99a5fbe",
+      "statements": 9,
+      "findings": [
+        {
+          "line": 12,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE users SET verified_at = created_at WHERE role = 'instructor' AND verification = 'approved'"
+        }
+      ]
+    },
+    {
+      "name": "0007_refinement.sql",
+      "sha256": "ecea2e9d3bae0a88e2b59f0d10b110b28c53e960b6fb4cb00a7002ea9241adf5",
+      "statements": 19,
+      "findings": [
+        {
+          "line": 3,
+          "severity": "review",
+          "kind": "UPSERT (updates existing rows)",
+          "statement": "INSERT INTO programmes (slug, name, price_kobo, was_kobo, timed_price_kobo, group_price_kobo, training_months, internship_months, level, updated_at) VALUES (..."
+        }
+      ]
+    },
+    {
+      "name": "0008_security.sql",
+      "sha256": "fbb94acaa3c8b49bcb6dac4d4cf5b4470ac5cccf2f84c07651f89f7f3e902c1a",
+      "statements": 7,
+      "findings": []
+    },
+    {
+      "name": "0009_owner.sql",
+      "sha256": "979052c680cbe559ee6f67a8145c4bfa530f1d2a55a9d5f1d5e405d2e6eb51a8",
+      "statements": 6,
+      "findings": []
+    },
+    {
+      "name": "0010_owner_integrity.sql",
+      "sha256": "09095d09bb3dc1944cfce35064e71cddb6c168f27d15b3c6f8417f2e8bfd82d6",
+      "statements": 6,
+      "findings": []
+    },
+    {
+      "name": "0011_catalogue.sql",
+      "sha256": "03b329c5dd9040e822f2a8f56cd992a3641c20208ad1562d2c1365042551b8f6",
+      "statements": 64,
+      "findings": [
+        {
+          "line": 57,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'Design', tone = 'from-brand-red via-brand-orange to-[#ffb35c]', blurb = 'Brand identity, layout, print and social media design, ..."
+        },
+        {
+          "line": 58,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'Design', tone = 'from-plum via-brand-red to-brand-orange', blurb = 'Research, wireframes, prototypes and product design for apps..."
+        },
+        {
+          "line": 59,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'Engineering', tone = 'from-indigo via-navy to-brand-orange', blurb = 'Build and ship modern websites and web apps, from your fir..."
+        },
+        {
+          "line": 60,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'Marketing', tone = 'from-brand-orange via-brand-red to-plum', blurb = 'Grow brands and businesses online with strategy, content ..."
+        },
+        {
+          "line": 61,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'Engineering', tone = 'from-ink via-navy to-brand-red', blurb = 'Learn to protect systems, networks and data from real-world thre..."
+        },
+        {
+          "line": 62,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'Cloud', tone = 'from-indigo via-navy to-brand-orange', blurb = 'Design, deploy and run applications on AWS and Azure, one-on-one..."
+        },
+        {
+          "line": 63,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'Cloud', tone = 'from-navy via-indigo to-plum', blurb = 'Automate how software is built, tested and shipped on AWS and Azure, thr..."
+        },
+        {
+          "line": 64,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'Cloud', tone = 'from-navy via-plum to-brand-orange', blurb = 'The complete path: beginner-level cloud on AWS and Azure through t..."
+        },
+        {
+          "line": 65,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET tag = 'AI', tone = 'from-indigo via-plum to-brand-red', blurb = 'Apply modern AI tools and no-code automation to real business workflow..."
+        },
+        {
+          "line": 66,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programmes SET was_kobo = NULL WHERE slug = 'cloud' AND was_kobo = 70000000"
+        },
+        {
+          "line": 116,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE enrolments SET training_months = (SELECT p.training_months FROM programmes p WHERE p.slug = enrolments.programme_slug), internship_months = (SELECT p...."
+        }
+      ]
+    },
+    {
+      "name": "0012_pricing_snapshot.sql",
+      "sha256": "73a45814842515162f25795ab5fb97e3bf7823171f736ff606695c87b8c67b00",
+      "statements": 7,
+      "findings": []
+    },
+    {
+      "name": "0013_order_idempotency.sql",
+      "sha256": "20d70c1235d97a9c663f41f95f6187c525423606c9479f5f12f7ccf74cd95f1c",
+      "statements": 4,
+      "findings": []
+    },
+    {
+      "name": "0014_payment_attempts.sql",
+      "sha256": "71e4d52e57730e473abaa307e1518e70b23b5c62e523f27f566db69bedbef897",
+      "statements": 3,
+      "findings": []
+    },
+    {
+      "name": "0015_institution.sql",
+      "sha256": "5b6ed22c5a4355823e12dc9278a465decde2234b0f633032dadbc90073e724e9",
+      "statements": 10,
+      "findings": []
+    },
+    {
+      "name": "0016_approval_execution.sql",
+      "sha256": "79508a9c68526d88e2339881b4b064b701897e1fba84b6b3ad1a3a1f4bd9be22",
+      "statements": 7,
+      "findings": [
+        {
+          "line": 15,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE approval_requests SET execution_status = 'completed' WHERE status = 'approved' AND executed_at IS NOT NULL AND execution_status = 'not_applicable'"
+        },
+        {
+          "line": 16,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE approval_requests SET execution_status = 'failed' WHERE status = 'approved' AND executed_at IS NULL AND execution_status = 'not_applicable'"
+        }
+      ]
+    },
+    {
+      "name": "0017_execution_fencing.sql",
+      "sha256": "d9c605621b3a2db4278dd1120ec0a2c327effddd3c7fcef237f52a36477c1385",
+      "statements": 3,
+      "findings": []
+    },
+    {
+      "name": "0018_payment_reconciliation.sql",
+      "sha256": "abd5673974cb48e186a06b2cebad789c5b494ad87d33a9da59582ab2d96293f9",
+      "statements": 16,
+      "findings": [
+        {
+          "line": 31,
+          "severity": "review",
+          "kind": "trigger body writes data",
+          "statement": "CREATE TRIGGER IF NOT EXISTS payment_attempts_version AFTER UPDATE ON payment_attempts WHEN NEW.version = OLD.version BEGIN UPDATE payment_attempts SET versi..."
+        },
+        {
+          "line": 35,
+          "severity": "review",
+          "kind": "trigger body writes data",
+          "statement": "CREATE TRIGGER IF NOT EXISTS payments_attempt_outcome AFTER INSERT ON payments WHEN NEW.provider = 'paystack' BEGIN UPDATE payment_attempts SET outcome = CAS..."
+        },
+        {
+          "line": 37,
+          "severity": "review",
+          "kind": "trigger body writes data",
+          "statement": "CREATE TRIGGER IF NOT EXISTS payments_duplicate_bank AFTER INSERT ON payments WHEN NEW.provider <> 'paystack' BEGIN UPDATE payment_attempts SET outcome = 're..."
+        }
+      ]
+    },
+    {
+      "name": "0019_recruitment.sql",
+      "sha256": "5081db6c31ac78b61fb67e763b2c91e51ce0dc358dacbf6f1e3859628381034e",
+      "statements": 51,
+      "findings": []
+    },
+    {
+      "name": "0020_operations.sql",
+      "sha256": "a6775aaefa677e05a2fe11eae17a8f6d20bb197968038419f7cebd41e4b16d1a",
+      "statements": 4,
+      "findings": []
+    },
+    {
+      "name": "0021_catalogue_was_price.sql",
+      "sha256": "643c1873a61387ee9e2f2dc84ce84b2d23fffffa17cb5663c1e65b2a242da67d",
+      "statements": 2,
+      "findings": [
+        {
+          "line": 9,
+          "severity": "review",
+          "kind": "UPDATE (data backfill with WHERE)",
+          "statement": "UPDATE programme_drafts SET was_kobo = (SELECT p.was_kobo FROM programmes p WHERE p.slug = programme_drafts.slug AND p.price_kobo = programme_drafts.price_ko..."
+        }
+      ]
+    },
+    {
+      "name": "0022_payment_operations.sql",
+      "sha256": "fc26f7dd254f497663bdf6786d048821ab9c3e419967462bf3eba3be73babdbd",
+      "statements": 14,
+      "findings": []
+    }
+  ],
+  "backup": null,
+  "identity": null
+}
