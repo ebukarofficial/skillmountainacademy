@@ -489,7 +489,7 @@ test("REC.16 migration 0019 applies in place over 0018 and keeps existing record
   try {
     const db = await old.db();
     const before = (await db.prepare("SELECT COUNT(*) AS n FROM programmes").first<{ n: number }>())!.n;
-    assert.deepEqual(await old.applyPending(), ["0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql"]);
+    assert.deepEqual(await old.applyPending(), ["0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql"]);
     assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM programmes").first<{ n: number }>())!.n, before);
     const tables = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('vacancies', 'applications', 'assessment_scores', 'recruitment_access', 'hiring_decisions')").all()).results;
     assert.equal(tables.length, 5);

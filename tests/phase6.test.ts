@@ -206,7 +206,7 @@ test("checkout: server flow only when the backend is ready; otherwise the origin
   const sp = read("app/checkout/server-pay.tsx");
   assert.match(sp, /const server = !!ready\.database && !!ready\.turnstile && !!CFG\.turnstileSiteKey;/);
   assert.match(sp, /\.catch\(\(\) => \{ if \(!off\) setB\(\{ mode: "legacy"/);
-  assert.match(sp, /Live-session access is paused if a payment is more than 2 weeks late\./);
+  assert.match(sp, /Learning content is paused if a payment is more than 2 weeks late, until it is paid\./);
   const page = read("app/checkout/flow.tsx");
   assert.match(page, /backend\.mode === "server"/);
   assert.match(page, /backend\.mode === "legacy"/);
