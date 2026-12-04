@@ -304,7 +304,7 @@ export const SEED_FAQ_GROUPS: FaqGroup[] = [
     ["What is the internship?", "After training, each programme includes an internship period (one to three months, depending on the programme) of supervised practical projects. It is part of your studies; it is not paid employment and not a promise of employment."],
   ] },
   { title: "Fees and payment", items: [
-    ["Can I pay in instalments?", "Most programmes can be paid in full or in 3 parts (50%, 30% and 20%) on the dates shown at checkout. AI Automation is paid in full. Live-session access is paused if a payment is more than two weeks late."],
+    ["Can I pay in instalments?", "Most programmes can be paid in full or in 3 parts (50%, 30% and 20%) on the dates shown at checkout. AI Automation is paid in full. Learning content is paused if a payment is more than two weeks late, until it is paid."],
     ["In which currency will I see the fee?", "Your country of residence sets the currency shown: pounds in the United Kingdom, euros in eurozone countries, naira where the naira is the national currency, and US dollars elsewhere. Payment is processed in naira, and the exact amount charged is shown before you pay."],
     ["How do I pay?", "On the programme page, complete the admission form and pay online with Paystack, or by bank transfer to the Academy's account."],
     ["I paid by bank transfer. What happens next?", "Send your proof of payment to Admissions, quoting your reference. Once the payment is confirmed in our account, your admission is processed."],
