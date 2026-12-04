@@ -60,7 +60,7 @@ const ITEMS = [
 const consent = { accuracy: true, processing: true, privacy: true, ai: true, noGuarantee: true };
 
 before(async () => {
-  w = await startWorker({ ai: true, env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") }, mock: (req, b) => {
+  w = await startWorker({ ai: true, env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"), MFA_ENFORCE_ADMINS: "false" }, mock: (req, b) => {
     if (new URL(req.url).host !== "ai.test") return undefined;
     const j = JSON.parse(b);
     aiCalls.push(j);

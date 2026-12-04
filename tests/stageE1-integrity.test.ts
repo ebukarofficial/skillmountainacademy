@@ -66,7 +66,7 @@ async function failedRequest(target: string, adminRole: string) {
 }
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64") } });
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"), MFA_ENFORCE_ADMINS: "false" } });
   owner = await strong(OWNER);
   await owner.json("POST", "/api/app/owner/bootstrap");
   ids.owner = (await sql<{ id: string }>("SELECT id FROM users WHERE email = ?1", OWNER))[0].id;

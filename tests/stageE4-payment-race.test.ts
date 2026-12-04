@@ -81,7 +81,7 @@ async function strong(email: string) {
 }
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64") }, mock: async (req, b) => {
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"), MFA_ENFORCE_ADMINS: "false" }, mock: async (req, b) => {
     const u = new URL(req.url);
     if (u.host === "api.paystack.co" && u.pathname === "/transaction/initialize") {
       const mode = plan.shift() ?? "ok";

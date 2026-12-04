@@ -45,7 +45,7 @@ const OWNER_TABLE: [string, number, number, number][] = [
 ];
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY } });
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false" } });
   legacy = await signIn(w, "owner@example.com");
   owner = await strong(w, OWNER);
   await owner.json("POST", "/api/app/owner/bootstrap");

@@ -34,7 +34,7 @@ const verify = async (token: string, ip: string) => {
 const manifest = { file: { sha256: "a".repeat(64) }, createdAt: "2026-11-22T10:00:00.000Z", migration: { latest: "0010_owner_integrity.sql" } } as unknown as Manifest;
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString("base64") } });
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString("base64"), MFA_ENFORCE_ADMINS: "false" } });
   owner = await signIn(OWNER);
   ownerId = (await owner.json<{ user: { id: string } }>("GET", "/api/me")).user.id;
   secret = (await owner.json<{ secret: string }>("POST", "/api/auth/mfa/setup")).secret;

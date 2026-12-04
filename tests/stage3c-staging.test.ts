@@ -173,7 +173,7 @@ let owner: Session, legacy: Session, student: Session, instructor: Session;
 const rowsBefore: Record<string, number> = {};
 
 test("3C-B1 the CURRENT code on a 0009 database (production's state): runs, reports database_older, owner powers fail closed, audit log unprotected", async () => {
-  w = await startWorker({ migrationsUpTo: "0009_owner.sql", env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, ADMIN_EMAILS: "owner@example.com" } });
+  w = await startWorker({ migrationsUpTo: "0009_owner.sql", env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false", ADMIN_EMAILS: "owner@example.com" } });
   const db = await w.db();
   // Wrangler's migration history table, as production has it.
   await db.prepare("CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)").run();

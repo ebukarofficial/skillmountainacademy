@@ -33,7 +33,7 @@ const attempts = (orderRef: string) => sql<{ attempt: number; state: string; ref
 const sig = (instRef: string) => createHmac("sha256", SECRETS.PAYSTACK_SECRET_KEY).update(`pay|${instRef}`).digest("hex").slice(0, 32);
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "boss@example.com", MFA_ENCRYPTION_KEY: Buffer.alloc(32, 3).toString("base64") }, mock: async (req, b) => {
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "boss@example.com", MFA_ENCRYPTION_KEY: Buffer.alloc(32, 3).toString("base64"), MFA_ENFORCE_ADMINS: "false" }, mock: async (req, b) => {
     const u = new URL(req.url);
     if (u.host === "api.paystack.co" && u.pathname === "/transaction/initialize") {
       const mode = plan.shift() ?? "ok";

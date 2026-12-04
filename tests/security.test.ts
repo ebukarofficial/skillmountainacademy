@@ -50,7 +50,7 @@ before(async () => {
   // owner@example.com (the harness administrator) is the configured platform owner here. Since Stage 2C, owner-console
   // routes and administrator management need a session that passed the authenticator code (see the permissions test).
   w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "owner@example.com" } });
-  wm = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "owner@example.com", MFA_ENCRYPTION_KEY: MFA_KEY, ADMIN_IDLE_MINUTES: "15", IP_HASH_SALT: IP_SALT } });
+  wm = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "owner@example.com", MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false", ADMIN_IDLE_MINUTES: "15", IP_HASH_SALT: IP_SALT } });
   const s = await setup(w);
   admin = s.admin;
   ids.stuA = await s.make("student", "sec-a@example.com", "Student A");
@@ -323,7 +323,7 @@ test("permissions: every route an administrator can call has a permission entry 
 test("permissions: a limited administrator is refused restricted functions by the server", async () => {
   // Administrator management needs an owner session that passed the authenticator code (Stage 2C), so this test runs on a
   // worker with two-step sign-in configured.
-  const x = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "owner@example.com", MFA_ENCRYPTION_KEY: MFA_KEY } });
+  const x = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "owner@example.com", MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false" } });
   try {
     const st = await setup(x);
     const stu = await st.make("student", "perm-s@example.com", "Perm Student");

@@ -103,7 +103,7 @@ async function approveReleaseWith(id: string, change: () => Promise<unknown>) {
 }
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 6).toString("base64") }, mock: async (rq) => {
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 6).toString("base64"), MFA_ENFORCE_ADMINS: "false" }, mock: async (rq) => {
     const u = new URL(rq.url);
     if (u.host === "api.paystack.co" && u.pathname === "/transaction/initialize") throw new TypeError("network connection lost");
     if (u.host === "api.paystack.co" && u.pathname.startsWith("/transaction/verify/")) {

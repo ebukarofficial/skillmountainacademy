@@ -102,7 +102,7 @@ async function uncertainAttempt() {
 const attemptState = async (id: string) => (await sql<{ state: string; released_reason: string | null }>("SELECT state, released_reason FROM payment_attempts WHERE id = ?1", id))[0];
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString("base64") }, mock: async (rq) => {
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString("base64"), MFA_ENFORCE_ADMINS: "false" }, mock: async (rq) => {
     const u = new URL(rq.url);
     if (u.host === "api.paystack.co" && u.pathname === "/transaction/initialize") throw new TypeError("network connection lost");
     if (u.host === "api.paystack.co" && u.pathname.startsWith("/transaction/verify/")) {

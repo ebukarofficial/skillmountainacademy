@@ -17,7 +17,7 @@ const MFA_KEY = Buffer.alloc(32, 4).toString("base64");
 // A database as it was before the transition: an owner bootstrapped under the former address, with a live session,
 // an unused sign-in link and audit history. OWNER_EMAIL is already the new address, so nobody is the owner yet.
 async function seeded(opts: { record?: boolean; recordEmail?: string; extraUser?: string } = {}) {
-  const w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: NEW, MFA_ENCRYPTION_KEY: MFA_KEY } });
+  const w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: NEW, MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false" } });
   const db = await w.db();
   await db.prepare("INSERT INTO users (id, email, role, status, full_name, created_at, admin_role) VALUES ('owner-1', ?1, 'admin', 'active', 'The Owner', '2026-01-01T00:00:00Z', 'super')").bind(OLD).run();
   if (opts.record !== false) await db.prepare("INSERT INTO owner_record (id, user_id, email, bootstrapped_at) VALUES (1, 'owner-1', ?1, '2026-01-02T00:00:00Z')").bind(opts.recordEmail ?? OLD).run();

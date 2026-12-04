@@ -27,7 +27,7 @@ async function strong(x: W, email: string) {
 const status = async (who: Session, method: string, path: string, body?: unknown) => (await who.send(method, path, body ?? (method === "GET" ? undefined : {}))).status;
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString("base64") } });
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString("base64"), MFA_ENFORCE_ADMINS: "false" } });
   s.owner = await strong(w, OWNER);
   await s.owner.json("POST", "/api/app/owner/bootstrap");
   const mk = async (email: string, role: string, adminRole?: string) =>
@@ -153,7 +153,7 @@ test("20 dashboards request only permitted data, and unavailable workspaces show
 // ================================================================ owner login-email transition ====
 test("14-16 owner email: the new address resolves to the EXISTING owner identity; the old address does not; no duplicate", async () => {
   const OLD = "former.owner@example.com", NEW = "pascalsolomon63@gmail.com";
-  const x = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: NEW, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString("base64") } });
+  const x = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: NEW, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString("base64"), MFA_ENFORCE_ADMINS: "false" } });
   try {
     const db = await x.db();
     // The local database as it was: the owner bootstrapped under the former address, with history.

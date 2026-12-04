@@ -53,8 +53,8 @@ async function strong(x: W, email: string): Promise<Session> {
 }
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY } });
-  wk = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, OWNER_RECOVERY_TOKEN: BREAK_GLASS } });
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false" } });
+  wk = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false", OWNER_RECOVERY_TOKEN: BREAK_GLASS } });
   ws = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "owner@example.com", INSTRUCTOR_IDLE_MINUTES: "60", INSTRUCTOR_SESSION_HOURS: "24", ADMIN_IDLE_MINUTES: "15", ADMIN_SESSION_HOURS: "12" } });
   legacy = await signIn(w, "owner@example.com");            // existing unassigned administrator, NOT the owner
   ids.legacy = (await legacy.json<{ user: { id: string } }>("GET", "/api/me")).user.id;
@@ -213,7 +213,7 @@ test("owner console needs two-step sign-in when it is configured; owner break-gl
 });
 
 test("MFA reset by the owner revokes sessions, notifies the administrator and requires re-enrolment", async () => {
-  const x = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY } });
+  const x = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false" } });
   try {
     const own = await signIn(x, OWNER);
     const osec = (await own.json<{ secret: string }>("POST", "/api/auth/mfa/setup")).secret;

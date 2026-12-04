@@ -98,7 +98,7 @@ const quoteApi = async (slug: string, country?: string) => w.fetchApi(`/api/quot
 const putRates = async (r: Rates) => (await w.mf.getKVNamespace("KV")).put("fx:NGN", JSON.stringify(r));
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "boss@example.com", MFA_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString("base64") } });
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: "boss@example.com", MFA_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString("base64"), MFA_ENFORCE_ADMINS: "false" } });
   owner = await signIn("boss@example.com");
   const secret = (await owner.json<{ secret: string }>("POST", "/api/auth/mfa/setup")).secret;
   await owner.json("POST", "/api/auth/mfa/enable", { code: await totpAt(secret, stepOf(Date.now())) });

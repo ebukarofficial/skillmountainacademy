@@ -34,7 +34,7 @@ const enrol = (studentId: string, programme: string, instructorId?: string) => o
 const hashEnrolments = async () => createHash("sha256").update(JSON.stringify(await sql("SELECT * FROM enrolments ORDER BY id"))).digest("hex");
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") } });
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"), MFA_ENFORCE_ADMINS: "false" } });
   owner = await strong(OWNER);
   await owner.json("POST", "/api/app/owner/bootstrap");
   for (const [k, role] of [["academic", "academic"], ["admissions", "admissions"], ["finance", "finance"]]) await user(`${k}@example.com`, "admin", { adminRole: role });

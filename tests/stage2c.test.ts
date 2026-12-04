@@ -53,7 +53,7 @@ async function bundle(entry: string) {
 }
 
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, OWNER_RECOVERY_TOKEN: BREAK_GLASS } });
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false", OWNER_RECOVERY_TOKEN: BREAK_GLASS } });
   legacy = await signIn(w, "owner@example.com");
   ids.legacy = await idOf(legacy);
   ownerEmailOnly = await signIn(w, OWNER); // the real owner, but only an email link so far
@@ -126,7 +126,7 @@ test("the owner record cannot be changed or deleted, and changing OWNER_EMAIL cr
 });
 
 test("a lost bootstrap record is detected from the audit log: nobody becomes owner and bootstrap stays closed", async () => {
-  const x = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY } });
+  const x = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: MFA_KEY, MFA_ENFORCE_ADMINS: "false" } });
   try {
     const o = (await strong(x, OWNER)).s;
     // Simulates a database where owner_record was removed out of band after a bootstrap had happened.

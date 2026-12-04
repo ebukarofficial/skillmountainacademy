@@ -51,7 +51,7 @@ const setInstitution = (p: Record<string, boolean>) => owner.json("PUT", "/api/a
 
 let plan: string[] = [];
 before(async () => {
-  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") }, mock: async (req, b) => {
+  w = await startWorker({ env: { ...SECRETS, OWNER_EMAIL: OWNER, MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"), MFA_ENFORCE_ADMINS: "false" }, mock: async (req, b) => {
     const u = new URL(req.url);
     if (u.host === "api.paystack.co" && u.pathname === "/transaction/initialize") {
       if (plan.shift() === "network") throw new TypeError("network connection lost");
