@@ -3,7 +3,8 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**4 Dec 2026 (latest):** PROMPT 04 operations: section "Prompt 04" at the end; owner steps in OWNER-CHECKLIST section R.
+**4 Dec 2026 (latest):** PROMPT 05 security hardening: section "Prompt 05" at the end; owner steps in OWNER-CHECKLIST section S.
+**4 Dec 2026:** PROMPT 04 operations: section "Prompt 04" at the end; owner steps in OWNER-CHECKLIST section R.
 **4 Dec 2026:** PROMPT 03 administrator security: section "Prompt 03" at the end; owner steps in OWNER-CHECKLIST section Q.
 **4 Dec 2026:** PROMPT 02 production set-up: section "Prompt 02" at the end; owner steps in OWNER-CHECKLIST section P.
 **22 Nov 2026 (latest):** Stage 2 security remediation: see `docs/SMA_SECURITY_REMEDIATION.md` (OWNER-CHECKLIST section L).
@@ -748,3 +749,29 @@ audit could not be identified: the audit's debt list is not in the repository (o
   `tests/stage3b-gates.test.ts`
 
 Nothing deployed; no production database, secret or setting touched.
+
+
+## Prompt 05: security hardening (4 Dec 2026)
+
+**Already in place before this prompt (reported, not rebuilt):** per-page CSP generated from the real build with hashed inline scripts (`scripts/csp.mts`), shipped as `Content-Security-Policy-Report-Only` by default with `report-uri /api/csp-report`; the report endpoint storing directive, origin and path in `error_log` (route `csp`), rate limited; `default-src 'self'`, `script-src` limited to the site, Turnstile everywhere and Paystack on payment pages; the baseline enforced header in `public/_headers`; upload content checks by magic bytes (PDF, PNG, JPEG, GIF, WebP, OLE, Office zip, plain text) and executable refusal; the retention engine (allow-list, batches of 500, audited, owner settings).
+
+**What changed**
+
+- **F2, API CSP.** Every `/api/*` response now carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'` and `nosniff`, added once in `src/worker.ts` (`withApiSecurity`, `src/server/http.ts`). File downloads keep their own sandbox policy. How to check reports and switch pages to enforcing: OWNER-CHECKLIST S2.
+- **F6, uploads.** Per-type size caps (`TYPE_MAX_MB` in `upload-rules.ts`): text 5 MB, images 10 MB, PDF, Office and zip 25 MB; the smaller of the type cap and the route limit applies (photos 3 MB, recruitment 10 MB). The body is read only up to that cap. Messages name the type and size ("Text files can be up to 5 MB. This one is 6.0 MB."). A content mismatch now says so and what to do ("… Its contents do not match the .png name. Save or export it again as a real .png file and try again."). Applied to coursework, profile photos, careers and recruitment uploads.
+- **F7, retention.** Owner-approved periods on by default: messages 2 years (new category), AI conversations 1 year, notifications 1 year (all, not only read ones), contact records 2 years (new category), error log 90 days, audit log 3 years (the 0010 trigger still blocks deleting anything younger than 365 days). Messages and contact records removed from the "not automated" list. A setting saved earlier in Admin still overrides a default (OWNER-CHECKLIST S4). The Privacy Policy section 6 states the same periods; the privacy page now has its own date (`PRIVACY_UPDATED`, 4 December 2026), the other legal pages keep theirs.
+- **F9, exchange rates.** `refreshRates` compares each new rate with the stored one; if any currency moves more than 15% (`MAX_RATE_MOVE`), the stored rates are kept, the new ones are not written, and an `error_log` entry (route `fx`) records the currency, the move and both values. With nothing stored, the first rates are accepted. Recovery after a real devaluation: OWNER-CHECKLIST S5.
+- **F10, edge rate limiting.** OWNER-CHECKLIST S3: one Cloudflare rate-limiting rule (the Free plan allows one, path only, per IP, 10 s period, 10 s block) covering `/api/auth/*`, `/api/register` and `/api/children-enquiry`. The prompt named `/api/app/auth/*`; the real sign-in routes are `/api/auth/*`.
+
+**Files touched**
+
+- `src/server/http.ts` (API_CSP, BASE_HEADERS, withApiSecurity), `src/worker.ts` (API handler wrapped)
+- `src/server/lms/upload-rules.ts` (TYPE_MAX_MB, capFor, typeLabel, tooLarge, maxBytes, clearer mismatch messages)
+- `src/server/lms/routes/coursework.ts`, `careers.ts`, `recruitment.ts` (read up to the type cap; new messages)
+- `src/server/lms/retention.ts` (defaults, new messages and contact_log categories), `src/server/cron.ts` (comment)
+- `src/server/routes/geo.ts` (MAX_RATE_MOVE, rateJump, sanity check and logging)
+- `lib/legal.ts` (privacy section 6, PRIVACY_UPDATED), `app/privacy/page.tsx` (its own date)
+- Tests: new `tests/prompt05-security.test.ts` (10 behaviour tests); `tests/security.test.ts` and `tests/stage2c.test.ts` updated for the new retention defaults
+- Docs: this section, OWNER-CHECKLIST section S
+
+**Not changed:** brand colours, `app/globals.css`, logos, icon, prices, migrations (no database change), secrets, Cloudflare plan. Worker bundle 479 KiB (budget 512 KiB). CPU: the API header adds one header set per response; the FX check adds one KV read twice a day.

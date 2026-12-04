@@ -628,3 +628,99 @@ Restore steps: `docs/ops/RESTORE.md`. The same warning as section P applies: `np
     You get at most one email an hour.
 
 **Secrets:** none new. **Database:** migration `0020_operations.sql` (additive).
+
+---
+
+## S. Prompt 05: security hardening (4 Dec 2026)
+
+Do these in order. Nothing here needs a new secret or a database migration.
+
+### S1. Deploy
+
+```
+npm ci
+npm run build
+npm run lint
+npm test
+npx wrangler deploy
+```
+
+The build writes the page Content-Security-Policy as **report-only** (the default, `CSP_MODE=report`). Nothing is blocked yet.
+
+### S2. Check the Content-Security-Policy reports (one to two weeks)
+
+1. Use the site normally for a few days: home page, a programme page, the admissions form, checkout with a Paystack **test** payment, sign in, and the student, instructor and admin dashboards.
+2. Open **Admin → Security and audit → Recent errors**. Report-only violations appear with the route **`csp`**. Each one names the directive (for example `script-src-elem`) and the blocked site, never a full address.
+3. To see the policy a page sends: open the page in Chrome → right-click → **Inspect** → **Network** → reload → click the page itself (first row) → **Headers** → **Response headers** → `content-security-policy-report-only`. Any violation also shows in the **Console** tab, in yellow.
+4. **When there are no `csp` entries for 7 days in a row** (browser extensions sometimes cause one-off entries from sites like `chrome-extension://`: ignore those), switch to enforcing:
+   ```
+   CSP_MODE=enforce npm run build
+   npx wrangler deploy
+   ```
+   On Windows PowerShell: `$env:CSP_MODE="enforce"; npm run build; npx wrangler deploy`.
+   The build prints `CSP (enforce): …`. To make it permanent, change the `"postbuild"` script in `package.json` to `CSP_MODE=enforce node … scripts/csp.mts` or set `CSP_MODE=enforce` in the CI or deploy environment.
+5. After switching, repeat step 1 once. If something stops working (a button does nothing, a payment window does not open), go back to report-only with a normal `npm run build` and deploy, then send the `csp` entries to the engineer.
+
+API responses already have an enforced strict policy (`default-src 'none'`). They are data and never load anything, so this has no effect on the pages.
+
+### S3. Add the Cloudflare rate-limiting rule (Free plan: 1 rule)
+
+The Worker already limits sign-in links, registrations and enquiries per email and per address. This rule adds a cheap first barrier at Cloudflare's edge, before the Worker runs (so floods do not use your Workers or D1 quota).
+
+On the Free plan you get **one** rate-limiting rule, it can match on the **path** only, counts **per IP**, over **10 seconds**, and blocks for **10 seconds**. One rule covers all three routes:
+
+1. Cloudflare dashboard → choose **skillmountainacademy.com** → **Security** → **Security rules** (older dashboards: **Security → WAF → Rate limiting rules**) → **Create rule** → **Rate limiting rule**.
+2. **Rule name:** `SMA sign-in and forms`.
+3. **If incoming requests match…** → click **Edit expression** and paste:
+   ```
+   (starts_with(http.request.uri.path, "/api/auth/")) or (http.request.uri.path eq "/api/register") or (http.request.uri.path eq "/api/children-enquiry")
+   ```
+   (Your prompt said `/api/app/auth/*`; the sign-in routes are actually at `/api/auth/*`, which is what this rule covers.) If the editor refuses `starts_with` on your plan, use the builder instead: Field **URI Path**, Operator **starts with**, Value `/api/auth/`, then **Or** → **URI Path** **equals** `/api/register`, **Or** → **URI Path** **equals** `/api/children-enquiry`.
+4. **With the same characteristics:** IP (the only choice on Free).
+5. **When rate exceeds:** Requests `20`, Period `10 seconds`. (20 is generous on purpose: many Nigerian mobile users share one IP address through their network operator, and dashboards call `/api/auth/activity` in the background.)
+6. **Then take action:** **Block**. **Duration:** `10 seconds`.
+7. **Deploy**.
+8. Check it: Security → **Events** should show the rule. To test without locking yourself out, from a terminal run 25 quick requests and confirm the last ones answer 429:
+   ```
+   for i in $(seq 1 25); do curl -s -o /dev/null -w "%{http_code}\n" -X POST https://skillmountainacademy.com/api/children-enquiry -H "content-type: application/json" -d '{}'; done
+   ```
+   The first ones answer 400 (empty form) and the last ones 429. Wait 10 seconds and it works again.
+9. If real users report "Too many requests", raise the number in step 5 to 40.
+
+A second rule (for example for `/api/app/*`) needs the Pro plan; it is not needed now.
+
+### S4. Data retention is now on
+
+These periods now run every morning at 05:00 UTC, and the Privacy Policy (section 6) states the same:
+
+| Records | Deleted after |
+|---|---|
+| Messages between students and instructors | 2 years |
+| Student AI study-assistant conversations | 1 year |
+| Dashboard notifications | 1 year |
+| Contact records (students and guardians) | 2 years |
+| Technical error records | 90 days |
+| Security audit log | 3 years (the database refuses to delete anything younger than 1 year) |
+
+1. **Before the first deploy, make sure a backup exists** you can return to: yesterday's daily R2 backup must show **success** in Admin → Security and audit → Backups and alerts (section R). D1 Time Travel also keeps 7 days on the Free plan.
+2. After deploy, open **Admin → Security and audit → Data retention**. Each row above should say **On** with the period shown. **If you saved retention settings before** (for example you switched the error log on or off), your saved choice still wins: set each row to the table above and save. The audit-log row needs your authenticator code.
+3. The day after, the **Last run** line shows how many records were deleted. Each run deletes at most 500 per category, so a large first backlog clears over a few days (it is flagged, not an error).
+4. If you ever change a period here, update section 6 of the Privacy Policy (`lib/legal.ts`) to match and the "Last updated" date (`PRIVACY_UPDATED`).
+
+### S5. Exchange rates
+
+Twice a day the Worker fetches new rates. A new rate that moves **more than 15%** from the stored one is now refused: the old rate stays and Admin → **Security and audit** → **Recent errors** shows an entry with route **`fx`** (for example "USD moved 40.0% … Kept the stored rates").
+
+- One `fx` entry is usually a bad feed; the next fetch normally succeeds.
+- **If the naira really did move that much** (a devaluation), the rate stays stuck and the `fx` entry repeats every 12 hours. Check the real rate (for example on the Central Bank of Nigeria website). If it is real, clear the stored rate so the next fetch is accepted:
+  ```
+  npx wrangler kv key delete --binding KV "fx:NGN" --remote
+  ```
+  Then wait for the next 05:00 or 17:00 UTC run (or open any page: the first visitor fetches rates again).
+- `GET /api/app/admin/pricing/diagnostics` (signed in as a finance administrator) shows the rate's source and age. Pound and euro prices stop showing when the rate is older than your approved maximum age (exchange-rate policy), so a stuck rate cannot be used for long.
+
+### S6. Uploads
+
+No action. Every upload is checked by its real contents (a renamed file is refused with a message saying so) and each type has its own size cap: text files (txt, md, csv) 5 MB, images 10 MB, documents, spreadsheets, presentations, PDFs and zip files 25 MB. Profile photos stay at 3 MB and recruitment documents at 10 MB.
+
+**Secrets:** none new. **Database:** no migration.
