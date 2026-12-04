@@ -112,6 +112,14 @@ export const COMPAT: Record<string, MigrationCompat> = {
     checks: [{ id: "payments_need_reconciliation", area: "data", description: "payment attempts flagged for reconciliation and not yet reviewed (an older Worker does not show them)", onFail: "action",
       sql: "SELECT COUNT(*) AS n FROM payment_attempts WHERE outcome = 'reconcile' AND resolved_by IS NULL",
       remediation: "review every attempt flagged for reconciliation (record the decision) before rolling back below 0018" }] },
+  "0019_recruitment.sql": { olderWorker: "check",
+    areas: { schema: "additive recruitment tables only (no existing table changes)", data: "an older Worker has no careers routes: applicants could not reach their applications or assessments, and pending hiring decisions could not be approved" },
+    checks: [{ id: "recruitment_open_applications", area: "data", description: "submitted recruitment applications that are still open (an older Worker cannot show or progress them)", onFail: "action",
+      sql: "SELECT COUNT(*) AS n FROM applications WHERE status NOT IN ('started', 'hired', 'not_selected', 'withdrawn', 'closed')",
+      remediation: "pause every published vacancy and tell open applicants before rolling back below 0019" },
+    { id: "recruitment_assessments_running", area: "data", description: "role assessments in progress right now (an older Worker cannot save or submit them)", onFail: "action",
+      sql: "SELECT COUNT(*) AS n FROM assessment_attempts WHERE status = 'in_progress'",
+      remediation: "wait until no assessment is in progress before rolling back below 0019" }] },
 };
 
 const num = (m: string) => Number(m.slice(0, 4));

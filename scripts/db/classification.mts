@@ -68,6 +68,21 @@ export const CLASSIFICATION: Record<string, TableClass> = {
   auth_tokens: { class: "disposable" },
   auth_sessions: { class: "disposable" },
   rate_limits: { class: "disposable" },
+  // Recruitment (0019): applicants and their applications are admissions-type records; scores, stage history and
+  // hiring decisions are kept for accountability. Applicant links and sessions are short-lived.
+  recruitment_access: { class: "security", note: "Owner grants of recruitment roles (with revocation history)" },
+  vacancies: { class: "admissions" }, vacancy_team: { class: "admissions" }, vacancy_programmes: { class: "admissions" },
+  assessments: { class: "admissions", note: "versioned role assessments and rubrics" }, assessment_items: { class: "admissions" },
+  applicants: { class: "identity", note: "careers applicants (no account; email-link access)" },
+  applications: { class: "admissions" }, application_programmes: { class: "admissions" }, application_documents: { class: "admissions", note: "metadata; files are in R2" },
+  assessment_attempts: { class: "admissions" }, assessment_responses: { class: "admissions" },
+  assessment_scores: { class: "admissions", note: "append-only AI and human evaluations" }, review_requests: { class: "admissions" },
+  recruitment_stage_history: { class: "admissions", note: "append-only" }, recruitment_notes: { class: "admissions" },
+  interviews: { class: "admissions" }, interview_panel: { class: "admissions" }, interview_evaluations: { class: "admissions" },
+  hiring_decisions: { class: "admissions", note: "Owner approvals linked to staff invitations" },
+  recruitment_outbox: { class: "communications", note: "record of every email to an applicant (links redacted)" },
+  applicant_tokens: { class: "disposable" },
+  applicant_sessions: { class: "disposable" },
   error_log: { class: "disposable" },
 };
 
