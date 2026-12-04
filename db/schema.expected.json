@@ -1,5 +1,5 @@
 {
-  "migration": "0018_payment_reconciliation.sql",
+  "migration": "0019_recruitment.sql",
   "migrations": [
     "0001_init.sql",
     "0002_seed_programmes.sql",
@@ -18,7 +18,8 @@
     "0015_institution.sql",
     "0016_approval_execution.sql",
     "0017_execution_fencing.sql",
-    "0018_payment_reconciliation.sql"
+    "0018_payment_reconciliation.sql",
+    "0019_recruitment.sql"
   ],
   "schema": [
     {
@@ -686,6 +687,288 @@
       "name": "instalments_paid_kept",
       "tbl_name": "instalments",
       "sql": "CREATE TRIGGER instalments_paid_kept BEFORE UPDATE OF status ON instalments WHEN OLD.status = 'paid' AND NEW.status <> 'paid' BEGIN SELECT RAISE(ABORT, 'instalment_paid_kept'); END"
+    },
+    {
+      "type": "table",
+      "name": "recruitment_access",
+      "tbl_name": "recruitment_access",
+      "sql": "CREATE TABLE recruitment_access (\n  id          TEXT PRIMARY KEY,\n  user_id     TEXT NOT NULL REFERENCES users(id),\n  role        TEXT NOT NULL CHECK (role IN ('manager', 'reviewer')),\n  reason      TEXT NOT NULL,\n  granted_by  TEXT NOT NULL,\n  granted_at  TEXT NOT NULL,\n  revoked_at  TEXT,\n  revoked_by  TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "recruitment_access_one_active",
+      "tbl_name": "recruitment_access",
+      "sql": "CREATE UNIQUE INDEX recruitment_access_one_active ON recruitment_access(user_id) WHERE revoked_at IS NULL"
+    },
+    {
+      "type": "table",
+      "name": "vacancies",
+      "tbl_name": "vacancies",
+      "sql": "CREATE TABLE vacancies (\n  id                    TEXT PRIMARY KEY,\n  slug                  TEXT NOT NULL UNIQUE,\n  title                 TEXT NOT NULL,\n  department_slug       TEXT REFERENCES departments(slug),\n  kind                  TEXT NOT NULL CHECK (kind IN ('instructor', 'staff')),\n  employment_type       TEXT NOT NULL CHECK (employment_type IN ('full_time', 'part_time', 'contract', 'internship', 'volunteer')),\n  work_arrangement      TEXT NOT NULL CHECK (work_arrangement IN ('remote', 'hybrid', 'on_site')),\n  location              TEXT,\n  experience_level      TEXT NOT NULL CHECK (experience_level IN ('entry', 'mid', 'senior', 'lead')),\n  summary               TEXT NOT NULL,\n  description           TEXT,\n  responsibilities_json TEXT NOT NULL DEFAULT '[]',\n  education_json        TEXT NOT NULL DEFAULT '[]',\n  skills_required_json  TEXT NOT NULL DEFAULT '[]',\n  skills_desirable_json TEXT NOT NULL DEFAULT '[]',\n  interview_stages_json TEXT NOT NULL DEFAULT '[]',\n  positions             INTEGER NOT NULL DEFAULT 1 CHECK (positions BETWEEN 1 AND 500),\n  opens_at              TEXT,\n  closes_at             TEXT,\n  compensation_text     TEXT,\n  compensation_approved INTEGER NOT NULL DEFAULT 0,\n  status                TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'paused', 'closed')),\n  version               INTEGER NOT NULL DEFAULT 1,\n  created_by            TEXT NOT NULL,\n  created_at            TEXT NOT NULL,\n  updated_by            TEXT NOT NULL,\n  updated_at            TEXT NOT NULL,\n  published_at          TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "vacancies_status",
+      "tbl_name": "vacancies",
+      "sql": "CREATE INDEX vacancies_status ON vacancies(status, closes_at)"
+    },
+    {
+      "type": "table",
+      "name": "vacancy_team",
+      "tbl_name": "vacancy_team",
+      "sql": "CREATE TABLE vacancy_team (\n  id           TEXT PRIMARY KEY,\n  vacancy_id   TEXT NOT NULL REFERENCES vacancies(id),\n  user_id      TEXT NOT NULL REFERENCES users(id),\n  assigned_by  TEXT NOT NULL,\n  assigned_at  TEXT NOT NULL,\n  ended_at     TEXT,\n  ended_by     TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "vacancy_team_one_active",
+      "tbl_name": "vacancy_team",
+      "sql": "CREATE UNIQUE INDEX vacancy_team_one_active ON vacancy_team(vacancy_id, user_id) WHERE ended_at IS NULL"
+    },
+    {
+      "type": "index",
+      "name": "vacancy_team_user",
+      "tbl_name": "vacancy_team",
+      "sql": "CREATE INDEX vacancy_team_user ON vacancy_team(user_id, ended_at)"
+    },
+    {
+      "type": "table",
+      "name": "vacancy_programmes",
+      "tbl_name": "vacancy_programmes",
+      "sql": "CREATE TABLE vacancy_programmes (\n  vacancy_id      TEXT NOT NULL REFERENCES vacancies(id),\n  programme_slug  TEXT NOT NULL,\n  name_snapshot   TEXT NOT NULL,\n  PRIMARY KEY (vacancy_id, programme_slug)\n)"
+    },
+    {
+      "type": "table",
+      "name": "assessments",
+      "tbl_name": "assessments",
+      "sql": "CREATE TABLE assessments (\n  id              TEXT PRIMARY KEY,\n  vacancy_id      TEXT NOT NULL REFERENCES vacancies(id),\n  version         INTEGER NOT NULL,\n  status          TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'retired')),\n  objectives      TEXT,\n  time_limit_min  INTEGER CHECK (time_limit_min IS NULL OR time_limit_min BETWEEN 5 AND 240),\n  pass_mark       INTEGER NOT NULL DEFAULT 60 CHECK (pass_mark BETWEEN 0 AND 100),\n  opens_at        TEXT,\n  closes_at       TEXT,\n  rubric_json     TEXT NOT NULL DEFAULT '[]',\n  rubric_version  INTEGER NOT NULL DEFAULT 1,\n  created_by      TEXT NOT NULL,\n  created_at      TEXT NOT NULL,\n  updated_at      TEXT NOT NULL,\n  activated_at    TEXT,\n  activated_by    TEXT,\n  UNIQUE (vacancy_id, version)\n)"
+    },
+    {
+      "type": "index",
+      "name": "assessments_one_active",
+      "tbl_name": "assessments",
+      "sql": "CREATE UNIQUE INDEX assessments_one_active ON assessments(vacancy_id) WHERE status = 'active'"
+    },
+    {
+      "type": "table",
+      "name": "assessment_items",
+      "tbl_name": "assessment_items",
+      "sql": "CREATE TABLE assessment_items (\n  id             TEXT PRIMARY KEY,\n  assessment_id  TEXT NOT NULL REFERENCES assessments(id),\n  position       INTEGER NOT NULL,\n  kind           TEXT NOT NULL CHECK (kind IN ('mcq', 'short', 'written', 'scenario', 'practical')),\n  competency     TEXT NOT NULL,\n  prompt         TEXT NOT NULL,\n  options_json   TEXT,\n  answer_key     TEXT,\n  max_points     INTEGER NOT NULL DEFAULT 10 CHECK (max_points BETWEEN 1 AND 100),\n  guide          TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "assessment_items_assessment",
+      "tbl_name": "assessment_items",
+      "sql": "CREATE INDEX assessment_items_assessment ON assessment_items(assessment_id, position)"
+    },
+    {
+      "type": "table",
+      "name": "applicants",
+      "tbl_name": "applicants",
+      "sql": "CREATE TABLE applicants (\n  id             TEXT PRIMARY KEY,\n  email          TEXT NOT NULL UNIQUE,\n  full_name      TEXT,\n  phone          TEXT,\n  country        TEXT,\n  city           TEXT,\n  links_json     TEXT NOT NULL DEFAULT '{}',\n  created_at     TEXT NOT NULL,\n  updated_at     TEXT NOT NULL,\n  anonymised_at  TEXT\n)"
+    },
+    {
+      "type": "table",
+      "name": "applications",
+      "tbl_name": "applications",
+      "sql": "CREATE TABLE applications (\n  id                     TEXT PRIMARY KEY,\n  ref                    TEXT NOT NULL UNIQUE,\n  applicant_id           TEXT NOT NULL REFERENCES applicants(id),\n  vacancy_id             TEXT REFERENCES vacancies(id),\n  kind                   TEXT NOT NULL CHECK (kind IN ('vacancy', 'general')),\n  status                 TEXT NOT NULL DEFAULT 'started' CHECK (status IN ('started', 'submitted', 'awaiting_assessment', 'assessment_in_progress', 'assessment_completed',\n                           'awaiting_review', 'shortlisted', 'interview_invited', 'interview_scheduled', 'interview_completed', 'practical_evaluation', 'reference_check',\n                           'final_review', 'offer_issued', 'offer_accepted', 'hired', 'not_selected', 'withdrawn', 'closed')),\n  experience             TEXT,\n  education              TEXT,\n  skills_json            TEXT NOT NULL DEFAULT '[]',\n  motivation             TEXT,\n  accommodation_request  TEXT,\n  consent_json           TEXT,\n  assessment_id          TEXT REFERENCES assessments(id),\n  submitted_at           TEXT,\n  reminder_sent_at       TEXT,\n  withdrawn_at           TEXT,\n  created_at             TEXT NOT NULL,\n  updated_at             TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "applications_one_per_vacancy",
+      "tbl_name": "applications",
+      "sql": "CREATE UNIQUE INDEX applications_one_per_vacancy ON applications(applicant_id, vacancy_id) WHERE vacancy_id IS NOT NULL"
+    },
+    {
+      "type": "index",
+      "name": "applications_one_open_general",
+      "tbl_name": "applications",
+      "sql": "CREATE UNIQUE INDEX applications_one_open_general ON applications(applicant_id) WHERE kind = 'general' AND status NOT IN ('withdrawn', 'closed', 'not_selected', 'hired')"
+    },
+    {
+      "type": "index",
+      "name": "applications_vacancy",
+      "tbl_name": "applications",
+      "sql": "CREATE INDEX applications_vacancy ON applications(vacancy_id, status, submitted_at)"
+    },
+    {
+      "type": "index",
+      "name": "applications_applicant",
+      "tbl_name": "applications",
+      "sql": "CREATE INDEX applications_applicant ON applications(applicant_id)"
+    },
+    {
+      "type": "table",
+      "name": "application_programmes",
+      "tbl_name": "application_programmes",
+      "sql": "CREATE TABLE application_programmes (\n  application_id           TEXT NOT NULL REFERENCES applications(id),\n  programme_slug           TEXT NOT NULL,\n  name_snapshot            TEXT NOT NULL,\n  lifecycle_snapshot       TEXT NOT NULL,\n  teaching_experience      TEXT,\n  professional_experience  TEXT,\n  years                    INTEGER,\n  qualifications           TEXT,\n  tools                    TEXT,\n  availability             TEXT,\n  portfolio_url            TEXT,\n  projects                 TEXT,\n  industry_experience      TEXT,\n  PRIMARY KEY (application_id, programme_slug)\n)"
+    },
+    {
+      "type": "table",
+      "name": "application_documents",
+      "tbl_name": "application_documents",
+      "sql": "CREATE TABLE application_documents (\n  id              TEXT PRIMARY KEY,\n  application_id  TEXT NOT NULL REFERENCES applications(id),\n  kind            TEXT NOT NULL CHECK (kind IN ('cv', 'certificate', 'portfolio', 'reference', 'work_sample', 'interview_evaluation')),\n  file_key        TEXT NOT NULL,\n  file_name       TEXT NOT NULL,\n  content_type    TEXT NOT NULL,\n  size            INTEGER NOT NULL,\n  uploaded_by     TEXT NOT NULL,\n  uploaded_at     TEXT NOT NULL,\n  deleted_at      TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "application_documents_app",
+      "tbl_name": "application_documents",
+      "sql": "CREATE INDEX application_documents_app ON application_documents(application_id, deleted_at)"
+    },
+    {
+      "type": "table",
+      "name": "applicant_tokens",
+      "tbl_name": "applicant_tokens",
+      "sql": "CREATE TABLE applicant_tokens (\n  token_hash    TEXT PRIMARY KEY,\n  applicant_id  TEXT NOT NULL REFERENCES applicants(id),\n  created_at    TEXT NOT NULL,\n  expires_at    TEXT NOT NULL,\n  used_at       TEXT\n)"
+    },
+    {
+      "type": "table",
+      "name": "applicant_sessions",
+      "tbl_name": "applicant_sessions",
+      "sql": "CREATE TABLE applicant_sessions (\n  token_hash    TEXT PRIMARY KEY,\n  applicant_id  TEXT NOT NULL REFERENCES applicants(id),\n  created_at    TEXT NOT NULL,\n  expires_at    TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "applicant_sessions_expiry",
+      "tbl_name": "applicant_sessions",
+      "sql": "CREATE INDEX applicant_sessions_expiry ON applicant_sessions(expires_at)"
+    },
+    {
+      "type": "table",
+      "name": "assessment_attempts",
+      "tbl_name": "assessment_attempts",
+      "sql": "CREATE TABLE assessment_attempts (\n  id              TEXT PRIMARY KEY,\n  application_id  TEXT NOT NULL UNIQUE REFERENCES applications(id),\n  assessment_id   TEXT NOT NULL REFERENCES assessments(id),\n  status          TEXT NOT NULL CHECK (status IN ('in_progress', 'submitted', 'expired')),\n  started_at      TEXT NOT NULL,\n  deadline_at     TEXT,\n  submitted_at    TEXT,\n  score_status    TEXT NOT NULL DEFAULT 'pending' CHECK (score_status IN ('pending', 'scoring', 'scored', 'needs_review')),\n  scoring_at      TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "assessment_attempts_scoring",
+      "tbl_name": "assessment_attempts",
+      "sql": "CREATE INDEX assessment_attempts_scoring ON assessment_attempts(score_status, submitted_at)"
+    },
+    {
+      "type": "table",
+      "name": "assessment_responses",
+      "tbl_name": "assessment_responses",
+      "sql": "CREATE TABLE assessment_responses (\n  attempt_id   TEXT NOT NULL REFERENCES assessment_attempts(id),\n  item_id      TEXT NOT NULL REFERENCES assessment_items(id),\n  answer       TEXT NOT NULL,\n  answered_at  TEXT NOT NULL,\n  PRIMARY KEY (attempt_id, item_id)\n)"
+    },
+    {
+      "type": "table",
+      "name": "assessment_scores",
+      "tbl_name": "assessment_scores",
+      "sql": "CREATE TABLE assessment_scores (\n  id                        TEXT PRIMARY KEY,\n  attempt_id                TEXT NOT NULL REFERENCES assessment_attempts(id),\n  source                    TEXT NOT NULL CHECK (source IN ('ai', 'human')),\n  rubric_version            INTEGER NOT NULL,\n  model                     TEXT,\n  prompt_version            TEXT,\n  overall                   REAL,\n  competencies_json         TEXT NOT NULL,\n  items_json                TEXT NOT NULL,\n  summary                   TEXT,\n  strengths_json            TEXT NOT NULL DEFAULT '[]',\n  gaps_json                 TEXT NOT NULL DEFAULT '[]',\n  interview_questions_json  TEXT NOT NULL DEFAULT '[]',\n  needs_review              INTEGER NOT NULL DEFAULT 0,\n  review_reasons_json       TEXT NOT NULL DEFAULT '[]',\n  supersedes_id             TEXT REFERENCES assessment_scores(id),\n  override_reason           TEXT,\n  created_by                TEXT NOT NULL,\n  created_at                TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "assessment_scores_attempt",
+      "tbl_name": "assessment_scores",
+      "sql": "CREATE INDEX assessment_scores_attempt ON assessment_scores(attempt_id, created_at)"
+    },
+    {
+      "type": "trigger",
+      "name": "assessment_scores_no_update",
+      "tbl_name": "assessment_scores",
+      "sql": "CREATE TRIGGER assessment_scores_no_update BEFORE UPDATE ON assessment_scores BEGIN SELECT RAISE(ABORT, 'assessment_scores_append_only'); END"
+    },
+    {
+      "type": "trigger",
+      "name": "assessment_scores_no_delete",
+      "tbl_name": "assessment_scores",
+      "sql": "CREATE TRIGGER assessment_scores_no_delete BEFORE DELETE ON assessment_scores BEGIN SELECT RAISE(ABORT, 'assessment_scores_append_only'); END"
+    },
+    {
+      "type": "table",
+      "name": "review_requests",
+      "tbl_name": "review_requests",
+      "sql": "CREATE TABLE review_requests (\n  id              TEXT PRIMARY KEY,\n  application_id  TEXT NOT NULL REFERENCES applications(id),\n  reason          TEXT NOT NULL,\n  status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),\n  created_at      TEXT NOT NULL,\n  resolved_by     TEXT,\n  resolved_at     TEXT,\n  resolution      TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "review_requests_one_open",
+      "tbl_name": "review_requests",
+      "sql": "CREATE UNIQUE INDEX review_requests_one_open ON review_requests(application_id) WHERE status = 'open'"
+    },
+    {
+      "type": "table",
+      "name": "recruitment_stage_history",
+      "tbl_name": "recruitment_stage_history",
+      "sql": "CREATE TABLE recruitment_stage_history (\n  id              TEXT PRIMARY KEY,\n  application_id  TEXT NOT NULL REFERENCES applications(id),\n  from_status     TEXT,\n  to_status       TEXT NOT NULL,\n  actor_id        TEXT NOT NULL,\n  reason          TEXT,\n  at              TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "recruitment_stage_history_app",
+      "tbl_name": "recruitment_stage_history",
+      "sql": "CREATE INDEX recruitment_stage_history_app ON recruitment_stage_history(application_id, at)"
+    },
+    {
+      "type": "trigger",
+      "name": "recruitment_stage_history_no_update",
+      "tbl_name": "recruitment_stage_history",
+      "sql": "CREATE TRIGGER recruitment_stage_history_no_update BEFORE UPDATE ON recruitment_stage_history BEGIN SELECT RAISE(ABORT, 'stage_history_append_only'); END"
+    },
+    {
+      "type": "trigger",
+      "name": "recruitment_stage_history_no_delete",
+      "tbl_name": "recruitment_stage_history",
+      "sql": "CREATE TRIGGER recruitment_stage_history_no_delete BEFORE DELETE ON recruitment_stage_history BEGIN SELECT RAISE(ABORT, 'stage_history_append_only'); END"
+    },
+    {
+      "type": "table",
+      "name": "recruitment_notes",
+      "tbl_name": "recruitment_notes",
+      "sql": "CREATE TABLE recruitment_notes (\n  id              TEXT PRIMARY KEY,\n  application_id  TEXT NOT NULL REFERENCES applications(id),\n  author_id       TEXT NOT NULL,\n  body            TEXT NOT NULL,\n  created_at      TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "recruitment_notes_app",
+      "tbl_name": "recruitment_notes",
+      "sql": "CREATE INDEX recruitment_notes_app ON recruitment_notes(application_id, created_at)"
+    },
+    {
+      "type": "table",
+      "name": "interviews",
+      "tbl_name": "interviews",
+      "sql": "CREATE TABLE interviews (\n  id                   TEXT PRIMARY KEY,\n  application_id       TEXT NOT NULL REFERENCES applications(id),\n  round                TEXT NOT NULL,\n  status               TEXT NOT NULL CHECK (status IN ('proposed', 'scheduled', 'completed', 'cancelled')),\n  proposed_slots_json  TEXT NOT NULL DEFAULT '[]',\n  scheduled_at         TEXT,\n  duration_min         INTEGER NOT NULL DEFAULT 45,\n  location             TEXT,\n  outcome              TEXT,\n  created_by           TEXT NOT NULL,\n  created_at           TEXT NOT NULL,\n  updated_at           TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "interviews_app",
+      "tbl_name": "interviews",
+      "sql": "CREATE INDEX interviews_app ON interviews(application_id)"
+    },
+    {
+      "type": "table",
+      "name": "interview_panel",
+      "tbl_name": "interview_panel",
+      "sql": "CREATE TABLE interview_panel (\n  interview_id  TEXT NOT NULL REFERENCES interviews(id),\n  user_id       TEXT NOT NULL REFERENCES users(id),\n  PRIMARY KEY (interview_id, user_id)\n)"
+    },
+    {
+      "type": "index",
+      "name": "interview_panel_user",
+      "tbl_name": "interview_panel",
+      "sql": "CREATE INDEX interview_panel_user ON interview_panel(user_id)"
+    },
+    {
+      "type": "table",
+      "name": "interview_evaluations",
+      "tbl_name": "interview_evaluations",
+      "sql": "CREATE TABLE interview_evaluations (\n  id              TEXT PRIMARY KEY,\n  interview_id    TEXT NOT NULL REFERENCES interviews(id),\n  evaluator_id    TEXT NOT NULL REFERENCES users(id),\n  scores_json     TEXT NOT NULL,\n  recommendation  TEXT NOT NULL CHECK (recommendation IN ('progress', 'hold', 'not_progress')),\n  notes           TEXT,\n  created_at      TEXT NOT NULL,\n  UNIQUE (interview_id, evaluator_id)\n)"
+    },
+    {
+      "type": "table",
+      "name": "hiring_decisions",
+      "tbl_name": "hiring_decisions",
+      "sql": "CREATE TABLE hiring_decisions (\n  id                      TEXT PRIMARY KEY,\n  application_id          TEXT NOT NULL UNIQUE REFERENCES applications(id),\n  job_title               TEXT NOT NULL,\n  department_slug         TEXT REFERENCES departments(slug),\n  employment_arrangement  TEXT NOT NULL,\n  start_date              TEXT NOT NULL,\n  account_role            TEXT NOT NULL CHECK (account_role IN ('instructor', 'admin')),\n  admin_role              TEXT,\n  reason                  TEXT NOT NULL,\n  status                  TEXT NOT NULL CHECK (status IN ('pending_approval', 'approved', 'rejected')),\n  recommended_by          TEXT NOT NULL,\n  recommended_at          TEXT NOT NULL,\n  decided_by              TEXT,\n  decided_at              TEXT,\n  decision_comment        TEXT,\n  invitation_id           TEXT REFERENCES staff_invitations(id)\n)"
+    },
+    {
+      "type": "table",
+      "name": "recruitment_outbox",
+      "tbl_name": "recruitment_outbox",
+      "sql": "CREATE TABLE recruitment_outbox (\n  id              TEXT PRIMARY KEY,\n  application_id  TEXT REFERENCES applications(id),\n  kind            TEXT NOT NULL,\n  to_email        TEXT NOT NULL,\n  subject         TEXT NOT NULL,\n  body_html       TEXT NOT NULL,\n  status          TEXT NOT NULL CHECK (status IN ('sent', 'skipped')),\n  created_at      TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "recruitment_outbox_created",
+      "tbl_name": "recruitment_outbox",
+      "sql": "CREATE INDEX recruitment_outbox_created ON recruitment_outbox(created_at)"
     }
   ]
 }
