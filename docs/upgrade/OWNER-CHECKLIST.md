@@ -816,3 +816,120 @@ There is no secret, migration or setting to change. This is a visual update only
    - Open `/children/` and scroll through the form. The button moves out of the way while a field or the send button is underneath it.
    - Open a programme and go to checkout. There is no Ask Admissions button there.
 4. **Optional, accessibility spot check.** In Chrome, open any page → right-click → **Inspect** → **Lighthouse** → tick **Accessibility** → **Analyze page load**. "Background and foreground colours have a sufficient contrast ratio" should pass. Lighthouse cannot see behind images; text over photos was not part of this change.
+
+---
+
+## V. Prompt 08: public content (4 Dec 2026)
+
+### V1. Upload the curriculum PDFs
+
+1. Put the PDFs in the folder `public/curricula/`. Create the folder if it does not exist. Use exactly these names: `graphics.pdf`, `uiux.pdf`, `webdev.pdf`, `marketing.pdf`, `cybersecurity.pdf`, `cloud.pdf`, `devops.pdf`, `cloud-devops.pdf`, `ai-automation.pdf`.
+2. Optional but recommended: give each PDF **bookmarks** (an outline) for its main sections. Most PDF exporters have a "create bookmarks from headings" option. The programme page's "What you'll learn" list then uses those headings.
+3. Check which are still missing:
+   ```
+   npm run curricula:check
+   ```
+   Each programme shows ✓ (found) or ✗ (missing, with the exact file name).
+4. Rebuild and deploy:
+   ```
+   npm run build
+   npm test
+   npx wrangler deploy
+   ```
+   "View curriculum" now opens the PDF in a new tab for every programme that has one. The others keep the built-in outline.
+5. Keep each PDF reasonably small (under about 5 MB) so it opens quickly on a phone. Cloudflare serves files up to 25 MB.
+
+### V2. AI Automation photo (optional)
+
+To replace the Academy photo on the AI Automation card and page, send the photo in a chat (landscape, at least 1600 px wide, with rights to use it). It will be converted to WebP, added as `assets/photos/photo-ai-automation.webp`, and its credit recorded in `docs/IMAGE-LICENSES.md`.
+
+### V3. Check the external links once
+
+These could not be opened from the build environment. Click each from the site's footer on your phone:
+- Facebook `facebook.com/skillmountainacademy`
+- Instagram `instagram.com/skillmountainacademy`
+- LinkedIn `linkedin.com/company/skill-mountain-academy`
+- TikTok `tiktok.com/@skillmountainacademy`
+- X `x.com/skillmountain_`
+- the WhatsApp partnership link on the home page
+
+If one is wrong, send the correct address.
+
+### V4. Children's package
+
+While `FLAGS.CHILDREN_ENABLED` is `false` in `lib/config.ts`, the page and the confirmation email say "Register your interest". When you are ready to open places:
+1. set the ages, programmes and prices in `CHILDREN` (same file);
+2. set `CHILDREN_ENABLED: true`;
+3. rebuild and deploy.
+
+The enquiry wording then returns automatically.
+
+---
+
+## W. Prompt 09: admissions and payments (4 Dec 2026)
+
+Decisions used (the prompt's defaults): abandoned orders get a reminder at day 7 and expire at day 14; overdue parts: reminder at +3 days, dashboard banner at +7, learning content paused at +14 until paid, with an extension Finance can grant; no review step. To change a number later, tell me: they are in one file, `src/server/payment-policy.ts`.
+
+### W1. Apply migration 0022, then deploy
+
+1. **Apply migration `0022_payment_operations.sql`** with the gated procedure (section P2, or `docs/SMA_STAGE_3A_PRODUCTION_MIGRATION_CHECKLIST.md`). It only adds one table (`payment_exceptions`) and empty columns; no existing value changes. Check first:
+   ```
+   npx wrangler d1 migrations list skillmountainacademy-db --remote
+   ```
+   0021 must already be applied (section T1).
+2. **Deploy** (section P1.4):
+   ```
+   npm ci
+   npm run build
+   npm run lint
+   npm test
+   npx wrangler deploy
+   ```
+   The deploy gate refuses to deploy until the database is at 0022.
+3. **Check it:** sign in as a Finance administrator. Admin > Payments shows **Exceptions** and **Reconciliation**; Admin > Admissions shows **Children's enquiries** (as an Admissions or Super Administrator).
+
+### W2. Make sure the right people get "Payment needs review" emails
+
+Every active administrator whose group is **Finance** or **Super Administrator** is emailed when a payment needs review (if there is none, `ADMIN_EMAIL` gets it).
+1. Admin > Security and audit > All accounts (role filter "Administrators"): check each finance person has the administrator group **Finance** and status active.
+2. Matching and refunding need **two-step sign-in** (authenticator code). Each finance person turns it on under Security, then signs out and in again with the code.
+
+### W3. Daily work for Finance
+
+- **Exceptions** (Admin > Payments > Exceptions), as emails arrive:
+  - money for the right person under a wrong or missing reference → **Match** (order reference, part, reason). If the money covers the part in naira, it is recorded and the learner gets the normal admission or receipt email. If not (short or another currency), it is only linked: collect the balance, then use "Record bank transfer" on the order;
+  - refunded in the Paystack dashboard or by bank → **Mark refunded** with the refund reference;
+  - a Paystack test or something not real → **Dismiss** with a reason.
+- **Bank transfers** (Admin > Payments > Reconciliation > Bank statement): export the statement from your bank as **CSV** (not PDF or Excel): in most Nigerian banks' internet banking, Account statement → choose dates → download "CSV" (or open the Excel file and "Save as CSV"). The file needs a heading row with a date column and a Credit (or Amount) column. Choose the file: it is read on your computer and never uploaded. Each credit shows suggested orders (high confidence = the order reference and the exact amount are both in the line). Confirm each one with **Record bank transfer**. A credit with no match: check the narration with the learner, then record it on their order. Nothing is recorded until you confirm.
+- **Month end:** Reconciliation → choose the month → **Export CSV** (needs the authenticator code; the file downloads from the browser). Compare "Received" with the Paystack settlement report and the bank statement.
+
+### W4. Extensions (learners who need more time)
+
+Admin > Payments > Orders → the order → **Extend part N** → new date (after today, at most 60 days ahead) and the reason (for example "agreed by phone on 4 Dec"). Reminders, the banner and the pause then count from the new date, and paused content opens again at once. Agree it with the learner first; it is recorded in the audit log.
+
+### W5. Retire the legacy Google Sheet checkout (after Paystack is live)
+
+Do this only after section P (Paystack live keys) is done and one real live payment has worked on the website.
+1. Once `PAYSTACK_SECRET_KEY` is a live key (`sk_live_…`) and deployed, the website already stops asking the Sheet to send emails (it sends only a log row). Nothing to do for that part.
+2. Open the Google Sheet → Extensions → Apps Script. Paste the new `docs/google-sheet-script.gs` from this ZIP over the old code.
+3. Near the top, change `var LEGACY_CHECKOUT = true;` to `var LEGACY_CHECKOUT = false;`. Save.
+4. Deploy → Manage deployments → the existing web app → Edit (pencil) → Version: **New version** → Deploy. Keep the same URL (the website's `SHEET_WEBHOOK_URL` does not change).
+5. In the editor choose the function **setup** and click Run. It removes the 5-minute Paystack timer and the PAID-column trigger.
+6. Project Settings (gear) → Script properties → delete **PAYSTACK_SECRET**.
+7. Check: register on the website with a test learner (bank transfer). A row appears in the Sheet, and the learner receives only the website's email (one email, not two).
+
+### W6. Terms of service changed (lawyer review)
+
+Section 6A of the terms now says reminders come 3 days before and 3 days after a due date, and that learning content is paused when a payment is more than 2 weeks late, until it is paid (extensions by agreement). `TERMS_VERSION` is now **2026-12a** ("Last updated 4 December 2026"). Ask your lawyer to review section 6A before deploying; new registrations accept the new version. Earlier learners agreed to the previous text: if you want the pause to apply to them, tell them by email first.
+
+### W7. What is not paused
+
+Live-session join links stay open when content is paused (only lessons, materials and resource files, and the Revision Assistant are paused). Tell me if you want live sessions paused too.
+
+### W8. Decision needed before Recruitment v2 Stage B: Worker size budget
+
+The tests keep the minified Worker under an internal budget of 512 KiB (your decision D-UI6). After this prompt it is **511.2 KiB**: no room left. This is not a Cloudflare limit: Cloudflare checks only the uncompressed upload, against 64 MiB on every plan including Free (`docs/upgrade/LIMITS.md`), and the Worker is far below that. Recruitment v2 adds about 20 to 40 KiB. Reply with one of:
+- raise the internal budget to **640 KiB** (recommended; still far under the Free plan limit), or
+- keep 512 KiB, and I trim or split features to fit (slower, and some wording gets shorter).
+
+**Secrets:** none new. **Database:** migration `0022_payment_operations.sql` (additive). **Scheduled job:** a new 06:00 UTC slot (07:00 Lagos) for the reminders and expiry; no change to `wrangler.jsonc`.

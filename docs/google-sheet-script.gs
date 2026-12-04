@@ -17,13 +17,25 @@
  * Emails are sent from the Google account that owns this script. Use skillmountainacademy@gmail.com.
  * The Form must have these 5 short-answer questions with EXACTLY these titles: Full name, Email, Phone, Programme, Reference.
  *
- * HOW PAYMENT WORKS
+ * RETIRING THE LEGACY CHECKOUT (Prompt 09)
+ * Once Paystack runs in LIVE mode on the website (the Worker), set LEGACY_CHECKOUT below to false, save, and
+ * Deploy > Manage deployments > Edit > New version. Then run setup() once (it removes the 5-minute Paystack timer and the
+ * PAID-column trigger) and delete the PAYSTACK_SECRET script property. From then on this script only keeps records
+ * (registrations, payments and children's enquiries sent by the website, and newsletter sign-ups). It never verifies a
+ * payment, never sends an application, welcome or bank-details email, and ignores "apply" and "verify" calls that do not
+ * come from the website. Admissions, payments and emails are handled only by the website and the admin dashboard.
+ *
+ * HOW PAYMENT WORKS (legacy, only while LEGACY_CHECKOUT is true)
  *  - Paystack: the site calls this script right after payment. It confirms the payment with Paystack, marks the row PAID
  *    and sends the welcome email. Bank-transfer confirmations inside Paystack are caught by the 5-minute timer.
  *  - Bank transfer: the learner gets an "application received" email with the bank details and sends their teller.
  *    When you have confirmed the money in your UBA account, type PAID in the Status column of that row on the
  *    "Form Responses 1" tab. The welcome email is sent automatically (once only).
  */
+
+// Prompt 09: true = the old browser/Sheet checkout still works (payment checks, emails). Set to false once Paystack is
+// live on the website: the Sheet then only mirrors records.
+var LEGACY_CHECKOUT = true;
 
 var SHEET_NAME = "Form Responses 1";                 // the tab the Google Form writes to
 var APPS_SHEET = "Applications";                     // full application details are saved here
@@ -143,15 +155,29 @@ function doPost(e) {
     if (raw.length > 20000) return ContentService.createTextOutput("ok");                                   // too big
     if (!throttle_("g:" + Math.floor(Date.now() / 60000), 120, 120)) return ContentService.createTextOutput("ok"); // too many requests
     var d = JSON.parse(raw);
-    if (d.action === "apply") { apply_(d); }
-    else if (d.action === "verify") { verify_(String(d.reference || "")); }
+    if (d.source === "worker" && d.action === "registration") { record_(d); }               // live website: record only
+    else if (d.action === "apply") { if (LEGACY_CHECKOUT) apply_(d); else if (d.source === "worker") record_(d); }
+    else if (d.action === "verify") { if (LEGACY_CHECKOUT) verify_(String(d.reference || "")); }
     else if (d.action === "subscribe") { subscribe_(String(d.email || "")); }
     else if (d.source === "worker" && d.action === "payment") { log_("Payments (from website)", PAY_FIELDS, d); }
     else if (d.source === "worker" && d.action === "children") { log_("Children enquiries", CHILD_FIELDS, d); }
-    else if (d.event === "charge.success" && d.data) { verify_(String(d.data.reference || "")); } // optional Paystack webhook
+    else if (d.event === "charge.success" && d.data) { if (LEGACY_CHECKOUT) verify_(String(d.data.reference || "")); } // optional Paystack webhook (legacy)
   } catch (err) { console.error(err); }
   finally { lock.releaseLock(); }
   return ContentService.createTextOutput("ok");
+}
+
+// Saves a registration row sent by the website, with no email and no payment check (Prompt 09, after retirement).
+function record_(d) {
+  var c = {};
+  APP_FIELDS.forEach(function (f) { c[f[1]] = clean_(d[f[1]], f[1] === "goals" || f[1] === "why" || f[1] === "backgroundDetail" ? 800 : 160); });
+  c.email = String(d.email || "").trim().toLowerCase();
+  if (!REF_RE.test(String(d.reference)) || !EMAIL_RE.test(c.email)) return;
+  c.reference = String(d.reference);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var s = ss.getSheetByName(APPS_SHEET) || ss.insertSheet(APPS_SHEET);
+  if (s.getLastRow() === 0) s.appendRow(["Date"].concat(APP_FIELDS.map(function (f) { return f[0]; })));
+  s.appendRow([new Date()].concat(APP_FIELDS.map(function (f) { return c[f[1]]; })));
 }
 
 // Saves the full application, and for bank transfers emails the bank details.
@@ -252,6 +278,7 @@ function welcome_(s, row, c) {
 
 // Runs when you edit the sheet. Typing PAID in the Status column sends the welcome email (bank transfers).
 function onStatusEdit(e) {
+  if (!LEGACY_CHECKOUT) return;
   var s = e.range.getSheet();
   if (s.getName() !== SHEET_NAME || e.range.getRow() < 2) return;
   var c = cols_(s);
@@ -283,6 +310,7 @@ function first_(name) { return esc_(String(name || "").trim().split(" ")[0] || "
 
 // Runs every 5 minutes: checks recent Paystack rows that are not paid yet (bank-transfer references SMA-BT-... are skipped).
 function sweep() {
+  if (!LEGACY_CHECKOUT) return;
   var s = sheet_(), c = cols_(s);
   var rows = s.getDataRange().getValues();
   var cutoff = Date.now() - 3 * 24 * 3600 * 1000;
@@ -294,6 +322,7 @@ function sweep() {
 
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  if (!LEGACY_CHECKOUT) return; // retired: no timers needed (Prompt 09)
   ScriptApp.newTrigger("sweep").timeBased().everyMinutes(5).create();
   ScriptApp.newTrigger("onStatusEdit").forSpreadsheet(SpreadsheetApp.getActiveSpreadsheet()).onEdit().create();
 }

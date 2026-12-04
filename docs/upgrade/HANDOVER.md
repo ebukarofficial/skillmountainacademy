@@ -3,7 +3,9 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**4 Dec 2026 (latest):** PROMPT 07 design consistency: section "Prompt 07" at the end; full change list in `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`; owner steps in OWNER-CHECKLIST section U.
+**4 Dec 2026 (latest):** PROMPT 09 admissions and payments: section "Prompt 09" at the end; owner steps in OWNER-CHECKLIST section W. Migration `0022_payment_operations.sql`. (Recruitment v2 is paused after its Stage A report: `docs/recruitment-v2/STAGE-A-REPORT.md`, waiting for your decisions. Its migration will now be **0023 or later**, not 0022 as the report says.)
+**4 Dec 2026:** PROMPT 08 public content: section "Prompt 08" at the end; owner steps in OWNER-CHECKLIST section V.
+**4 Dec 2026:** PROMPT 07 design consistency: section "Prompt 07" at the end; full change list in `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`; owner steps in OWNER-CHECKLIST section U.
 **4 Dec 2026:** PROMPT 06 programme data: section "Prompt 06" at the end; owner steps in OWNER-CHECKLIST section T.
 **4 Dec 2026:** PROMPT 05 security hardening: section "Prompt 05" at the end; owner steps in OWNER-CHECKLIST section S.
 **4 Dec 2026:** PROMPT 04 operations: section "Prompt 04" at the end; owner steps in OWNER-CHECKLIST section R.
@@ -820,3 +822,82 @@ Decisions taken (the prompt's defaults): **editable catalogue: YES**; **editable
 **Files touched (49):** `app/admissions/page.tsx`, `app/admissions/status-table.tsx`, `app/app/admin-home.tsx`, `app/app/admin.tsx`, `app/app/admissions-admin.tsx`, `app/app/assistant.tsx`, `app/app/calendar.tsx`, `app/app/capacity-admin.tsx`, `app/app/catalogue-admin.tsx`, `app/app/confirm/page.tsx`, `app/app/dash.tsx`, `app/app/desk-admin.tsx`, `app/app/entry.tsx`, `app/app/idle.tsx`, `app/app/institution-admin.tsx`, `app/app/instructor-profile.tsx`, `app/app/instructor-records.tsx`, `app/app/instructor.tsx`, `app/app/invite/page.tsx`, `app/app/mfa.tsx`, `app/app/monitoring-admin.tsx`, `app/app/ops-admin.tsx`, `app/app/owner.tsx`, `app/app/recruitment-admin.tsx`, `app/app/shared.tsx`, `app/app/shell.tsx`, `app/app/site-content-admin.tsx`, `app/app/student.tsx`, `app/app/ui.tsx`, `app/app/weekly.tsx`, `app/assistant.tsx`, `app/book-call.tsx`, `app/career/apply/apply-client.tsx`, `app/career/careers-client.tsx`, `app/career/page.tsx`, `app/checkout/flow.tsx`, `app/checkout/server-pay.tsx`, `app/children/enquiry-form.tsx`, `app/children/page.tsx`, `app/components.tsx`, `app/currency.tsx`, `app/faculty/faculty-list.tsx`, `app/faculty/page.tsx`, `app/hold.tsx`, `app/page.tsx`, `app/programmes/[slug]/page.tsx`, `app/programmes/catalogue.tsx`, `app/programmes/page.tsx`, `app/site-parts.tsx`. New: `tests/prompt07-design.test.ts` (4 tests on the built output), `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`.
 
 **Not changed:** `app/globals.css`, any colour value, logos, icon, wording, layout, prices, the API and the database. No new secret, no migration.
+
+
+## Prompt 08: public content (4 Dec 2026)
+
+No curriculum PDFs and no AI Automation photo were attached to the prompt. Decision taken: the default for the children's page (keep the form, worded as "Register your interest").
+
+**Already in place (reported, not redone):**
+- the build step `scripts/curricula.mts` that finds `public/curricula/<slug>.pdf`, takes "What you'll learn" from the PDF's bookmarks and warns about missing files;
+- the programme page's "View curriculum" opening the PDF in a new tab with a Download link, or the outline viewer without one;
+- the AI Automation card already using the Academy photo;
+- the faculty page already showing a sentence (not a blank) while no profile is public;
+- the old IELTS and Data Analytics addresses redirecting to the home page with a "no longer offered" notice (kept on purpose).
+
+**What changed**
+
+- **Curricula.**
+  - The shared `CurriculumButton` (`app/components.tsx`) now follows the same rule everywhere: a link to `/curricula/<slug>.pdf` in a new tab when the build found the PDF, otherwise the outline viewer. Checkout's "View curriculum" now uses it; before, it always opened the viewer.
+  - New `npm run curricula:check` lists all 9 programmes with ✓ or ✗ and the exact file name to upload. `--strict` exits with code 1 while any is missing.
+  - The build warning text no longer says the button is disabled (it never was).
+- **Faculty page.** While no instructor is public: a short "Faculty profiles are being verified" heading with one line of explanation (`app/faculty/faculty-list.tsx`). The programme-page wording is unchanged.
+- **Children's page** (`FLAGS.CHILDREN_ENABLED` off):
+  - a status line, "Places are not open yet. Register your interest below.";
+  - the form heading becomes "Register your interest", with text promising no live programme and stating there is nothing to pay;
+  - the button reads "Register interest", and the thank-you text changes to match;
+  - the confirmation email becomes "We have registered your interest" (`src/server/routes/children.ts`).
+
+  When the flag is turned on and children's programmes are set, the previous wording comes back automatically.
+- **Public wording and links check.** All 25 public pages were checked after the build:
+  - **Spelling:** a dictionary check found only British spellings, product names and terms. No misspelling, doubled word or missing space.
+  - **Withdrawn and placeholder wording:** no IELTS, Data Analytics or "coming soon" text. "University" appears only in the certificate disclaimer ("not a university degree").
+  - **Broken links:** none. Every internal link and asset resolves.
+  - **No wording needed fixing.**
+  - **External links not tested:** the five social profiles and WhatsApp could not be opened from this environment (OWNER-CHECKLIST V3).
+
+**Files touched:** `app/components.tsx`, `app/checkout/flow.tsx`, `app/faculty/faculty-list.tsx`, `app/children/page.tsx`, `app/children/enquiry-form.tsx`, `src/server/routes/children.ts`, `scripts/curricula.mts`, `package.json` (`curricula:check`). New: `tests/prompt08-public-content.test.ts` (8 tests).
+
+**Not changed:** colours, `app/globals.css`, logos, icon, layout, prices, database (no migration), secrets.
+
+## Prompt 09: admissions and payments (4 Dec 2026)
+
+Decisions used (the prompt's defaults): abandoned orders get a reminder at **day 7** and expire at **day 14**; overdue parts follow the ladder **due date → +3 days reminder → +7 days dashboard banner → +14 days learning content paused**, with an extension Finance can grant; **no review step** (admission stays equal to the first payment).
+
+**Already in place (reported, not redone):**
+- a Paystack charge with the wrong amount or currency already flagged its checkout attempt as "reconcile" (Stage E.4), but nothing recorded the money for a person to act on;
+- duplicate charges were already detected by the 0018 database trigger;
+- the payment link on the due date and the reminder 3 days before were already sent, but for Paystack orders only;
+- the owner digest at 14 days late already existed, but nothing was paused;
+- the browser-side legacy checkout payment was already removed in Stage D.1.1 (checkout shows "temporarily unavailable" when the server is not ready);
+- review step: none, by decision.
+
+**What changed**
+
+1. **Payment exception queue** (new table `payment_exceptions`). The Paystack webhook (and "verify") now saves, once per provider reference, any money it cannot apply:
+   - `short` (less than the part), `currency` (not naira), `unknown_reference` (no order matches, or the metadata names another part), `duplicate` (a part already paid is charged again: the money is still recorded), `expired_order` (money for an expired or cancelled order; it never re-admits anyone).
+   - Each new one emails every active Finance and Super Administrator (fallback `ADMIN_EMAIL`) with an "Open exceptions" button. A Paystack retry creates no second exception and no second email.
+   - **Admin > Payments > Exceptions** (Finance; read-only for Reporting): filter by status; **Match** to an order and part (authenticator code; credits the part only when the money covers it in naira, and then sends the usual admission or receipt emails; otherwise it links the record and the part stays unpaid), **Mark refunded** (authenticator code; optional refund reference), **Dismiss** (reason required). All audited (`payment_exception.matched/refunded/dismissed`); each can be resolved once.
+2. **Abandoned orders.** A pending order with no payment, no open exception and no Paystack page opened in the last day gets one reminder at day 7 (pay link, or bank details for bank orders) and is cancelled as expired at day 14 (`orders.expired_at`; audit `order.expired`). An expired order's pay link goes to the "payment unavailable" notice; Admin > Orders shows "Expired" and hides the record-payment buttons.
+3. **Overdue parts.**
+   - The due-date notice now also goes to bank-transfer orders (with the bank details instead of a Paystack link).
+   - New reminder 3 days after the due date (once).
+   - Student dashboard banner from 7 days late, with a Pay button when Paystack is set up.
+   - From 14 days late, students get `403 payment_hold` on courses, resources and resource files, and the Revision Assistant, until the part is paid. **Live-session join links are not paused** (attendance stays possible; tell me if you want those paused too).
+   - Finance can **extend** one unpaid part's due date (after today, at most 60 days ahead, reason required; audited `instalment.extended`) from Admin > Payments > Orders. Every step then counts from the new date, and the pause lifts at once.
+   - The morning tasks run in a new 06:00 UTC slot, at most 10 items per task, inside the Free plan limits.
+4. **Reconciliation** (Admin > Payments > Reconciliation): expected vs received for a date range (default this month, at most a year) with totals (expected, of which paid, outstanding; received split Paystack/manual; exceptions awaiting review) and **Export CSV** (the server checks the authenticator code and audits the export; the browser builds the file, with cells safe against spreadsheet formulas: `lib/reconciliation-csv.ts`). **Bank statement**: a CSV from the bank (heading row with a date and a credit/amount column; DD/MM/YYYY understood) is read **in the browser and never uploaded**; it is matched against the unpaid parts from `GET /api/app/admin/payments/open-parts` (audited): order reference in the narration, exact amount, payer's name; up to 3 suggestions with high/medium/low confidence (`lib/bank-statement.ts`). Nothing is recorded; Finance confirms with the existing "Record bank transfer" (audited).
+5. **Review step:** not added (decision).
+6. **Admin > Admissions > Children's enquiries** (Admissions and Super Administrators; read-only for Reporting): list, filter (new / contacted / closed), search, change status, append-only notes. Audited (`children_enquiry.updated`). Finance cannot see it.
+7. **Legacy Google Sheet checkout.** When the Paystack key is a live key, the Worker sends the Sheet only a log row (`action: "registration"`, `notify: false`), so the Sheet sends no email and takes no payment step. `docs/google-sheet-script.gs` has a new `LEGACY_CHECKOUT` switch: set it to `false` after Paystack is live to turn off the Sheet's own verify, charge, status-edit and sweep paths (the optional mirror stays). OWNER-CHECKLIST W4.
+
+**Wording:** the terms (section 6A), the FAQ seed, checkout, the registration and payment emails now say "Learning content is paused if a payment is more than 2 weeks late, until it is paid." `TERMS_VERSION` is now `2026-12a` (W6: lawyer review).
+
+**Database:** new additive migration `migrations/0022_payment_operations.sql`: table `payment_exceptions`; columns `orders.abandon_reminder_at, expired_at`; `instalments.overdue_reminder_at, extended_to, extension_reason, extended_by, extended_at`; `children_enquiries.status, notes_json, updated_at, updated_by`. No data is changed. Schema bookkeeping updated (expected schema, rollback compatibility, anonymise rules, classification, migration lists in tests).
+
+**Files touched:** `migrations/0022_payment_operations.sql` (new), `src/server/payment-policy.ts` (new), `src/server/payment-tasks.ts` (new), `src/server/lms/data/payment-ops.ts` (new), `src/server/lms/routes/payment-ops.ts` (new), `src/server/lms/payment-standing.ts` (new), `app/app/payment-ops-admin.tsx` (new), `lib/bank-statement.ts` (new), `lib/reconciliation-csv.ts` (new), `src/server/repo.ts`, `src/server/routes/payments.ts`, `src/server/routes/register.ts`, `src/server/cron.ts`, `src/server/schema-version.ts`, `src/server/lms/index.ts`, `src/server/lms/permissions.ts`, `src/server/lms/routes/teaching.ts`, `src/server/lms/routes/coursework.ts`, `src/server/lms/routes/assistant.ts`, `src/server/lms/routes/admin.ts`, `src/server/lms/data/reports.ts`, `app/app/admin.tsx`, `app/app/student.tsx`, `app/checkout/server-pay.tsx`, `lib/terms.ts`, `lib/config.ts` (FAQ sentence), `docs/google-sheet-script.gs`, `docs/lms/API.md`, `db/schema.expected.json`, `scripts/db/rollback.mts`, `scripts/db/anonymise.mts`, `scripts/db/classification.mts`; tests updated for the new migration (db-gate, db-preflight, db-recovery, stage3b-gates, stage3c, stageB, stageD, stageD1, stageE4, recruitment, phase3, phase6). New: `tests/prompt09-payments.test.ts` (7 tests).
+
+**Worker size:** the minified Worker is now **511.2 KiB**, just under the internal 512 KiB budget (Owner decision D-UI6; Cloudflare's own limit is 64 MiB uncompressed on every plan, see `docs/upgrade/LIMITS.md`). To stay under it, the bank statement matching and the CSV file are done in the browser, and an extra "log an unmatched bank credit as an exception" action was left out. Recruitment v2 Stage B will not fit without a new budget: see OWNER-CHECKLIST W8.
+
+**Not changed:** colours, `app/globals.css`, logos, icon, prices, secrets (none new), order status values (expired = `cancelled` + `expired_at`, because the status check cannot change additively).
+
