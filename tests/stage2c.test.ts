@@ -303,13 +303,13 @@ test("audit log: append-only in the database, no application route can change it
   const st = await owner.json<{ categories: { id: string; days: number; on: boolean }[] }>("GET", "/api/app/admin/settings/retention");
   const al = st.categories.find((c) => c.id === "audit_log")!;
   assert.ok(al.on && al.days >= 365, `audit_log days ${al.days} (minimum 365)`);
-  const old = new Date(Date.now() - 800 * 86400_000).toISOString();
+  const old = new Date(Date.now() - 1200 * 86400_000).toISOString();
   await db.prepare("INSERT INTO audit_log (id, at, action) VALUES ('ancient', ?1, 'test.old')").bind(old).run();
   const total = (await db.prepare("SELECT COUNT(*) n FROM audit_log").first<{ n: number }>())!.n;
   await m.runRetention(db, new Date());
   assert.equal(await db.prepare("SELECT 1 FROM audit_log WHERE id = 'ancient'").first(), null, "beyond the period: deleted");
   assert.ok((await db.prepare("SELECT COUNT(*) n FROM audit_log").first<{ n: number }>())!.n >= total - 1, "nothing younger deleted");
-  await owner.json("PUT", "/api/app/admin/settings/retention", { audit_log: { on: false, days: 730 } });
+  await owner.json("PUT", "/api/app/admin/settings/retention", { audit_log: { on: true, days: 1095 } }); // back to the approved default
 });
 
 test("audit entries record actor, target, time and reason, and never secrets, codes or recovery tokens", async () => {

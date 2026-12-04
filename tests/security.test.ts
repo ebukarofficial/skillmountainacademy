@@ -509,19 +509,25 @@ test("retention: only allow-listed, old, enabled records are deleted, in batches
     db.prepare("INSERT INTO ai_messages (id, student_id, role, content, created_at) VALUES ('old-ai', ?1, 'user', 'q', ?2)").bind(ids.stuA, old),
   ]);
   const protectedBefore = await db.prepare("SELECT (SELECT COUNT(*) FROM enrolments) e, (SELECT COUNT(*) FROM users) u, (SELECT COUNT(*) FROM orders) o, (SELECT COUNT(*) FROM audit_log) a, (SELECT COUNT(*) FROM messages) m").first();
-  // Defaults: new categories are OFF, so nothing new is deleted.
+  // Defaults (Prompt 05, owner-approved): error log 90 days and AI conversations 1 year are on.
+  const first = await m.runRetention(db, new Date());
+  assert.equal(first.error_log, 1);
+  assert.equal(first.ai_messages, 1);
+  assert.equal(await db.prepare("SELECT 1 FROM error_log WHERE id = 'old-e'").first(), null);
+  assert.ok(await db.prepare("SELECT 1 FROM error_log WHERE id = 'new-e'").first(), "recent rows kept");
+  // A category the owner turns off deletes nothing.
+  await admin.json("PUT", "/api/app/admin/settings/retention", { error_log: { on: false, days: 90 } });
+  await db.prepare("INSERT INTO error_log (id, at, route, message) VALUES ('old-e2', ?1, 'x', 'old')").bind(old).run();
   await m.runRetention(db, new Date());
-  assert.ok(await db.prepare("SELECT 1 FROM error_log WHERE id = 'old-e'").first(), "error log kept while the category is off");
-  // Owner turns on error-log retention (90 days) through the API.
+  assert.ok(await db.prepare("SELECT 1 FROM error_log WHERE id = 'old-e2'").first(), "error log kept while the category is off");
+  // Owner turns error-log retention back on (90 days) through the API.
   await admin.json("PUT", "/api/app/admin/settings/retention", { error_log: { on: true, days: 90 } });
   assert.equal((await admin.send("PUT", "/api/app/admin/settings/retention", { payments: { on: true, days: 1 } })).status, 400, "financial tables cannot be added");
   const done = await m.runRetention(db, new Date());
   assert.equal(done.error_log, 1);
-  assert.equal(await db.prepare("SELECT 1 FROM error_log WHERE id = 'old-e'").first(), null);
-  assert.ok(await db.prepare("SELECT 1 FROM error_log WHERE id = 'new-e'").first(), "recent rows kept");
-  assert.ok(await db.prepare("SELECT 1 FROM ai_messages WHERE id = 'old-ai'").first(), "AI conversations untouched (off)");
+  assert.equal(await db.prepare("SELECT 1 FROM error_log WHERE id = 'old-e2'").first(), null);
   const protectedAfter = await db.prepare("SELECT (SELECT COUNT(*) FROM enrolments) e, (SELECT COUNT(*) FROM users) u, (SELECT COUNT(*) FROM orders) o, (SELECT COUNT(*) FROM messages) m").first();
-  assert.deepEqual({ ...protectedAfter }, { e: protectedBefore!.e, u: protectedBefore!.u, o: protectedBefore!.o, m: protectedBefore!.m });
+  assert.deepEqual({ ...protectedAfter }, { e: protectedBefore!.e, u: protectedBefore!.u, o: protectedBefore!.o, m: protectedBefore!.m }, "recent messages and protected tables untouched");
   assert.ok(await db.prepare("SELECT 1 FROM audit_log WHERE action = 'retention.purge'").first(), "the run is audited");
   // Batch limit: 3 eligible rows, batch of 2.
   for (let i = 0; i < 3; i++) await db.prepare("INSERT INTO error_log (id, at, route, message) VALUES (?1, ?2, 'x', 'old')").bind(`b${i}`, old).run();
