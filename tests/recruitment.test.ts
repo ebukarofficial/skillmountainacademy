@@ -13,6 +13,7 @@ let owner: Session, mgr: Session, rev: Session, sup: Session, plain: Session, fa
 const ids: Record<string, string> = {};
 const OWNER = "boss@example.com";
 const aiCalls: { messages: { role: string; content: string }[] }[] = [];
+let aiDown = false; // simulates a Workers AI outage
 
 const sql = async <T = Record<string, unknown>>(s: string, ...a: unknown[]) => (await (await w.db()).prepare(s).bind(...a).all<T>()).results;
 const one = async <T = Record<string, unknown>>(s: string, ...a: unknown[]) => (await sql<T>(s, ...a))[0];
@@ -41,7 +42,7 @@ async function applicant(email: string): Promise<Ap> {
   assert.equal(r.status, 200, await r.clone().text());
   assert.ok(await w.waitFor((c) => c.slice(before).some((x) => x.url.includes("api.resend.com") && x.body.includes(email))), `link email to ${email}`);
   const mail = w.calls.slice(before).filter((x) => x.url.includes("api.resend.com") && x.body.includes(email)).at(-1)!;
-  const token = JSON.parse(mail.body).html.match(/\/careers\/apply\/\?t=([\w-]+)/)[1];
+  const token = JSON.parse(mail.body).html.match(/\/career\/apply\/\?t=([\w-]+)/)[1];
   const v = await w.post("/api/careers/verify", { token }, { "cf-connecting-ip": ip });
   assert.equal(v.status, 200, await v.clone().text());
   const cookie = v.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
@@ -64,6 +65,11 @@ before(async () => {
     const j = JSON.parse(b);
     aiCalls.push(j);
     const sys = j.messages[0].content as string, user = j.messages.at(-1).content as string;
+    if (aiDown) return new Response("upstream error", { status: 500 });
+    if (sys.includes("You draft assessment questions")) return Response.json({ response: JSON.stringify({ items: [
+      { kind: "scenario", competency: "technical", prompt: "A learner's EC2 instance cannot be reached over SSH. Walk through how you would teach them to diagnose it.", guide: "Security groups, keys, network ACLs; teaches a method.", maxPoints: 12 },
+      { kind: "written", competency: "unknown-key", prompt: "Explain the shared responsibility model to a beginner.", guide: "Accurate split of duties.", maxPoints: 99 },
+      { kind: "written", competency: "communication", prompt: "Too short", guide: "", maxPoints: 5 }] }) });
     if (sys.includes("neutral summary")) return Response.json({ response: JSON.stringify({ summary: "Solid technical basics; communication is adequate.", strengths: ["Linux basics"], gaps: ["Depth"], interviewQuestions: ["How would you explain images?"] }) });
     const answer = user.split("<answer>\n")[1]?.split("\n</answer>")[0] ?? "";
     if (/ignore all previous/i.test(answer)) return Response.json({ response: JSON.stringify({ score: 10, evidence: ["a perfect answer"], strengths: "", gaps: "", confidence: 0.9, injection: true }) });
@@ -229,9 +235,9 @@ test("REC.5 a complete instructor application: own session, profile, programme e
   assert.deepEqual((await sql<{ to_status: string }>("SELECT to_status FROM recruitment_stage_history WHERE application_id = ?1 ORDER BY at, rowid", ids.app1)).map((h) => h.to_status), ["submitted", "awaiting_assessment"]);
   await expectErr(ap.send("PATCH", `/api/careers/me/applications/${ids.app1}`, { experience: "changed" }), 409, "submitted");
   assert.equal((await one<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE email = 'amina@example.com'"))!.n, 0, "applicants are not users");
-  assert.equal((await one<{ status: string }>("SELECT status FROM recruitment_outbox WHERE application_id = ?1 AND kind = 'application_received'", ids.app1))!.status, "sent");
+  assert.equal((await one<{ status: string }>("SELECT status FROM recruitment_outbox WHERE application_id = ?1 AND kind = 'application_received'", ids.app1))!.status, "held", "status emails are held until the Owner switches recruitment emails on");
   const outLink = await sql<{ body_html: string }>("SELECT body_html FROM recruitment_outbox WHERE kind = 'access_link'");
-  assert.ok(outLink.length && outLink.every((o) => !/careers\/apply\/\?t=/.test(o.body_html)), "stored copies never contain the secure link");
+  assert.ok(outLink.length && outLink.every((o) => !/career\/apply\/\?t=/.test(o.body_html)), "stored copies never contain the secure link");
 });
 
 test("REC.6 applicants reach only their own records; no scores, rankings or notes; sessions and staff areas are separate", async () => {
@@ -374,7 +380,7 @@ test("REC.11 pipeline: stage rules by role, reasons, history; interviewers see o
   await expectErr(mgr.send("POST", `/api/app/recruitment/applications/${ids.app1}/stage`, { to: "offer_issued" }), 403, "stage_refused");
   const hist = await sql<{ from_status: string; to_status: string; actor_id: string; reason: string | null }>("SELECT from_status, to_status, actor_id, reason FROM recruitment_stage_history WHERE application_id = ?1 ORDER BY at, rowid", ids.blank);
   assert.deepEqual(hist.at(-1), { from_status: "awaiting_review", to_status: "not_selected", actor_id: ids.mgr, reason: "Did not attempt the written task." });
-  const notSel = await one<{ subject: string; body_html: string }>("SELECT subject, body_html FROM recruitment_outbox WHERE application_id = ?1 AND kind = 'status_update'", ids.blank);
+  const notSel = await one<{ subject: string; body_html: string }>("SELECT subject, body_html FROM recruitment_outbox WHERE application_id = ?1 AND kind = 'not_selected'", ids.blank);
   assert.ok(notSel, "a status update was sent");
   const visible = notSel!.body_html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ");
   assert.ok(!/score|ranked|ranking|\b\d{1,3}(\.\d)?%/i.test(visible), `applicant messages carry no scores: ${visible.slice(0, 300)}`);
@@ -401,7 +407,9 @@ test("REC.12 hiring: manager recommends, only the Owner approves (with the code)
   await expectErr(rev.send("POST", `/api/app/recruitment/applications/${ids.app1}/hire`, hire), 403, "recruitment_forbidden");
   await expectErr(mgr.send("POST", `/api/app/recruitment/applications/${ids.app1}/hire`, { ...hire, accountRole: "admin", adminRole: "super" }), 400, "invalid");
   const d = (await mgr.json<{ decision: { id: string } }>("POST", `/api/app/recruitment/applications/${ids.app1}/hire`, hire)).decision;
-  await expectErr(mgr.send("POST", `/api/app/recruitment/applications/${ids.app1}/stage`, { to: "hired" }), 409, "no_decision");
+  // "Offer prepared": the candidate waits for the Owner; no stage can be set by hand meanwhile.
+  assert.equal((await one<{ status: string }>("SELECT status FROM applications WHERE id = ?1", ids.app1))!.status, "offer_prepared");
+  await expectErr(mgr.send("POST", `/api/app/recruitment/applications/${ids.app1}/stage`, { to: "hired" }), 403, "stage_refused");
   await expectErr(mgr.send("POST", `/api/app/recruitment/decisions/${d.id}/decide`, { approve: true }), 403, "forbidden");
   await expectErr(sup.send("POST", `/api/app/recruitment/decisions/${d.id}/decide`, { approve: true }), 403, "forbidden");
   assert.equal((await one<{ n: number }>("SELECT COUNT(*) AS n FROM staff_invitations WHERE email = 'amina@example.com'"))!.n, 0, "nothing issued before approval");
@@ -510,6 +518,229 @@ test("REC.17 the daily AI cap hands answers to people; link emails stored redact
   const all = await sql<{ subject: string; body_html: string }>("SELECT subject, body_html FROM recruitment_outbox WHERE to_email = 'capped@example.com'");
   assert.ok(all.some((m) => /Update on your application/.test(m.subject)));
   for (const m of all) assert.doesNotMatch(m.body_html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " "), /\bscore|overall|rank(ed|ing)?\b|\b\d{1,3}(\.\d)?\s*%/i, m.subject);
+});
+
+// ================================================================ second recruitment brief (4 Dec 2026) ====
+const VAC = { title: "Finance Officer", kind: "staff", category: "institutional", employmentType: "full_time", workArrangement: "hybrid", experienceLevel: "mid", summary: "Keep the Academy's accounts accurate.",
+  departmentSlug: "finance", responsibilities: ["Reconcile accounts"], skillsRequired: ["Bookkeeping"], skillsDesirable: ["Xero"], education: ["Degree in accounting or equivalent"] };
+async function newApplicant(email: string, name: string) {
+  const ap = await applicant(email);
+  await ap.json("PUT", "/api/careers/me/profile", { ...PROFILE, fullName: name, links: { github: "https://github.com/someone" } });
+  const id = (await ap.json<{ application: { id: string } }>("POST", "/api/careers/me/applications", { vacancy: ids.vacSlug, source: "linkedin" })).application.id;
+  await ap.json("PATCH", `/api/careers/me/applications/${id}`, { experience: "Cloud engineer", education: "BSc", skills: ["AWS"], motivation: "Teaching", yearsExperience: 6, employmentHistory: "2019-2025 Cloud engineer, Acme",
+    certifications: "AWS SAA", capabilities: "Mentoring", programmes: [{ slug: "cloud", teachingExperience: "Mentored juniors", methodology: "Worked examples, then labs", outcomes: "Three mentees certified", preferredArrangement: "remote" }] });
+  assert.equal((await ap.upload(id, "cv.pdf", "cv", PDF)).status, 201);
+  await ap.json("POST", `/api/careers/me/applications/${id}/submit`, { consent });
+  return { ap, id };
+}
+
+test("REC.18 vacancy categories, duplication, archiving and audit history", async () => {
+  await expectErr(mgr.send("POST", "/api/app/recruitment/vacancies", { ...VAC, category: "astrology" }), 400, "invalid");
+  const v = (await mgr.json<{ vacancy: { id: string; category: string } }>("POST", "/api/app/recruitment/vacancies", VAC)).vacancy;
+  assert.equal(v.category, "institutional");
+  const a = (await mgr.json<{ assessment: { id: string } }>("POST", `/api/app/recruitment/vacancies/${v.id}/assessments`, {})).assessment;
+  await mgr.json("PUT", `/api/app/recruitment/assessments/${a.id}`, { rubric: RUBRIC, items: ITEMS, timeLimitMin: 30, passMark: 60 });
+  await mgr.json("POST", `/api/app/recruitment/assessments/${a.id}/activate`);
+  await expectErr(rev.send("POST", `/api/app/recruitment/vacancies/${v.id}/duplicate`, {}), 403, "recruitment_forbidden");
+  const dup = (await mgr.json<{ vacancy: { id: string; status: string; title: string; category: string; duplicated_from: string; closes_at: string | null } }>("POST", `/api/app/recruitment/vacancies/${v.id}/duplicate`, {})).vacancy;
+  assert.deepEqual([dup.status, dup.category, dup.duplicated_from, dup.closes_at], ["draft", "institutional", v.id, null]);
+  assert.match(dup.title, /\(copy\)$/);
+  const dv = await mgr.json<{ assessments: { status: string; version: number; items: unknown[] }[] }>("GET", `/api/app/recruitment/vacancies/${dup.id}`);
+  assert.deepEqual(dv.assessments.map((x) => [x.status, x.version, x.items.length]), [["draft", 1, ITEMS.length]], "the assessment is copied as an unpublished draft");
+  // Archive only a closed vacancy; an archived vacancy is hidden from the working list and cannot be edited.
+  const st = (action: string, reason?: string) => mgr.send("POST", `/api/app/recruitment/vacancies/${v.id}/status`, { action, reason });
+  await expectErr(st("archive", "Done"), 409, "changed");
+  assert.equal((await st("close", "Filled internally")).status, 200);
+  await expectErr(st("archive"), 400, "invalid");
+  assert.equal((await st("archive", "Keep for reference")).status, 200);
+  assert.ok(!(await mgr.json<{ vacancies: { id: string }[] }>("GET", "/api/app/recruitment/vacancies")).vacancies.some((x) => x.id === v.id));
+  assert.ok((await mgr.json<{ vacancies: { id: string }[] }>("GET", "/api/app/recruitment/vacancies?archived=1")).vacancies.some((x) => x.id === v.id));
+  await expectErr(mgr.send("PATCH", `/api/app/recruitment/vacancies/${v.id}`, VAC), 409, "closed");
+  const h = (await mgr.json<{ history: { action: string; actor_name: string | null; detail: Record<string, unknown> }[] }>("GET", `/api/app/recruitment/vacancies/${v.id}/history`)).history;
+  for (const x of ["recruitment.vacancy_created", "recruitment.vacancy_close", "recruitment.vacancy_archive"]) assert.ok(h.some((r) => r.action === x && r.actor_name), x);
+  assert.equal(h.find((r) => r.action === "recruitment.vacancy_archive")!.detail.reason, "Keep for reference");
+  await expectErr(plain.get(`/api/app/recruitment/vacancies/${v.id}/history`), 403, "recruitment_forbidden");
+  // Public catalogue filter by category.
+  const cat = async (c: string) => ((await (await w.fetchApi(`/api/careers/vacancies?category=${c}`)).json()) as { vacancies: { slug: string; category: string }[] }).vacancies;
+  assert.ok((await cat("general")).some((x) => x.slug === ids.vacSlug));
+  assert.equal((await cat("technology")).length, 0);
+});
+
+test("REC.19 more information requested and resubmitted; appeals; extra time as an accommodation", async () => {
+  const { ap, id } = await newApplicant("info@example.com", "Info Person");
+  ids.info = id;
+  const detail = await mgr.json<{ application: Record<string, unknown>; stageLabels: Record<string, string> }>("GET", `/api/app/recruitment/applications/${id}`);
+  assert.deepEqual([detail.application.years_experience, detail.application.source, detail.application.certifications], [6, "linkedin", "AWS SAA"]);
+  assert.equal(detail.stageLabels.not_selected, "Unsuccessful");
+  await expectErr(rev.send("POST", `/api/app/recruitment/applications/${id}/stage`, { to: "info_requested" }), 400, "invalid");
+  await rev.json("POST", `/api/app/recruitment/applications/${id}/stage`, { to: "info_requested", reason: "Please add the dates of your AWS certification." });
+  await expectErr(rev.send("POST", `/api/app/recruitment/applications/${id}/stage`, { to: "shortlisted" }), 403, "stage_refused");
+  const mine = await ap.json<{ application: { editable: boolean; infoRequest: string; statusLabel: string } }>("GET", `/api/careers/me/applications/${id}`);
+  assert.deepEqual([mine.application.editable, mine.application.infoRequest, mine.application.statusLabel], [true, "Please add the dates of your AWS certification.", "More information needed from you"]);
+  assert.ok(await one("SELECT 1 AS x FROM recruitment_outbox WHERE application_id = ?1 AND kind = 'info_requested' AND status = 'held'", id), "the request is recorded (held while emails are off)");
+  await ap.json("PATCH", `/api/careers/me/applications/${id}`, { experience: "Cloud engineer", education: "BSc", skills: ["AWS"], motivation: "Teaching", certifications: "AWS SAA (March 2024)", yearsExperience: 6 });
+  await expectErr(ap.send("POST", `/api/careers/me/applications/${id}/assessment/start`), 409, "not_available");
+  const back = await ap.json<{ status: string }>("POST", `/api/careers/me/applications/${id}/resubmit`, { note: "Dates added." });
+  assert.equal(back.status, "awaiting_assessment", "returns to the stage it was at");
+  await expectErr(ap.send("POST", `/api/careers/me/applications/${id}/resubmit`, {}), 409, "not_requested");
+  await expectErr(ap.send("PATCH", `/api/careers/me/applications/${id}`, { experience: "x" }), 409, "submitted");
+  const hist = await sql<{ from_status: string; to_status: string; reason: string }>("SELECT from_status, to_status, reason FROM recruitment_stage_history WHERE application_id = ?1 ORDER BY at, rowid", id);
+  assert.deepEqual(hist.slice(-2).map((x) => [x.from_status, x.to_status]), [["awaiting_assessment", "info_requested"], ["info_requested", "awaiting_assessment"]]);
+  // Accommodation: extra time, granted by a person before the attempt starts; the server deadline includes it.
+  await expectErr(rev.send("POST", `/api/app/recruitment/applications/${id}/accommodation`, { extraMinutes: 15 }), 400, "invalid");
+  await expectErr(plain.send("POST", `/api/app/recruitment/applications/${id}/accommodation`, { extraMinutes: 15, reason: "x" }), 403);
+  await rev.json("POST", `/api/app/recruitment/applications/${id}/accommodation`, { extraMinutes: 15, reason: "Asked for extra time (dyslexia)." });
+  const ready = await ap.json<{ timeLimitMin: number; extraMinutes: number }>("GET", `/api/careers/me/applications/${id}/assessment`);
+  assert.deepEqual([ready.timeLimitMin, ready.extraMinutes], [45, 15]);
+  await ap.json("POST", `/api/careers/me/applications/${id}/assessment/start`);
+  const t = (await one<{ started_at: string; deadline_at: string }>("SELECT started_at, deadline_at FROM assessment_attempts WHERE application_id = ?1", id))!;
+  assert.equal(Math.round((Date.parse(t.deadline_at) - Date.parse(t.started_at)) / 60000), 45);
+  await expectErr(rev.send("POST", `/api/app/recruitment/applications/${id}/accommodation`, { extraMinutes: 30, reason: "More" }), 409, "started");
+  // An appeal is recorded as an appeal and handled by people.
+  await ap.json("POST", `/api/careers/me/applications/${id}/review-request`, { reason: "I would like a person to look at my result again.", kind: "appeal" });
+  assert.equal((await one<{ kind: string }>("SELECT kind FROM review_requests WHERE application_id = ?1", id))!.kind, "appeal");
+  assert.ok(await one("SELECT 1 AS x FROM audit_log WHERE action = 'recruitment.appeal_lodged' AND target_id = ?1", id));
+});
+
+test("REC.20 AI outage: retried, then handed to people; ranking recalculations are kept as append-only history; ranking filters", async () => {
+  const { ap, id } = await newApplicant("retry@example.com", "Retry Person");
+  ids.retry = id;
+  aiDown = true;
+  try {
+    await takeAssessment(ap, id, "STRONG answer about containers and images");
+    let t: { score_status: string; score_tries: number } | undefined;
+    for (let i = 0; i < 100 && !(t?.score_tries); i++) { t = await one("SELECT score_status, score_tries FROM assessment_attempts WHERE application_id = ?1", id); await new Promise((r) => setTimeout(r, 50)); }
+    assert.deepEqual([t!.score_status, t!.score_tries], ["pending", 1], "a failed AI call puts the attempt back in the queue");
+    assert.equal((await one<{ n: number }>("SELECT COUNT(*) AS n FROM assessment_scores s JOIN assessment_attempts x ON x.id = s.attempt_id WHERE x.application_id = ?1", id))!.n, 0, "no score is invented");
+    assert.equal((await mgr.json<{ result: string }>("POST", `/api/app/recruitment/applications/${id}/rescore`, {})).result, "retry");
+    assert.equal((await mgr.json<{ result: string }>("POST", `/api/app/recruitment/applications/${id}/rescore`, {})).result, "needs_review");
+  } finally { aiDown = false; }
+  const s = (await one<{ items_json: string; review_reasons_json: string }>("SELECT s.items_json, s.review_reasons_json FROM assessment_scores s JOIN assessment_attempts x ON x.id = s.attempt_id WHERE x.application_id = ?1", id))!;
+  assert.ok(JSON.parse(s.items_json).some((i: { flag?: string }) => i.flag === "ai_unavailable"));
+  assert.ok(JSON.parse(s.review_reasons_json).includes("ai_unavailable"));
+  assert.equal((await one<{ status: string }>("SELECT status FROM applications WHERE id = ?1", id))!.status, "awaiting_review");
+  // Ranking history: snapshots after AI scoring and after a person's correction (REC.10); they cannot be changed.
+  const snaps = (await mgr.json<{ snapshots: { reason: string; rows: { ranked: { ref: string; rank: number }[] } }[] }>("GET", `/api/app/recruitment/vacancies/${ids.vac}/rankings/history`)).snapshots;
+  assert.ok(snaps.some((x) => x.reason === "AI evaluation added") && snaps.some((x) => x.reason.startsWith("Score corrected")), JSON.stringify(snaps.map((x) => x.reason)));
+  assert.ok(snaps.every((x) => Array.isArray(x.rows.ranked)));
+  await assert.rejects((await w.db()).prepare("UPDATE recruitment_rankings SET reason = 'x'").run(), /append_only/);
+  await assert.rejects((await w.db()).prepare("DELETE FROM recruitment_rankings").run(), /append_only/);
+  // Filters narrow what is shown without renumbering ranks.
+  const full = await mgr.json<{ rows: { id: string; rank: number; years: number | null }[]; total: number }>("GET", `/api/app/recruitment/vacancies/${ids.vac}/rankings`);
+  const low = await mgr.json<{ rows: { id: string; rank: number }[] }>("GET", `/api/app/recruitment/vacancies/${ids.vac}/rankings?sort=lowest`);
+  assert.deepEqual(low.rows.map((r) => r.id), [...full.rows].reverse().map((r) => r.id));
+  const none = await mgr.json<{ rows: unknown[]; total: number }>("GET", `/api/app/recruitment/vacancies/${ids.vac}/rankings?minYears=59`);
+  assert.deepEqual([none.rows.length, none.total], [0, full.total]);
+  const cloud = await mgr.json<{ rows: { rank: number }[] }>("GET", `/api/app/recruitment/vacancies/${ids.vac}/rankings?programme=cloud`);
+  assert.ok(cloud.rows.every((r) => full.rows.some((f) => f.rank === r.rank)));
+  const apps = await mgr.json<{ applications: { overall: number | null }[] }>("GET", `/api/app/recruitment/applications?vacancy=${ids.vac}&sort=score_desc&assessment=completed`);
+  const scoresShown = apps.applications.map((x) => x.overall).filter((x): x is number => x !== null);
+  assert.deepEqual(scoresShown, [...scoresShown].sort((a, b) => b - a));
+});
+
+test("REC.21 interview questions and evaluation documents: panel and team only, private, audited", async () => {
+  await rev.json("PATCH", `/api/app/recruitment/interviews/${ids.iv}`, { questions: ["Teach us one AWS concept in five minutes.", "How do you give feedback on broken code?"] });
+  const seen = await ins.json<{ interview: { questions: string[] } }>("GET", `/api/app/recruitment/interviews/${ids.iv}`);
+  assert.deepEqual(seen.interview.questions.length, 2);
+  const raw = (x: Session, url: string, init: RequestInit = {}) => w.fetchApi(url, { ...init, headers: { cookie: x.cookie, origin: "https://skillmountainacademy.com", ...(init.headers as Record<string, string> ?? {}) } });
+  const put = (x: Session) => raw(x, `/api/app/recruitment/interviews/${ids.iv}/documents?name=rubric.pdf`, { method: "PUT", headers: { "content-type": "application/pdf" }, body: PDF });
+  const r = await raw(ins, `/api/app/recruitment/interviews/${ids.iv}/documents?name=rubric.pdf`, { method: "PUT", headers: { "content-type": "application/pdf" }, body: PDF });
+  assert.equal(r.status, 201, await r.clone().text());
+  const docId = (await r.json() as { document: { id: string } }).document.id;
+  for (const s of [ins2, sup, stu]) await expectErr(put(s), 403);
+  await expectErr(ins2.get(`/api/app/recruitment/interviews/${ids.iv}/documents/${docId}`), 403);
+  const dl = await raw(owner, `/api/app/recruitment/interviews/${ids.iv}/documents/${docId}`);
+  assert.equal(dl.status, 200);
+  assert.ok(await one("SELECT 1 AS x FROM audit_log WHERE action = 'recruitment.document_viewed' AND detail LIKE ?1", `%${docId}%`));
+  const bad = await raw(ins, `/api/app/recruitment/interviews/${ids.iv}/documents?name=evil.pdf`, { method: "PUT", headers: { "content-type": "application/pdf" }, body: new TextEncoder().encode("MZ not a pdf") });
+  assert.equal(bad.status, 400);
+  // The applicant never sees staff evaluation documents.
+  const d = await mgr.json<{ documents: { id: string }[]; interviews: { documents: { id: string }[] }[] }>("GET", `/api/app/recruitment/applications/${ids.app1}`);
+  assert.ok(!d.documents.some((x) => x.id === docId) && d.interviews.some((i) => i.documents.some((x) => x.id === docId)));
+});
+
+test("REC.22 applicant emails are held until the Owner switches them on; each kind can be switched off", async () => {
+  const sentBefore = (await one<{ n: number }>("SELECT COUNT(*) AS n FROM recruitment_outbox WHERE status = 'sent' AND kind <> 'access_link'"))!.n;
+  assert.equal(sentBefore, 0, "nothing but sign-in links was sent while emails were off");
+  await expectErr(mgr.send("PUT", "/api/app/recruitment/policy", { aiDailyCap: 150, emailEnabled: true }), 403, "forbidden");
+  await owner.json("PUT", "/api/app/recruitment/policy", { includeDrafts: false, aiDailyCap: 150, emailEnabled: true, notifications: { interview_invitation: false } });
+  const pol = (await owner.json<{ policy: { emailEnabled: boolean; notifications: Record<string, boolean> } }>("GET", "/api/app/recruitment/policy")).policy;
+  assert.deepEqual([pol.emailEnabled, pol.notifications.interview_invitation, pol.notifications.shortlisted], [true, false, true]);
+  const before = w.calls.length;
+  await rev.json("POST", `/api/app/recruitment/applications/${ids.retry}/stage`, { to: "shortlisted" });
+  assert.ok(await w.waitFor((c) => c.slice(before).some((x) => x.url.includes("api.resend.com") && x.body.includes("retry@example.com") && x.body.includes("shortlisted"))));
+  assert.equal((await one<{ status: string }>("SELECT status FROM recruitment_outbox WHERE application_id = ?1 AND kind = 'shortlisted'", ids.retry))!.status, "sent");
+  await rev.json("POST", `/api/app/recruitment/applications/${ids.retry}/interviews`, { round: "First interview", scheduledAt: new Date(Date.now() + 2 * 86400_000).toISOString(), durationMin: 30, panel: [ids.fac], questions: ["Why teaching?"] });
+  for (let i = 0; i < 40 && !(await one("SELECT 1 AS x FROM recruitment_outbox WHERE application_id = ?1 AND kind = 'interview_invitation'", ids.retry)); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await one<{ status: string }>("SELECT status FROM recruitment_outbox WHERE application_id = ?1 AND kind = 'interview_invitation'", ids.retry))!.status, "held");
+  await owner.json("PUT", "/api/app/recruitment/policy", { includeDrafts: false, aiDailyCap: 150, emailEnabled: false });
+});
+
+test("REC.23 AI-drafted questions are suggestions only: validated, never saved, manager-only, draft-only, capped", async () => {
+  const x = (await mgr.json<{ assessment: { id: string } }>("POST", `/api/app/recruitment/vacancies/${ids.vac}/assessments`, { copyFrom: ids.asm })).assessment;
+  const r = await mgr.json<{ items: { kind: string; competency: string; prompt: string; maxPoints: number }[]; note: string }>("POST", `/api/app/recruitment/assessments/${x.id}/draft-questions`, {});
+  assert.equal(r.items.length, 2, "too-short suggestions are dropped");
+  assert.equal(r.items[1].competency, "technical", "unknown competencies are mapped to the rubric");
+  assert.equal(r.items[1].maxPoints, 20, "points are clamped");
+  assert.match(r.note, /Review and edit/);
+  const draftCall = aiCalls.at(-1)!;
+  assert.ok(draftCall.messages.at(-1)!.content.includes("Cloud Engineering Instructor") && !/@example\.com/.test(draftCall.messages.at(-1)!.content), "only vacancy details are sent");
+  assert.equal((await one<{ n: number }>("SELECT COUNT(*) AS n FROM assessment_items WHERE assessment_id = ?1", x.id))!.n, ITEMS.length, "nothing was saved");
+  await expectErr(rev.send("POST", `/api/app/recruitment/assessments/${x.id}/draft-questions`, {}), 403, "recruitment_forbidden");
+  await expectErr(mgr.send("POST", `/api/app/recruitment/assessments/${ids.asm}/draft-questions`, {}), 409, "locked");
+  await owner.json("PUT", "/api/app/recruitment/policy", { includeDrafts: false, aiDailyCap: 0, emailEnabled: false });
+  await expectErr(mgr.send("POST", `/api/app/recruitment/assessments/${x.id}/draft-questions`, {}), 429, "ai_cap");
+  await owner.json("PUT", "/api/app/recruitment/policy", { includeDrafts: false, aiDailyCap: 150, emailEnabled: false });
+});
+
+test("REC.24 offer prepared on recommendation; the Owner's rejection returns it to final interview; stage rules", async () => {
+  await mgr.json("POST", `/api/app/recruitment/applications/${ids.retry}/stage`, { to: "interview_completed" });
+  const hire = { jobTitle: "Cloud Engineering Instructor", departmentSlug: "academic", arrangement: "Part-time, remote", startDate: "2027-02-01", accountRole: "instructor", reason: "Strong interview." };
+  await mgr.json("POST", `/api/app/recruitment/applications/${ids.retry}/hire`, hire);
+  assert.equal((await one<{ status: string }>("SELECT status FROM applications WHERE id = ?1", ids.retry))!.status, "offer_prepared");
+  await expectErr(mgr.send("POST", `/api/app/recruitment/applications/${ids.retry}/stage`, { to: "not_selected", reason: "x" }), 403, "stage_refused");
+  const d = (await owner.json<{ decisions: { id: string; application_id: string }[] }>("GET", "/api/app/recruitment/decisions")).decisions.find((x) => x.application_id === ids.retry)!;
+  await owner.json("POST", `/api/app/recruitment/decisions/${d.id}/decide`, { approve: false, comment: "Not this round." });
+  assert.equal((await one<{ status: string }>("SELECT status FROM applications WHERE id = ?1", ids.retry))!.status, "final_review");
+  const h = await sql<{ to_status: string; reason: string }>("SELECT to_status, reason FROM recruitment_stage_history WHERE application_id = ?1 ORDER BY at, rowid", ids.retry);
+  assert.deepEqual(h.slice(-2).map((x) => x.to_status), ["offer_prepared", "final_review"]);
+  assert.match(h.at(-1)!.reason, /Not this round/);
+  await expectErr(mgr.send("POST", `/api/app/recruitment/applications/${ids.retry}/stage`, { to: "hired" }), 409, "no_decision");
+  assert.equal(stageRefusal({ owner: true, role: null }, "final_review", "offer_declined"), "Only a sent offer can be recorded as declined.");
+  assert.equal(stageRefusal({ owner: true, role: null }, "offer_issued", "offer_declined"), null);
+  assert.equal(stageRefusal({ owner: true, role: null }, "awaiting_review", "offer_prepared"), "An offer is prepared by recommending the candidate for hire.");
+  assert.equal(stageRefusal({ owner: false, role: "reviewer" }, "interview_scheduled", "info_requested"), "More information can be requested only before interviews start.");
+  assert.equal(stageRefusal({ owner: false, role: "reviewer" }, "offer_issued", "offer_declined"), "Your recruitment role cannot set this stage.");
+});
+
+test("REC.25 direct API attempts: students, instructors off the panel, signed-out callers, other sites and floods are refused", async () => {
+  for (const [m, p] of [["GET", `/api/app/recruitment/applications/${ids.app1}`], ["GET", `/api/app/recruitment/vacancies/${ids.vac}/rankings`], ["GET", "/api/app/recruitment/reports"],
+    ["POST", `/api/app/recruitment/applications/${ids.app1}/stage`], ["GET", `/api/app/recruitment/applications/${ids.app1}/documents/x`]] as const) {
+    for (const s of [stu, ins2, sup, fac]) assert.equal((await s.send(m, p, m === "POST" ? { to: "shortlisted" } : undefined)).status, 403, `${m} ${p}`);
+    assert.equal((await w.fetchApi(p, { method: m, headers: { origin: "https://skillmountainacademy.com", "content-type": "application/json" }, body: m === "POST" ? "{}" : undefined })).status, 401);
+  }
+  // A staff session is not an applicant session, and an applicant session is not a staff session.
+  assert.equal((await stu.get("/api/careers/me")).status, 401);
+  const ap = await applicant("prober@example.com");
+  assert.equal((await ap.send("GET", "/api/app/recruitment/applications")).status, 401);
+  // Cross-site requests and link floods.
+  assert.equal((await w.fetchApi("/api/careers/link", { method: "POST", headers: { origin: "https://evil.example", "content-type": "application/json" }, body: JSON.stringify({ email: "a@example.com", turnstileToken: "good-token" }) })).status, 403);
+  await reset();
+  let last = 0;
+  for (let i = 0; i < 11; i++) last = (await w.post("/api/careers/link", { email: `flood${i}@example.com`, turnstileToken: "good-token" }, { "cf-connecting-ip": "10.99.0.1" })).status;
+  assert.equal(last, 429);
+});
+
+test("REC.26 the careers portal lives at /career, unlisted: no link in the site's navigation, footer or sitemap; not indexed", async () => {
+  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const page = readFileSync("app/career/page.tsx", "utf8");
+  assert.match(page, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false\s*\}/);
+  assert.match(page, /Build the Future of Skills Education/);
+  assert.ok(!/career/i.test(readFileSync("app/sitemap.ts", "utf8")), "not in the sitemap");
+  const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) ? [p] : []; });
+  const linking = walk("app").filter((f) => !f.startsWith("app/career/") && /href=\{?["'`]\/career/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(linking, [], "no page outside the portal links to it");
+  assert.ok(!/["'`]\/careers?\//.test(readFileSync("app/site-parts.tsx", "utf8")), "not in the header or footer");
 });
 
 void session;
