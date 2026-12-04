@@ -3,7 +3,8 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**4 Dec 2026 (latest):** PROMPT 03 administrator security: section "Prompt 03" at the end; owner steps in OWNER-CHECKLIST section Q.
+**4 Dec 2026 (latest):** PROMPT 04 operations: section "Prompt 04" at the end; owner steps in OWNER-CHECKLIST section R.
+**4 Dec 2026:** PROMPT 03 administrator security: section "Prompt 03" at the end; owner steps in OWNER-CHECKLIST section Q.
 **4 Dec 2026:** PROMPT 02 production set-up: section "Prompt 02" at the end; owner steps in OWNER-CHECKLIST section P.
 **22 Nov 2026 (latest):** Stage 2 security remediation: see `docs/SMA_SECURITY_REMEDIATION.md` (OWNER-CHECKLIST section L).
 **21 Nov 2026:** final refinement brief done (section "Final refinement" at the end). Owner steps: OWNER-CHECKLIST section K.
@@ -672,3 +673,78 @@ everywhere").
 - `docs/upgrade/OWNER-CHECKLIST.md` (section Q), `docs/upgrade/HANDOVER.md`
 
 No database migration; nothing deployed; no secret or production setting changed.
+
+## Prompt 04: operations (4 Dec 2026)
+
+Audit findings F3 (no D1 backup or restore test) and F11 (no CI, no error alerting). "Debt item 7" of the Prompt 01
+audit could not be identified: the audit's debt list is not in the repository (only findings F1 to F12 are quoted in
+`docs/SMA_SECURITY_REMEDIATION.md`).
+
+**Already done before this prompt (checked, not rebuilt):**
+- **CI.** `.github/workflows/ci.yml` (Stage 3B) already ran `npm ci`, both TypeScript checks, ESLint, the tests, the
+  build, plus the migration check, `npm audit --audit-level=high` and the secret scan, but only for `main`.
+- **Backups.** An encrypted off-Cloudflare backup (`backup.yml`, `npm run db:backup`), a restore verifier
+  (`npm run db:restore:verify`) and a disaster-recovery runbook existed. All were off until the owner configures them.
+  They do not run inside the Worker, keep nothing in R2, and have no backups table or Admin view.
+
+**Changed in this prompt:**
+- **Daily D1 backup to R2, inside the Worker** (`src/server/ops/backup.ts`):
+  - Runs on the existing 5-minute schedule from 02:00 UTC. Each run reads at most 10 × 500 rows and writes each read as a
+    gzip JSON part, so it stays inside the Free plan (about 10 ms CPU and 50 queries per run).
+  - Writes a manifest last. Records progress, result, rows, size and errors in the new `backup_runs` table.
+  - Retries a failed run twice (10 minutes apart).
+  - Retention: 30 daily copies plus the first copy of each of the last 12 months. Older copies are deleted from R2, a
+    little each run, and the row is marked `pruned`.
+  - Includes the full-text search table and `d1_migrations`. `backup_runs` rows are not copied.
+  - Refuses binary data and huge integers instead of silently losing them.
+  - Variables: `D1_BACKUP`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY`.
+- **Restore tools.** `scripts/ops/r2-backup.mts` (`npm run ops:backup -- fetch | restore | sql`) downloads a day's backup.
+  It converts it to the Stage 3A SQL format, restores it into a new isolated local D1, and verifies it with the existing
+  Stage 3A checks (schema, triggers, foreign keys, every table's count and SHA-256, critical records, search index,
+  migrations). It prints the counts per table.
+- **Runbook.** `docs/ops/RESTORE.md` covers practice restores, staging, production (Time Travel in place within 7 days on
+  the Free plan; otherwise a new database from an R2 backup and a binding switch, never overwriting), and a lost account.
+- **Test restore.** `docs/ops/RESTORE-DRILL-2026-12-04.md`: 78 tables and 1,790 rows before and after, every check
+  passed.
+- **Alerting** (`src/server/ops/alerts.ts`). On every scheduled run, one email at most once an hour, when:
+  - more than `ALERT_ERRORS_PER_HOUR` (20) errors are recorded in an hour;
+  - a backup failed since the last alert;
+  - part of the scheduled job failed since the last alert.
+
+  The email goes to `ALERT_EMAIL`, or the first `ADMIN_EMAILS` address, and holds counts and part names only. Each alert is
+  recorded in `ops_alerts`.
+- **Cron failures.** Each part of the scheduled job (lms, recruitment, rates, backup, retention, morning, the job itself)
+  now writes `cron:<part>` to `error_log` when it fails. Before, a failure only went to the console.
+- **Admin.** Admin → Security → **Backups and alerts** (`app/app/ops-admin.tsx`) reads `GET /api/app/admin/ops`
+  (Security area, rate limited, read only). There is no separate "Settings" tab; Security is where platform settings live.
+- **CI.** It now runs on every push and every pull request (no `main` filter); the gate test was updated to match.
+- **Owner checklist.** Section R, including the monthly `npm audit` reminder and a monthly practice restore.
+- **Migration** `0020_operations.sql` (new, additive: `backup_runs`, `ops_alerts`). Updated alongside: the schema
+  snapshot, rollback compatibility (safe), anonymisation rules, backup classes, API docs, and the migration lists in the
+  existing tests. The placeholder "future" migration moved from 0020 to 0021.
+
+**Tests.** `tests/prompt04-operations.test.ts` (new, 7 tests):
+- the full backup through the real scheduled job, then the real restore script into a fresh local D1, with every count
+  identical;
+- no backup before 02:00, or without R2, or when switched off;
+- retention keeps exactly 30 daily + 12 monthly copies and deletes the rest from R2;
+- a failure (binary data) is recorded, alerted without data in the email, and retried successfully;
+- alerts at 21 errors but not at 20, at most one an hour, to the first address, for cron failures, with variable overrides;
+- a failing rate service does not stop the backup;
+- API access by area.
+
+**Files touched:**
+- `migrations/0020_operations.sql`, `src/server/ops/backup.ts`, `src/server/ops/alerts.ts`, `src/server/lms/routes/ops.ts` (new)
+- `src/server/cron.ts`, `src/worker.ts`, `src/server/env.ts`, `src/server/lms/index.ts`, `src/server/lms/permissions.ts`,
+  `src/server/schema-version.ts`
+- `app/app/ops-admin.tsx` (new), `app/app/admin.tsx`
+- `scripts/ops/r2-backup.mts` (new), `scripts/db/rollback.mts`, `scripts/db/anonymise.mts`, `scripts/db/classification.mts`,
+  `package.json` (`ops:backup`)
+- `db/schema.expected.json`, `docs/lms/API.md`
+- `.github/workflows/ci.yml`
+- `docs/ops/RESTORE.md`, `docs/ops/RESTORE-DRILL-2026-12-04.md` (new), `docs/upgrade/OWNER-CHECKLIST.md` (section R),
+  `docs/upgrade/HANDOVER.md`
+- `tests/prompt04-operations.test.ts` (new), plus migration lists in 9 existing test files and the CI trigger check in
+  `tests/stage3b-gates.test.ts`
+
+Nothing deployed; no production database, secret or setting touched.

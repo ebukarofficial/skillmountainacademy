@@ -31,6 +31,7 @@
     "deploy:gate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/deploy/gate.mts",
     "deploy:pin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/deploy/pin.mts",
     "deploy:record": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/deploy/record.mts",
+    "ops:backup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ops/r2-backup.mts",
     "backup:ship": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backup/ship.mts",
     "db:migrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db/migrate-remote.mts",
     "docs:api": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/api-docs.mts",

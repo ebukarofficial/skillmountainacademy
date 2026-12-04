@@ -570,3 +570,61 @@ The same warning as section P applies: `npx wrangler deploy` releases everything
    - As the owner with nobody else: the break-glass token (section M6), or the D1 command in `docs/SMA_SECURITY_REMEDIATION.md` section 7.
 
 **Secret to set:** `MFA_ENCRYPTION_KEY` (if not already set). No database migration is needed.
+
+## R. Prompt 04: operations, backups and alerts (4 Dec 2026)
+
+What this release adds:
+- **A daily database backup into R2** (from 02:00 UTC, in small steps).
+- **Retention:** 30 daily and 12 monthly copies are kept.
+- **Operations alert emails**, at most one an hour, when:
+  - more than 20 errors are recorded in an hour;
+  - a backup fails;
+  - the scheduled job fails.
+- **A history** under Admin → Security → **Backups and alerts**.
+- **CI on every push.**
+
+Restore steps: `docs/ops/RESTORE.md`. The same warning as section P applies: `npx wrangler deploy` releases everything in this workspace.
+
+1. **Apply migration `0020_operations.sql`** with the gated procedure (section P2, or `docs/SMA_STAGE_3A_PRODUCTION_MIGRATION_CHECKLIST.md`). It only adds two tables (`backup_runs`, `ops_alerts`). Check first:
+   ```
+   npx wrangler d1 migrations list skillmountainacademy-db --remote
+   ```
+2. **The R2 bucket `sma-files` must exist** (section P1). The backup switches itself on when the bucket and database are connected. Nothing else to set.
+3. **Deploy** (section P1.4).
+4. **The next morning,** open Admin → Security → **Backups and alerts**. Today's run should show **success**, with its tables, rows and size. The files are in Cloudflare → R2 → `sma-files` → `d1-backups/<date>/`; leave the bucket private.
+5. **Optional settings** (plain variables in `wrangler.jsonc` → `"vars"`, then deploy):
+   - `"ALERT_EMAIL": "you@example.com"` sends alerts somewhere other than the first `ADMIN_EMAILS` address (today `admission@skillmountainacademy.com`).
+   - `"ALERT_ERRORS_PER_HOUR": "20"` changes the threshold.
+   - `"BACKUP_KEEP_DAILY": "30"` and `"BACKUP_KEEP_MONTHLY": "12"` change the retention.
+   - `"D1_BACKUP": "off"` stops the daily backup.
+6. **Email for alerts** uses the existing Resend set-up (section P5). Admin → Security → **Email check** must say "Accepted by Resend".
+7. **Commit the CI file** yourself: `.github/workflows/ci.yml` now runs on every push and every pull request. It installs, then runs both TypeScript checks, ESLint, the migration check, `npm audit --audit-level=high`, the secret scan, the tests and the build:
+   ```
+   git add .github/workflows/ci.yml
+   git commit -m "CI on every push and pull request"
+   git push
+   ```
+   Then GitHub → **Actions** → the "CI" run must be green. If you protect `main` (`docs/SMA_STAGE_3B_GITHUB_PROTECTION_GUIDE.md`), require the three CI checks.
+8. **Practise a restore once a month** (10 minutes, nothing remote is written):
+   ```
+   npm run ops:backup -- fetch --date <yesterday, YYYY-MM-DD> --out backups/r2-check
+   npm run ops:backup -- restore --dir backups/r2-check
+   ```
+   It must end with `RESTORE VERIFIED`. Then delete `backups/r2-check`: it contains every record.
+9. **Monthly dependency check** (first Monday of each month, about 5 minutes):
+   ```
+   npm audit
+   npm audit --audit-level=high
+   ```
+   - **"found 0 vulnerabilities":** nothing to do.
+   - **High or critical:** run `npm audit fix` (never `--force` without the engineer), then `npm run build && npm run lint && npm test`. Commit only if all three pass.
+   - **Low or moderate in development tools only** (for example inside `wrangler` or `eslint`): note it and wait for the next upstream release.
+   - CI also fails on any high or critical advisory, so a red CI run after a push can mean exactly this.
+10. **What an alert email means:**
+    - **"errors in the last hour"**: open Admin → Security → **Recent errors** and look at the routes.
+    - **"database backup failed"**: the Backups and alerts card shows the reason. The backup retries twice, 10 minutes apart; if every attempt fails, it tries again the next day.
+    - **"scheduled job had failures"**: one part of the 5-minute job (class reminders, recruitment, exchange rates, retention, backup) failed. The part is named in the email and in Recent errors.
+
+    You get at most one email an hour.
+
+**Secrets:** none new. **Database:** migration `0020_operations.sql` (additive).
