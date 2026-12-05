@@ -1123,3 +1123,49 @@ npm run deploy
 ### Y6. Staging or local copies
 
 A database that ran the **revised** 0019 (a local test database, or staging if you applied the 4 Dec code there) cannot take 0023_zz or 0026 (the columns already exist). Recreate such a database from scratch rather than migrating it. Production is the only database this affects in practice.
+
+
+## Z. Prompt 12: assessment model (5 Dec 2026)
+
+This ZIP **includes Prompt 11** (section Y: 0025 and the recruitment repair 0026). If you have not deployed Prompt 11 yet, do section Y's steps Y1 to Y3 first (including approving 0026), then continue here; the migration step then applies 0025, 0026 and 0027 together. No new secrets. No paid services.
+
+All commands are for Windows Command Prompt, in the project folder.
+
+1. Unzip over a clean copy of the project, then:
+   ```
+   npm ci
+   npm run lint
+   npm test
+   npm run build
+   ```
+2. Check what is pending (read-only):
+   ```
+   npx wrangler d1 migrations list skillmountainacademy-db --remote
+   ```
+   Expected: `0027_assessment_model.sql` (plus 0025 and 0026 if Prompt 11 is not deployed yet).
+3. Undo point: `npx wrangler d1 time-travel info skillmountainacademy-db` and note the bookmark.
+4. Apply the migrations by the gated route, exactly as in **X2** (db:state, db:backup, db:restore:verify, db:preflight, db:rehearse, db:migrate dry run, then the same line with `--execute`). 0027 only adds tables and columns: no review entry is needed. Fallback (only if the gated route cannot run): `npx wrangler d1 migrations apply skillmountainacademy-db --remote`.
+5. Commit and deploy:
+   ```
+   git add -A
+   git commit -m "Prompt 12: assessment model (group work, exams, question bank, weights, resits)"
+   git rev-parse HEAD
+   set RELEASE_TAG=v2026.12.05-4
+   set COMMIT_SHA=PASTE-THE-40-CHARACTER-CODE
+   set "APPROVER=Ebuka Pascal Solomon"
+   set APPROVED_ACCOUNT_ID=7d15b62fcb8a05a5611535061b690162
+   set APPROVED_D1_UUID=36fb8bde-5fbf-4b6e-9074-cb92775d0e7a
+   set APPROVED_KV_ID=2fe87bb433774953a671a2389a7e875c
+   set CSP_MODE=report
+   set R2_APPROVED=true
+   npm run build
+   npm run deploy
+   ```
+   (Use `v2026.12.05-3` if Prompt 11 was not deployed separately; if a tag is already used, take the next number.)
+6. Check:
+   - `https://skillmountainacademy.com/api/status`: `expected` and `applied` are both `0027_assessment_model.sql`.
+   - Admin > Assessments > **Assessment weights** shows 20 / 30 / 20 / 30 (your decision). Change them only if you decide differently; they must total 100.
+   - Ask one instructor to add three questions to their programme's **Question bank**, then **Set work for a whole group**: type Weekly test, a closing date tomorrow, one random selection of 2 questions. Each of their active students gets an email and the test under Assessments.
+   - A student opens it, presses Start, answers and submits: the result appears at once (objective questions), and under Assessments > Exam calendar > Past.
+   - To allow a resit (administrators with the academic area): Admin > Assessments > Work set for groups > open the set > **Allow a resit** next to the student > give the reason and a closing date. It is recorded in the audit log.
+7. Tell instructors: work for a whole group is now set once (Assessments > Set work for a whole group). Exams need a time limit; students get one attempt; resits come from an administrator.

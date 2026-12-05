@@ -3,7 +3,9 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**5 Dec 2026 (latest):** PROMPT 11 teaching sessions, plus an urgent **recruitment schema repair** for production: section "Prompt 11" at the end; owner steps in OWNER-CHECKLIST section Y. Migrations `0025_teaching_sessions.sql` and `0026_recruitment_schema_repair.sql`; the Owner's hand-made `0023_zz_vacancy_columns.sql` is now in the repo; `0019_recruitment.sql` is back to the version production applied. Refunds (Prompt 10) are still held back; their migration is now **0027**.
+**5 Dec 2026, evening (latest):** PROMPT 12 assessment model: section "Prompt 12" at the end; owner steps in OWNER-CHECKLIST section Z. Migration `0027_assessment_model.sql` (additive). Built on Prompt 11 (0025, 0026), which is included. Refunds (Prompt 10) are still held back; their migration is now **0028**.
+
+**5 Dec 2026:** PROMPT 11 teaching sessions, plus an urgent **recruitment schema repair** for production: section "Prompt 11" at the end; owner steps in OWNER-CHECKLIST section Y. Migrations `0025_teaching_sessions.sql` and `0026_recruitment_schema_repair.sql`; the Owner's hand-made `0023_zz_vacancy_columns.sql` is now in the repo; `0019_recruitment.sql` is back to the version production applied. Refunds (Prompt 10) are still held back; their migration is now **0027**.
 **5 Dec 2026:** Careers go-live: section "Careers go-live" at the end; owner steps in OWNER-CHECKLIST section X. Migrations `0023_recruitment_live.sql` and `0024_instructor_vacancies.sql`. The refunds work (Prompt 10) is held back for a later release and its migration will be renumbered **0025**.
 **4 Dec 2026 (latest):** PROMPT 09 admissions and payments: section "Prompt 09" at the end; owner steps in OWNER-CHECKLIST section W. Migration `0022_payment_operations.sql`. (Recruitment v2 is paused after its Stage A report: `docs/recruitment-v2/STAGE-A-REPORT.md`, waiting for your decisions. Its migration will now be **0023 or later**, not 0022 as the report says.)
 **4 Dec 2026:** PROMPT 08 public content: section "Prompt 08" at the end; owner steps in OWNER-CHECKLIST section V.
@@ -1041,3 +1043,94 @@ Files for the repair: `migrations/0019_recruitment.sql` (restored), `migrations/
 
 - Google Calendar integration (see the decision above).
 - An admin view of session notes was not asked for and is not built; admins see the attendance note as before.
+
+
+## Prompt 12: assessment model (5 Dec 2026)
+
+Built on the Prompt 11 release (migrations 0025 and 0026 included). Owner steps: OWNER-CHECKLIST section Z.
+
+### Already in place before this prompt (kept, not rebuilt)
+
+- Per-student assignments (text or file, graded with feedback) and per-student quizzes and assessments (multiple choice marked automatically; written answers marked by the instructor as one score with feedback).
+- Time limits on quizzes, enforced by the server (2 minutes' grace; a late submission counts no answers).
+- One attempt per quiz (one attempt row per paper).
+- Grades and progress views, engagement alerts, and the calendar of deadlines.
+
+### What was missing, and what was added
+
+1. **Cohort-wide work.**
+   - An instructor (for their own active students on a programme) or an academic administrator (for every active student on it, whichever instructor) creates the work **once**. Each student is issued their own paper or assignment and gets an email.
+   - It can go to the whole programme or to chosen students.
+   - Students who join later can be issued open work from the list, once each; issuing is idempotent.
+   - Papers are ordinary quiz and assignment rows linked to the set, so the existing student, marking and progress screens keep working.
+2. **Types and weights.**
+   - Weekly test, assignment, monthly exam, final exam. A set can be answered online (questions) or handed in (text or file).
+   - **Owner decision, default kept: weekly tests 20%, assignments 30%, monthly exams 20%, final exam 30%.** An academic administrator can change them (whole numbers, total 100, audited) under Admin > Assessments.
+   - **The course grade so far:**
+     - Each type's average counts for its weight, worked out from the types that have marked work.
+     - Of an original and its resits, the latest marked one counts.
+     - Work set before this release counts as assignments (assignments) or weekly tests (quizzes and assessments).
+3. **Question bank per programme.**
+   - Question types:
+     - multiple choice (2 to 6 options);
+     - true/false;
+     - short answer: with accepted answers it is marked automatically, ignoring case, spacing and a trailing full stop; without them it is marked by hand.
+   - Each question has tags, a difficulty (easy, medium, hard) and points. You can filter by tag and difficulty.
+   - Instructors who teach the programme and academic administrators can use it. An instructor edits only their own questions; an administrator edits any.
+   - Archiving removes a question from new papers.
+   - Issued papers keep a copy of the questions as they were, so later edits never change them.
+   - **Random papers:**
+     - A set can add "N questions (tag, difficulty), P points each".
+     - Each student gets a different random selection, with no question twice and every paper worth the same total.
+     - The most restrictive selections are filled first, and an unlucky draw is retried.
+     - A set the bank cannot fill is refused before anything is issued.
+4. **Exam calendar and timing.**
+   - Opening and closing times are in Lagos time. Until a paper opens it shows as "scheduled" with its time, and it cannot be started.
+   - A set paper shows **no questions until the student starts it**.
+   - Time limits are required for exams. The deadline is the time limit or the closing time, whichever comes first (server-enforced, with the existing 2-minute grace).
+   - The student's screen shows a countdown and submits what is answered when time runs out.
+   - **One attempt.** An administrator with the academic area can allow a **resit**:
+     - a reason is required;
+     - it is written to the audit log;
+     - the student gets a new paper (a fresh random selection) with its own closing time, and the original attempt and mark are kept;
+     - it is refused while the student's latest paper is still open.
+5. **Marking.**
+   - Objective answers are marked on submission; a fully objective paper is marked at once.
+   - Written answers are marked per question, each with optional feedback, plus overall feedback (`POST /api/app/quizzes/:id/mark`). Automatic marks can be corrected the same way.
+   - The instructor's "Awaiting grading" list now uses this form for every quiz and assessment.
+   - Students see each question's mark, feedback and the correct answer after marking.
+6. **Dashboards.**
+   - **Student Home:** an "Exam calendar" card.
+   - **Student Assessments:** the full exam and test calendar (upcoming, and past with results) and "Course grade so far" (the weights and each type's average).
+   - **Instructor Overview:** an "Exams and tests" card per group (submitted, to mark, average).
+   - **Instructor Assessments:** "Set work for a whole group", the list of group work (per-student status, issue to late joiners), the question bank, then the existing per-student forms.
+   - **Admin Assessments:** weights, group work for any programme (with resits), the question bank, then the existing coursework table.
+
+### API (all new routes declare roles, check ownership, validate input, rate limit and audit changes)
+
+`GET|POST /api/app/question-bank`, `PATCH /api/app/question-bank/:id`, `POST /api/app/question-bank/:id/archive`, `GET|POST /api/app/assessment-sets`, `GET /api/app/assessment-sets/:id`, `POST /api/app/assessment-sets/:id/issue`, `POST /api/app/quizzes/:id/mark`, `POST /api/app/admin/quizzes/:id/resit`, `GET|PUT /api/app/admin/settings/assessment-weights`, `GET /api/app/assessment-weights`, `GET /api/app/student/exams`, `GET /api/app/instructor/exams`, `GET /api/app/students/:id/assessment-summary`. Administrator access is the **academic** area (records for the grade summary); Finance and other groups are refused.
+
+Free plan: issuing writes students in D1 batches of 50 and emails go to Resend in batches of 100 (notifyMany), so a large group stays within the per-request limits. The group list reads every set's papers in one query.
+
+### Database
+
+`migrations/0027_assessment_model.sql` (additive):
+- New tables `assessment_sets` and `question_bank`.
+- New columns:
+  - `quizzes`: `set_id`, `category`, `opens_at`, `resit_of`;
+  - `assignments`: `set_id`, `category`, `opens_at`;
+  - `quiz_attempts`: `marks_json`.
+- Unique indexes so a set is issued once per student; resits are separate rows.
+- Expected migration, schema snapshot, backup classification, anonymisation rules and rollback compatibility are updated.
+
+### Files
+
+New: `migrations/0027_assessment_model.sql`, `src/server/lms/assessments.ts` (rules: types, random draw, marking, weights, grade), `src/server/lms/data/assessments.ts`, `src/server/lms/routes/assessments.ts`, `app/app/assessments-ui.tsx`, `tests/assessment-model.test.ts` (8 tests).
+Changed: `src/server/lms/routes/coursework.ts` (opening times, sealed papers, deadlines, marking of new question types), `src/server/lms/data/coursework.ts`, `src/server/lms/permissions.ts`, `src/server/lms/index.ts`, `src/server/schema-version.ts`, `app/app/student.tsx`, `app/app/instructor.tsx`, `app/app/admin.tsx`, `db/schema.expected.json`, `scripts/db/classification.mts`, `scripts/db/anonymise.mts`, `scripts/db/rollback.mts`, `docs/lms/API.md`; migration lists in the database tests.
+
+### Not done / for later
+
+- No exam proctoring (camera, browser lock): the server enforces time and attempts only.
+- Answers are not saved while a paper is in progress. If the browser closes, the student can reopen the paper while time remains, but must enter the answers again; the timer keeps running on the server.
+- Cancelling or editing a set after it is issued is not built (create a corrected one; tell me if you need a withdraw action).
+- Bulk import of questions (CSV) is not built.
