@@ -30,6 +30,8 @@ export const CLASSIFICATION: Record<string, TableClass> = {
   submissions: { class: "academic", note: "student work and GRADES (score, graded_at)" },
   quizzes: { class: "academic" },
   quiz_attempts: { class: "academic", note: "assessment history" },
+  assessment_sets: { class: "academic", note: "Prompt 12: work and exams created once for a programme or group and issued to each student" },
+  question_bank: { class: "academic", note: "Prompt 12: questions per programme (teaching content; answers included)" },
   lesson_progress: { class: "academic" },
   weekly_items: { class: "academic" },
   courses: { class: "academic" },
