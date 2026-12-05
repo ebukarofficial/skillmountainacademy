@@ -46,6 +46,10 @@ export type Result = {
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 const NAME = /^(\d{4})_[a-z0-9_]+\.sql$/;
+// Files that share a number with an earlier file because they are already applied in production under that name (D1
+// records migrations by name, so they cannot be renamed). Each entry names the one file it may share the number with.
+// 0023_zz_vacancy_columns.sql: added by hand by the Owner on 5 Dec 2026 (see the file and HANDOVER).
+export const HISTORIC_SHARED_NUMBERS: Record<string, string> = { "0023_zz_vacancy_columns.sql": "0023_recruitment_live.sql" };
 
 export function preflight(opts: {
   migrationsDir?: string; state: State | null; reviews?: Record<string, Review>; backupFile?: string; now?: Date;
@@ -59,12 +63,16 @@ export function preflight(opts: {
   const reviews = opts.reviews ?? (existsSync(REVIEWS_FILE) ? JSON.parse(readFileSync(REVIEWS_FILE, "utf8")) as Record<string, Review> : {});
   // ---- files ----
   const seen = new Map<string, string>();
+  let shared = 0; // files allowed to share a number (HISTORIC_SHARED_NUMBERS), so later files keep their numbers
   files.forEach((f, i) => {
     const m = f.match(NAME);
     if (!m) { fail(`files: ${f} is not named NNNN_name.sql.`); return; }
-    if (seen.has(m[1])) fail(`files: duplicate migration number ${m[1]} (${seen.get(m[1])} and ${f}).`);
+    if (seen.has(m[1])) {
+      if (HISTORIC_SHARED_NUMBERS[f] === seen.get(m[1])) { shared++; return; }
+      fail(`files: duplicate migration number ${m[1]} (${seen.get(m[1])} and ${f}).`);
+    }
     seen.set(m[1], f);
-    if (Number(m[1]) !== i + 1 && !failures.some((x) => x.includes(`duplicate migration number ${m[1]}`))) fail(`files: unexpected ordering at ${f}: expected number ${String(i + 1).padStart(4, "0")} (a gap or a renumbered file).`);
+    if (Number(m[1]) !== i + 1 - shared && !failures.some((x) => x.includes(`duplicate migration number ${m[1]}`))) fail(`files: unexpected ordering at ${f}: expected number ${String(i + 1 - shared).padStart(4, "0")} (a gap or a renumbered file).`);
   });
   const fileInfo = files.map((f) => {
     const text = readFileSync(join(dir, f), "utf8");

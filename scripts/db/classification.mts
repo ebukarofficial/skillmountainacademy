@@ -24,6 +24,8 @@ export const CLASSIFICATION: Record<string, TableClass> = {
   enrolments: { class: "academic" },
   timetables: { class: "academic" },
   class_sessions: { class: "academic", note: "classes and ATTENDANCE (status completed/missed)" },
+  session_notes: { class: "academic", note: "instructor notes per class; the summary a student may read" },
+  academy_holidays: { class: "academic", note: "dates on which no class runs" },
   assignments: { class: "academic" },
   submissions: { class: "academic", note: "student work and GRADES (score, graded_at)" },
   quizzes: { class: "academic" },
