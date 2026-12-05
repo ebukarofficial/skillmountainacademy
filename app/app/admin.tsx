@@ -22,7 +22,6 @@ import { RetentionSettings } from "./security-admin";
 import { CareersWorkspace, recruitmentVisible, useRecruitmentAccess } from "./recruitment-admin";
 import { SiteCopyAdmin } from "./site-content-admin";
 import { ChildrenEnquiries, PaymentExceptions, Reconciliation, extendPart } from "./payment-ops-admin";
-import { Refunds } from "./refunds-admin";
 
 const TABS = ["overview", "students", "instructors", "programmes", "admissions", "payments", "records", "allocation", "attendance", "assessments", "materials", "content", "reports", "recruitment", "notifications", "institution", "security", "owner"] as const;
 type Tab = (typeof TABS)[number];
@@ -191,9 +190,9 @@ function Enrolments() {
   );
 }
 
-function Orders({ canExtend = false, onRefund }: { canExtend?: boolean; onRefund?: (reference: string) => void }) {
+function Orders({ canExtend = false }: { canExtend?: boolean }) {
   const [st, setSt] = useState("");
-  const { data, reload } = useLoad<{ orders: { id: string; reference: string; createdAt: string; programme: string; plan: string; method: string; totalNaira: number; paidNaira: number; outstandingNaira: number; status: string; expiredAt?: string | null; refundedNaira?: number; refundedAt?: string | null; name: string; email: string; phone: string | null; accountId: string | null; parts: { seq: number; naira: number; due: string; extendedTo?: string | null; status: string }[] }[] }>(`/api/app/admin/orders?limit=100${st ? `&status=${st}` : ""}`);
+  const { data, reload } = useLoad<{ orders: { id: string; reference: string; createdAt: string; programme: string; plan: string; method: string; totalNaira: number; paidNaira: number; outstandingNaira: number; status: string; expiredAt?: string | null; name: string; email: string; phone: string | null; accountId: string | null; parts: { seq: number; naira: number; due: string; extendedTo?: string | null; status: string }[] }[] }>(`/api/app/admin/orders?limit=100${st ? `&status=${st}` : ""}`);
   const { busy, msg, run } = useAction();
   return (
     <Card title="Registrations and orders" action={<select aria-label="Status" value={st} onChange={(e) => setSt(e.target.value)} className={`${inputCls} mt-0 w-auto`}><option value="">All</option><option value="pending">Unpaid</option><option value="part_paid">Part paid</option><option value="paid">Paid</option></select>}>
@@ -202,13 +201,12 @@ function Orders({ canExtend = false, onRefund }: { canExtend?: boolean; onRefund
           <div className="flex flex-wrap justify-between gap-2"><span><b>{o.name}</b> · {o.programme} · {o.plan === "parts" ? "3 parts" : "full"} · {o.method}<span className="block text-sm text-ink/65">{o.email}{o.phone ? ` · ${o.phone}` : ""} · {o.reference} · {when(o.createdAt)}</span></span>
             <span className="text-right"><Badge s={o.status} /><span className="block text-sm">paid {naira(o.paidNaira)} / {naira(o.totalNaira)}</span><span className="block text-sm">{o.accountId ? "has a learning account" : "no account yet"}</span></span></div>
           {o.expiredAt && <p className="mt-2 text-ink/70">Expired on {o.expiredAt.slice(0, 10)}: no payment arrived within 14 days of registration.</p>}
-          {!!o.refundedNaira && <p className="mt-2 text-ink/70">Refunded {naira(o.refundedNaira)}{o.refundedAt ? ` on ${o.refundedAt.slice(0, 10)}` : ""}{o.status === "cancelled" ? ": the learner's place has ended." : "."}</p>}
           {o.parts.some((p) => p.status !== "paid" && p.extendedTo) && <p className="mt-2 text-ink/70">{o.parts.filter((p) => p.status !== "paid" && p.extendedTo).map((p) => `Part ${p.seq} extended to ${p.extendedTo}`).join(" · ")}</p>}
           {!o.expiredAt && <div className="mt-2 flex flex-wrap gap-2">{o.parts.filter((p) => p.status !== "paid").map((p) => (
             <Btn key={p.seq} small kind="ghost" disabled={busy} onClick={() => { const ref = prompt(`Bank reference for part ${p.seq} (${naira(p.naira)}), optional:`); if (ref !== null) run(() => api(`/api/app/admin/orders/${o.reference}/payments`, { method: "POST", body: { part: p.seq, bankReference: ref } }), `Part ${p.seq} recorded as paid.`, reload); }}>Confirm bank payment, part {p.seq} ({naira(p.naira)})</Btn>
           ))}{canExtend && o.status !== "pending" && o.parts.filter((p) => p.status !== "paid" && p.seq > 1).map((p) => (
             <Btn key={`x${p.seq}`} small kind="ghost" disabled={busy} onClick={() => extendPart(run, o.reference, p.seq, reload)}>Extend part {p.seq}</Btn>
-          ))}{onRefund && o.paidNaira > (o.refundedNaira ?? 0) && <Btn small kind="ghost" disabled={busy} onClick={() => onRefund(o.reference)}>Refund…</Btn>}</div>}
+          ))}</div>}
         </li>
       ))}</ul>
       {data && !data.orders.length && <Empty>No orders.</Empty>}
@@ -242,18 +240,18 @@ function Academics() {
 }
 
 function Finance() {
-  const { data } = useLoad<{ finance: { revenueNaira: number; payments: number; outstandingNaira: number; overdueNaira: number; oneTimePaid: number; instalmentOrders: number; awaitingBankConfirmation: number; unpaidCheckouts: number; refundedNaira?: number; openRefunds?: number; netRevenueNaira?: number; byMonth: { month: string; naira: number; payments: number; refundedNaira?: number }[] } }>("/api/app/admin/finance");
+  const { data } = useLoad<{ finance: { revenueNaira: number; payments: number; outstandingNaira: number; overdueNaira: number; oneTimePaid: number; instalmentOrders: number; awaitingBankConfirmation: number; unpaidCheckouts: number; byMonth: { month: string; naira: number; payments: number }[] } }>("/api/app/admin/finance");
   const pays = useLoad<{ payments: { id: string; method: string; naira: number; paidAt: string; reference: string; programme: string; part: number | null; name: string }[] }>("/api/app/admin/payments?limit=50");
   const f = data?.finance;
   return (
     <div className="space-y-5">
       {f && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Total revenue" value={naira(f.revenueNaira)} note={`${f.payments} payments${f.refundedNaira ? ` · ${naira(f.refundedNaira)} refunded, net ${naira(f.netRevenueNaira ?? f.revenueNaira)}` : ""}${f.openRefunds ? ` · ${f.openRefunds} refund${f.openRefunds === 1 ? "" : "s"} open` : ""}`} />
+        <Stat label="Total revenue" value={naira(f.revenueNaira)} note={`${f.payments} payments`} />
         <Stat label="Outstanding balances" value={naira(f.outstandingNaira)} note={`${naira(f.overdueNaira)} overdue`} />
         <Stat label="Paid in full / in parts" value={`${f.oneTimePaid} / ${f.instalmentOrders}`} />
         <Stat label="Unpaid checkouts" value={f.unpaidCheckouts} note={`${f.awaitingBankConfirmation} bank transfers to confirm`} />
       </div>}
-      {f && <Card title="Revenue by month"><ul className="text-sm">{f.byMonth.map((m) => <li key={m.month} className="flex justify-between border-b border-ink/10 py-1"><span>{m.month}</span><span><b>{naira(m.naira)}</b>{m.refundedNaira ? <span className="block text-right text-xs text-ink/70">less {naira(m.refundedNaira)} refunded</span> : null}</span></li>)}</ul>{!f.byMonth.length && <Empty>No payments yet.</Empty>}</Card>}
+      {f && <Card title="Revenue by month"><ul className="text-sm">{f.byMonth.map((m) => <li key={m.month} className="flex justify-between border-b border-ink/10 py-1"><span>{m.month}</span><b>{naira(m.naira)}</b></li>)}</ul>{!f.byMonth.length && <Empty>No payments yet.</Empty>}</Card>}
       <Card title="Recent payments"><ul className="text-sm">{pays.data?.payments.map((p) => <li key={p.id} className="flex justify-between gap-2 border-b border-ink/10 py-1"><span>{p.name} · {p.programme}{p.part ? ` · part ${p.part}` : ""} · {p.method}<span className="block text-sm text-ink/65">{p.reference} · {when(p.paidAt)}</span></span><b>{naira(p.naira)}</b></li>)}</ul></Card>
     </div>
   );
@@ -516,8 +514,7 @@ const mayRead = (access: Access, areas: string[]) => (areas.includes("owner") ? 
 export function AdminDashboard({ me, access = null }: { me: Me; access?: Access }) {
   const [tab, setTab] = useTab(TABS, "overview");
   const [admSeg, setAdmSeg] = useState<"admit" | "intake" | "calls" | "enquiries" | "children">("admit");
-  const [paySeg, setPaySeg] = useState<"summary" | "orders" | "exceptions" | "reconciliation" | "refunds">("summary");
-  const [refundRef, setRefundRef] = useState(""); // Prompt 10: "Refund" on an order opens Refunds with that order
+  const [paySeg, setPaySeg] = useState<"summary" | "orders" | "exceptions" | "reconciliation">("summary");
   const [insSeg, setInsSeg] = useState<"verification" | "activity" | "accounts">("verification");
   const [stuSeg, setStuSeg] = useState<"monitoring" | "accounts">("monitoring");
   const [progSeg, setProgSeg] = useState<"content" | "investment" | "catalogue">("content");
@@ -569,10 +566,8 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
       </>}
       {tab === "payments" && <>
         <Segments value={paySeg} onChange={setPaySeg} items={[["summary", "Payments and balances"], ["orders", "Orders"],
-          ...(mayRead(access, ["finance"]) ? [["exceptions", "Exceptions"], ["reconciliation", "Reconciliation"], ["refunds", "Refunds"]] as [("exceptions" | "reconciliation" | "refunds"), string][] : [])]} />
-        {paySeg === "summary" ? <Finance /> : paySeg === "exceptions" ? <PaymentExceptions /> : paySeg === "reconciliation" ? <Reconciliation />
-          : paySeg === "refunds" ? <Refunds canWrite={mayWrite(access, ["finance"])} startRef={refundRef} />
-          : <Orders canExtend={mayWrite(access, ["finance"])} onRefund={mayWrite(access, ["finance"]) ? (ref) => { setRefundRef(ref); setPaySeg("refunds"); } : undefined} />}
+          ...(mayRead(access, ["finance"]) ? [["exceptions", "Exceptions"], ["reconciliation", "Reconciliation"]] as [("exceptions" | "reconciliation"), string][] : [])]} />
+        {paySeg === "summary" ? <Finance /> : paySeg === "exceptions" ? <PaymentExceptions /> : paySeg === "reconciliation" ? <Reconciliation /> : <Orders canExtend={mayWrite(access, ["finance"])} />}
       </>}
       {tab === "records" && <Academics />}
       {tab === "allocation" && <div className="space-y-6"><Enrolments /><CapacityReport /></div>}

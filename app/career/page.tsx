@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Arrow, SERIF, btnOutline, btnPrimary } from "../brand";
-import { SiteFooter, SiteHeader } from "../site-parts";
+import { CareerFooter, CareerHeader } from "./career-chrome";
 import { VacancyCatalogue } from "./careers-client";
 
 // Reached by its direct address only: it is not linked from the site's navigation, footer or sitemap, and asks search
@@ -52,7 +52,7 @@ const ASSESS: [string, string][] = [
 export default function CareersPage() {
   return (
     <>
-      <SiteHeader />
+      <CareerHeader />
       <main id="main" className="overflow-x-clip bg-paper">
         <section className="border-b border-ink/[0.06]">
           <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 sm:py-24 lg:grid-cols-[1.4fr_1fr] lg:items-center">
@@ -135,7 +135,7 @@ export default function CareersPage() {
           </div>
         </section>
       </main>
-      <SiteFooter />
+      <CareerFooter />
     </>
   );
 }

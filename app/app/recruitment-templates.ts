@@ -1,6 +1,6 @@
 // Starter assessments for common roles (Careers brief §7). A manager COPIES one into a vacancy's draft and adapts it;
 // nothing is applied automatically, and every vacancy keeps its own versioned assessment and rubric.
-export type TItem = { kind: "mcq" | "short" | "written" | "scenario" | "practical"; competency: string; prompt: string; options?: string[]; answerKey?: string; maxPoints: number; guide?: string };
+export type TItem = { kind: "mcq" | "short" | "written" | "scenario" | "practical"; competency: string; prompt: string; options?: string[]; answerKey?: string; maxPoints: number; guide?: string; section?: string | null; wordLimit?: number | null };
 export type Template = { key: string; label: string; objectives: string; timeLimitMin: number; passMark: number; rubric: { key: string; label: string; weight: number }[]; items: TItem[] };
 
 export const TEMPLATES: Template[] = [

@@ -182,7 +182,8 @@ function Vacancies({ access, onOpen }: { access: RecAccess; onOpen: (id: string)
 }
 
 type Asm = { id: string; version: number; status: string; objectives: string | null; time_limit_min: number | null; pass_mark: number; opens_at: string | null; closes_at: string | null; rubric: { key: string; label: string; weight: number }[];
-  items: { id: string; kind: TItem["kind"]; competency: string; prompt: string; options_json: string | null; answer_key: string | null; max_points: number; guide: string | null }[]; activated_at: string | null };
+  items: { id: string; kind: TItem["kind"]; competency: string; prompt: string; options_json: string | null; answer_key: string | null; max_points: number; guide: string | null; section?: string | null; word_limit?: number | null }[];
+  activated_at: string | null; objective_time_limit_min?: number | null; approval_note?: string | null };
 function VacancyEditor({ id, manager, owner, onBack, onCreated, onOpenApp }: { id: string | null; manager: boolean; owner: boolean; onBack: () => void; onCreated: (id: string) => void; onOpenApp: (id: string) => void }) {
   const { data, reload } = useLoad<{ vacancy: VRow; team: { user_id: string; full_name: string; role: string | null }[]; programmes: { programme_slug: string; name_snapshot: string }[]; assessments: Asm[] }>(id ? `/api/app/recruitment/vacancies/${id}` : null);
   const opts = useLoad<Opts>("/api/app/recruitment/options").data;
@@ -297,9 +298,9 @@ function Team({ vacancyId, team, staff, manager, reload }: { vacancyId: string; 
   );
 }
 
-type Draft = { objectives: string; timeLimitMin: string; passMark: string; opensAt: string; closesAt: string; rubric: { key: string; label: string; weight: number }[]; items: (TItem & { optionsText?: string; aiDraft?: boolean })[] };
-const toDraft = (a: Asm): Draft => ({ objectives: a.objectives ?? "", timeLimitMin: a.time_limit_min ? String(a.time_limit_min) : "", passMark: String(a.pass_mark), opensAt: toLocal(a.opens_at), closesAt: toLocal(a.closes_at), rubric: a.rubric,
-  items: a.items.map((i) => ({ kind: i.kind, competency: i.competency, prompt: i.prompt, options: i.options_json ? JSON.parse(i.options_json) : undefined, optionsText: i.options_json ? (JSON.parse(i.options_json) as string[]).join("\n") : "", answerKey: i.answer_key ?? "", maxPoints: i.max_points, guide: i.guide ?? "" })) });
+type Draft = { objectives: string; timeLimitMin: string; objectiveMin: string; passMark: string; opensAt: string; closesAt: string; rubric: { key: string; label: string; weight: number }[]; items: (TItem & { optionsText?: string; aiDraft?: boolean })[] };
+const toDraft = (a: Asm): Draft => ({ objectives: a.objectives ?? "", timeLimitMin: a.time_limit_min ? String(a.time_limit_min) : "", objectiveMin: a.objective_time_limit_min ? String(a.objective_time_limit_min) : "", passMark: String(a.pass_mark), opensAt: toLocal(a.opens_at), closesAt: toLocal(a.closes_at), rubric: a.rubric,
+  items: a.items.map((i) => ({ kind: i.kind, competency: i.competency, prompt: i.prompt, options: i.options_json ? JSON.parse(i.options_json) : undefined, optionsText: i.options_json ? (JSON.parse(i.options_json) as string[]).join("\n") : "", answerKey: i.answer_key ?? "", maxPoints: i.max_points, guide: i.guide ?? "", section: i.section ?? null, wordLimit: i.word_limit ?? null })) });
 function Assessments({ vacancyId, list, manager, reload }: { vacancyId: string; list: Asm[]; manager: boolean; reload: () => void }) {
   const [sel, setSel] = useState<string | null>(null);
   const { busy, msg, run } = useAction();
@@ -328,11 +329,11 @@ function Builder({ a, reload }: { a: Asm; reload: () => void }) {
   const [problems, setProblems] = useState<string[]>([]);
   const { busy, msg, run } = useAction();
   const total = d.rubric.reduce((s, r) => s + (Number(r.weight) || 0), 0);
-  const useTemplate = (key: string) => { const t = TEMPLATES.find((x) => x.key === key); if (!t) return; setD({ ...d, objectives: t.objectives, timeLimitMin: String(t.timeLimitMin), passMark: String(t.passMark), rubric: t.rubric.map((r) => ({ ...r })), items: t.items.map((i) => ({ ...i, optionsText: (i.options ?? []).join("\n") })) }); };
+  const useTemplate = (key: string) => { const t = TEMPLATES.find((x) => x.key === key); if (!t) return; setD({ ...d, objectives: t.objectives, timeLimitMin: String(t.timeLimitMin), objectiveMin: "", passMark: String(t.passMark), rubric: t.rubric.map((r) => ({ ...r })), items: t.items.map((i) => ({ ...i, optionsText: (i.options ?? []).join("\n") })) }); };
   const item = (n: number, patch: Partial<Draft["items"][number]>) => setD({ ...d, items: d.items.map((x, i) => (i === n ? { ...x, ...patch } : x)) });
   const rub = (n: number, patch: Partial<Draft["rubric"][number]>) => setD({ ...d, rubric: d.rubric.map((x, i) => (i === n ? { ...x, ...patch } : x)) });
-  const payload = () => ({ objectives: d.objectives, timeLimitMin: d.timeLimitMin || null, passMark: Number(d.passMark || 60), opensAt: fromLocal(d.opensAt), closesAt: fromLocal(d.closesAt),
-    rubric: d.rubric.map((r) => ({ key: r.key || r.label, label: r.label, weight: Number(r.weight) })), items: d.items.map((i) => ({ kind: i.kind, competency: i.competency, prompt: i.prompt, options: i.kind === "mcq" ? lines(i.optionsText ?? "") : [], answerKey: i.answerKey, maxPoints: i.maxPoints, guide: i.guide })) });
+  const payload = () => ({ objectives: d.objectives, timeLimitMin: d.timeLimitMin || null, objectiveTimeLimitMin: d.objectiveMin || null, passMark: Number(d.passMark || 60), opensAt: fromLocal(d.opensAt), closesAt: fromLocal(d.closesAt),
+    rubric: d.rubric.map((r) => ({ key: r.key || r.label, label: r.label, weight: Number(r.weight) })), items: d.items.map((i) => ({ kind: i.kind, competency: i.competency, prompt: i.prompt, options: i.kind === "mcq" ? lines(i.optionsText ?? "") : [], answerKey: i.answerKey, maxPoints: i.maxPoints, guide: i.guide, section: i.section ?? null, wordLimit: i.wordLimit ?? null })) });
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-3">
@@ -347,6 +348,7 @@ function Builder({ a, reload }: { a: Asm; reload: () => void }) {
       <div className="grid gap-4 sm:grid-cols-4">
         <div className="sm:col-span-4"><Field label="Objectives (shown to applicants)"><textarea rows={2} value={d.objectives} onChange={(e) => setD({ ...d, objectives: e.target.value })} className={inputCls} /></Field></div>
         <Field label="Time limit (minutes, blank for none)"><input inputMode="numeric" value={d.timeLimitMin} onChange={(e) => setD({ ...d, timeLimitMin: e.target.value })} className={inputCls} /></Field>
+        <Field label="Multiple-choice time limit (minutes, blank for none)"><input inputMode="numeric" value={d.objectiveMin} onChange={(e) => setD({ ...d, objectiveMin: e.target.value })} className={inputCls} /></Field>
         <Field label="Minimum passing score"><input inputMode="numeric" value={d.passMark} onChange={(e) => setD({ ...d, passMark: e.target.value })} className={inputCls} /></Field>
         <Field label="Opens (Lagos time, optional)"><input type="datetime-local" value={d.opensAt} onChange={(e) => setD({ ...d, opensAt: e.target.value })} className={inputCls} /></Field>
         <Field label="Closes (Lagos time, optional)"><input type="datetime-local" value={d.closesAt} onChange={(e) => setD({ ...d, closesAt: e.target.value })} className={inputCls} /></Field>
@@ -369,6 +371,7 @@ function Builder({ a, reload }: { a: Asm; reload: () => void }) {
               <Sel label="Type" value={i.kind} onChange={(v) => item(n, { kind: v as TItem["kind"] })} options={[["mcq", "Multiple choice"], ["short", "Short answer"], ["written", "Written response or explanation"], ["scenario", "Scenario, case study or problem-solving"], ["practical", "Practical task, portfolio or teaching demonstration"]]} />
               <Sel label="Competency" value={i.competency} onChange={(v) => item(n, { competency: v })} blank="Choose" options={d.rubric.filter((r) => r.key).map((r) => [r.key, r.label || r.key])} />
               <Field label="Points"><input inputMode="numeric" value={i.maxPoints} onChange={(e) => item(n, { maxPoints: Number(e.target.value) || 0 })} className={inputCls} /></Field>
+              {i.kind !== "mcq" && <Field label="Word limit (blank for none)"><input inputMode="numeric" value={i.wordLimit ?? ""} onChange={(e) => item(n, { wordLimit: e.target.value ? Number(e.target.value) || null : null })} className={inputCls} /></Field>}
               <div className="flex items-end justify-end"><button onClick={() => setD({ ...d, items: d.items.filter((_, x) => x !== n) })} className="text-sm font-semibold text-brand-red hover:underline">Remove question</button></div>
               <div className="sm:col-span-4"><Field label="Question"><textarea rows={2} value={i.prompt} onChange={(e) => item(n, { prompt: e.target.value })} className={inputCls} /></Field></div>
               {i.kind === "mcq" && <div className="sm:col-span-2"><Field label="Options (one per line)"><textarea rows={3} value={i.optionsText ?? ""} onChange={(e) => item(n, { optionsText: e.target.value })} className={inputCls} /></Field></div>}

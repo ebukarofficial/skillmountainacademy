@@ -19,7 +19,7 @@ type App = { id: string; ref: string; kind: string; title: string | null; vacanc
 type Profile = { email: string; fullName: string | null; phone: string | null; country: string | null; city: string | null; links: Record<string, string> };
 type Vacancy = { slug: string; title: string; department: string | null; kind: string; employmentType: string; workArrangement: string; location: string | null; experienceLevel: string; summary: string;
   description: string | null; responsibilities: string[]; education: string[]; skillsRequired: string[]; skillsDesirable: string[]; interviewStages: string[]; compensation: string | null; closesAt: string | null;
-  programmes: { programme_slug: string; name_snapshot: string }[]; assessment: { timeLimitMin: number | null; questions: number } | null };
+  programmes: { programme_slug: string; name_snapshot: string }[]; assessment: { timeLimitMin: number | null; objectiveMinutes?: number | null; questions: number } | null };
 
 const input = "mt-1.5 w-full rounded-lg border border-ink/25 bg-white px-3 py-2.5 text-[0.95rem] text-ink outline-none transition focus:border-indigo focus:ring-4 focus:ring-indigo/15";
 const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-display text-[0.95rem] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -99,7 +99,7 @@ function VacancyDetail({ v }: { v: Vacancy }) {
         {!!v.programmes.length && list("Programmes this role teaches", v.programmes.map((p) => p.name_snapshot))}</div>
       <dl className="mt-5 grid gap-3 border-t border-ink/[0.07] pt-4 text-sm sm:grid-cols-3">
         <div><dt className="text-ink/65">Apply by</dt><dd className="font-semibold">{dateOf(v.closesAt) ?? "Open until filled"}</dd></div>
-        <div><dt className="text-ink/65">Assessment</dt><dd className="font-semibold">{v.assessment ? `${v.assessment.questions} questions${v.assessment.timeLimitMin ? `, ${v.assessment.timeLimitMin} minutes` : ""}` : "None"}</dd></div>
+        <div><dt className="text-ink/65">Assessment</dt><dd className="font-semibold">{v.assessment ? `${v.assessment.questions} questions${v.assessment.timeLimitMin ? `, up to ${v.assessment.timeLimitMin} minutes` : ""}${v.assessment.objectiveMinutes ? ` (objective test ${v.assessment.objectiveMinutes} minutes)` : ""}` : "None"}</dd></div>
         {v.compensation && <div><dt className="text-ink/65">Compensation</dt><dd className="font-semibold">{v.compensation}</dd></div>}
       </dl>
     </Panel>
@@ -346,7 +346,7 @@ function SubmitStep({ id, d, onDone }: { id: string; d: Detail; onDone: () => vo
         <div><dt className="text-ink/65">Documents</dt><dd className="font-semibold">{d.documents.length ? d.documents.map((x) => x.name).join(", ") : "None"}</dd></div>
       </dl>
       <div className="mt-5 space-y-2.5 rounded-md border border-ink/[0.08] bg-ink/[0.02] p-4">
-        {CONSENTS.map(([k, l]) => <label key={k} className="flex gap-3 text-[0.95rem] text-ink"><input type="checkbox" checked={!!c[k]} onChange={(e) => setC({ ...c, [k]: e.target.checked })} className="mt-1 h-4 w-4 accent-indigo" />{k === "privacy" ? <span>I have read the <Link href="/privacy/" className="font-semibold text-indigo underline">privacy notice</Link>, including how recruitment data is used and kept.</span> : l}</label>)}
+        {CONSENTS.map(([k, l]) => <label key={k} className="flex gap-3 text-[0.95rem] text-ink"><input type="checkbox" checked={!!c[k]} onChange={(e) => setC({ ...c, [k]: e.target.checked })} className="mt-1 h-4 w-4 accent-indigo" />{k === "privacy" ? <span>I have read the <Link href="/career/privacy/" target="_blank" className="font-semibold text-indigo underline">recruitment privacy notice</Link>, including how my data is used and kept.</span> : l}</label>)}
         <label className="flex gap-3 border-t border-ink/[0.07] pt-2.5 text-sm text-ink/75"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} className="mt-1 h-4 w-4" />Optional: send me news about future vacancies. (Not required to apply.)</label>
       </div>
       <button disabled={!all || busy} onClick={() => run(async () => { await api(`/api/careers/me/applications/${id}/submit`, { method: "POST", body: { consent: c, marketing } }); onDone(); })} className={`${accent} mt-5`}>{busy ? "Submitting…" : "Submit application"}</button>
@@ -406,12 +406,22 @@ function StatusView({ d, reload }: { d: Detail; reload: () => void }) {
   );
 }
 
-type Asm = { state: "none" | "ready" | "unavailable" | "in_progress" | "submitted"; objectives?: string | null; timeLimitMin?: number | null; extraMinutes?: number; questions?: number; deadlineAt?: string | null;
-  items?: { id: string; kind: string; prompt: string; options: string[] | null; maxPoints: number }[]; answers?: Record<string, string> };
+type Asm = { state: "none" | "ready" | "unavailable" | "in_progress" | "submitted"; objectives?: string | null; timeLimitMin?: number | null; objectiveMinutes?: number | null; objectiveQuestions?: number;
+  extraMinutes?: number; questions?: number; deadlineAt?: string | null;
+  objective?: { state: "untimed" | "not_started" | "open" | "closed"; startedAt: string | null; deadlineAt: string | null };
+  items?: { id: string; kind: string; section?: string; prompt: string; options: string[] | null; maxPoints: number; wordLimit?: number | null }[]; answers?: Record<string, string> };
+const SECTIONS: [string, string, string][] = [
+  ["written", "Part A: written questions", "Answer from your own experience of the real work. Keep within each word limit."],
+  ["objective", "Part B: objective test", "Multiple-choice questions with one correct answer each, marked automatically."],
+  ["essay", "Part C: essays", "Teaching and professional practice. Keep within each word limit."],
+];
+const wordsIn = (t: string) => t.split(/\s+/).filter(Boolean).length;
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 function AssessmentPanel({ id, onDone }: { id: string; onDone: () => void }) {
   const [a, setA] = useState<Asm | null>(null);
   const [ans, setAns] = useState<Record<string, string>>({});
   const [left, setLeft] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [saved, setSaved] = useState("");
   const dirty = useRef(false);
   const { busy, msg, run } = useRun();
@@ -425,6 +435,12 @@ function AssessmentPanel({ id, onDone }: { id: string; onDone: () => void }) {
     const tick = () => { const s = Math.max(0, Math.round((Date.parse(a.deadlineAt!) - Date.now()) / 1000)); setLeft(s); if (s === 0) submit(); };
     tick(); const t = setInterval(tick, 1000); return () => clearInterval(t);
   }, [a?.state, a?.deadlineAt, submit]);
+  // The objective test's own countdown; when it ends, the answers are saved and its questions lock (the server enforces it).
+  useEffect(() => {
+    if (a?.objective?.state !== "open") return;
+    const t = setInterval(() => { setNow(Date.now()); if (a.objective?.deadlineAt && Date.now() >= Date.parse(a.objective.deadlineAt)) { clearInterval(t); save().then(load).catch(() => undefined); } }, 1000);
+    return () => clearInterval(t);
+  }, [a?.objective, save, load]);
   if (!a || a.state === "none") return null;
   if (a.state === "submitted") return <Panel title="Role assessment"><p className="text-ink/75">Your assessment has been submitted. Thank you. The recruitment team will review it.</p></Panel>;
   if (a.state === "unavailable") return <Panel title="Role assessment"><p className="text-ink/75">The assessment is not open at the moment. Please check again later.</p></Panel>;
@@ -432,6 +448,7 @@ function AssessmentPanel({ id, onDone }: { id: string; onDone: () => void }) {
     <Panel title="Role assessment" className="border-brand-orange/30">
       {a.objectives && <p className="text-[0.95rem] text-ink/75">{a.objectives}</p>}
       <ul className="mt-3 space-y-1 text-sm text-ink/75"><li>{a.questions} questions designed for this role.</li><li>{a.timeLimitMin ? `${a.timeLimitMin} minutes once you start; your answers are saved as you go and submitted when time runs out.` : "No time limit; your answers are saved as you go."}</li>
+        {!!a.objectiveMinutes && <li>The objective test ({a.objectiveQuestions} multiple-choice questions) has its own {a.objectiveMinutes}-minute timer, which starts only when you open that part.</li>}
         {!!a.extraMinutes && <li>This includes {a.extraMinutes} extra minutes agreed with you as an adjustment.</li>}
         <li>Where a task asks for a practical piece of work, you can also upload it as a work sample or give a link in your answer.</li>
         <li>Answer in your own words. AI-assisted scoring supports the recruitment team; people review every result.</li></ul>
@@ -439,19 +456,54 @@ function AssessmentPanel({ id, onDone }: { id: string; onDone: () => void }) {
       <Note text={msg.text} kind={msg.kind} />
     </Panel>
   );
-  const mm = left === null ? null : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  const mm = left === null ? null : clock(left);
+  const obj = a.objective ?? { state: "untimed" as const, startedAt: null, deadlineAt: null };
+  const objLeft = obj.deadlineAt ? Math.max(0, Math.round((Date.parse(obj.deadlineAt) - now) / 1000)) : null;
+  const objOpen = obj.state === "untimed" || (obj.state === "open" && (objLeft ?? 1) > 0);
+  const items = a.items ?? [];
+  const sectionOf = (q: { kind: string; section?: string }) => q.section ?? (q.kind === "mcq" ? "objective" : "written");
+  const numberOf = new Map(SECTIONS.flatMap(([k]) => items.filter((q) => sectionOf(q) === k)).map((q, i) => [q.id, i + 1]));
+  const one = (q: NonNullable<Asm["items"]>[number]) => {
+    const n = numberOf.get(q.id);
+    const used = wordsIn(ans[q.id] ?? "");
+    return (
+      <li key={q.id} className="rounded-md border border-ink/[0.08] p-4">
+        <p className="font-semibold text-ink">{n}. {q.prompt} <span className="text-sm font-normal text-ink/70">({q.maxPoints} points)</span></p>
+        {q.options ? <div className="mt-3 space-y-2" role="radiogroup">{q.options.map((o) => <label key={o} className="flex gap-2.5 text-[0.95rem]"><input type="radio" name={q.id} disabled={!objOpen} checked={ans[q.id] === o} onChange={() => { dirty.current = true; setAns({ ...ans, [q.id]: o }); }} className="mt-1 accent-indigo" />{o}</label>)}</div>
+          : <>
+            <textarea rows={q.kind === "short" ? 2 : 6} maxLength={8000} value={ans[q.id] ?? ""} onChange={(e) => { dirty.current = true; setAns({ ...ans, [q.id]: e.target.value }); }} onBlur={save} className={input} aria-describedby={`${q.id}-words`} />
+            {q.wordLimit ? <p id={`${q.id}-words`} className={`mt-1 text-xs ${used > q.wordLimit ? "font-semibold text-brand-red" : "text-ink/65"}`}>{used} of {q.wordLimit} words{used > q.wordLimit ? ": only the first " + q.wordLimit + " words are kept" : ""}</p> : null}
+          </>}
+      </li>
+    );
+  };
   return (
     <Panel title="Role assessment">
-      <div className="sticky top-16 z-10 -mx-2 mb-4 flex items-center justify-between rounded-lg border border-ink/[0.07] bg-white/95 px-3 py-2 backdrop-blur">
+      <div className="sticky top-16 z-10 -mx-2 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/[0.07] bg-white/95 px-3 py-2 backdrop-blur">
         <span className="text-sm text-ink/65">{saved || "Answers save automatically"}</span>
-        {mm && <span className={`font-display font-semibold tabular-nums ${left! < 300 ? "text-brand-red" : "text-ink"}`} role="timer" aria-label={`Time left ${mm}`}>{mm}</span>}
+        <span className="flex gap-4">
+          {obj.state === "open" && objLeft !== null && <span className={`font-display text-sm font-semibold tabular-nums ${objLeft < 120 ? "text-brand-red" : "text-ink"}`} role="timer" aria-label={`Objective test time left ${clock(objLeft)}`}>Objective test {clock(objLeft)}</span>}
+          {mm && <span className={`font-display font-semibold tabular-nums ${left! < 300 ? "text-brand-red" : "text-ink"}`} role="timer" aria-label={`Time left ${mm}`}>{mm}</span>}
+        </span>
       </div>
-      <ol className="space-y-6">{(a.items ?? []).map((q, i) => (
-        <li key={q.id} className="rounded-md border border-ink/[0.08] p-4">
-          <p className="font-semibold text-ink">{i + 1}. {q.prompt} <span className="text-sm font-normal text-ink/70">({q.maxPoints} points)</span></p>
-          {q.options ? <div className="mt-3 space-y-2" role="radiogroup">{q.options.map((o) => <label key={o} className="flex gap-2.5 text-[0.95rem]"><input type="radio" name={q.id} checked={ans[q.id] === o} onChange={() => { dirty.current = true; setAns({ ...ans, [q.id]: o }); }} className="mt-1 accent-indigo" />{o}</label>)}</div>
-            : <textarea rows={q.kind === "short" ? 2 : 6} maxLength={8000} value={ans[q.id] ?? ""} onChange={(e) => { dirty.current = true; setAns({ ...ans, [q.id]: e.target.value }); }} onBlur={save} className={input} />}
-        </li>))}</ol>
+      {SECTIONS.map(([key, title, hint]) => {
+        const qs = items.filter((q) => sectionOf(q) === key);
+        if (key === "objective" && obj.state === "not_started") return (
+          <section key={key} className="mb-6 rounded-md border border-brand-orange/40 bg-brand-orange/[0.06] p-4" data-objective="not-started">
+            <h3 className="font-display font-semibold text-ink">{title}</h3>
+            <p className="mt-1 text-sm text-ink/75">{a.objectiveQuestions} multiple-choice questions. You have {a.objectiveMinutes} minutes once you open this part; the timer keeps running if you leave the page. Your other answers are kept.</p>
+            <button disabled={busy} onClick={() => run(async () => { dirty.current = true; await save(); await api(`/api/careers/me/applications/${id}/assessment/objective/start`, { method: "POST" }); await load(); })} className={`${accent} mt-3`}>Start the objective test</button>
+          </section>
+        );
+        if (!qs.length) return null;
+        return (
+          <section key={key} className="mb-6" data-section={key}>
+            <h3 className="font-display font-semibold text-ink">{title}</h3>
+            <p className="mb-3 text-sm text-ink/65">{key === "objective" && obj.state === "closed" ? "The time for this part has ended; your saved answers are kept." : hint}</p>
+            <ol className="space-y-6">{qs.map(one)}</ol>
+          </section>
+        );
+      })}
       <button disabled={busy} onClick={() => confirm("Submit your assessment? You cannot change your answers afterwards.") && submit()} className={`${accent} mt-6`}>{busy ? "Submitting…" : "Submit assessment"}</button>
       <Note text={msg.text} kind={msg.kind} />
     </Panel>
