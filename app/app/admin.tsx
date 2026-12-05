@@ -7,6 +7,7 @@ import { EnrolmentClasses, HolidaysAdmin } from "./teaching-sessions";
 import { OpsSettings } from "./ops-admin";
 import { AppShell, NotificationsPage, type NavItem } from "./shell";
 import { PROGRAMMES } from "@/lib/config";
+import { CohortWork, QuestionBank, SetsList, WeightsSettings } from "./assessments-ui";
 import { statusLabel, type PublicStatus } from "@/lib/admissions";
 import { api, Badge, Btn, Card, Empty, Field, inputCls, Msg, naira, PageTitle, Stat, useAction, useLoad, useNow, useTab, when } from "./ui";
 import { MaterialsManager } from "./shared";
@@ -54,6 +55,21 @@ function Attendance() {
 }
 
 // Coursework across the Academy: assignments, quizzes and assessments with their status and marks.
+// Prompt 12: group work, exams, the question bank, resits and weights for academic administrators.
+function GroupAssessments() {
+  const progs = PROGRAMMES.map((p) => ({ slug: p.slug, name: p.name }));
+  const en = useLoad<{ enrolments: { student_id: string; student_name: string; programme_slug: string; status: string }[] }>("/api/app/admin/enrolments?status=active&limit=500");
+  const [key, setKey] = useState(0);
+  const students = (en.data?.enrolments ?? []).map((e) => ({ id: e.student_id, name: e.student_name, programme: e.programme_slug }));
+  return (
+    <div className="space-y-6">
+      <WeightsSettings />
+      <div className="grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><CohortWork programmes={progs} students={students} onCreated={() => setKey((n) => n + 1)} /><SetsList admin reloadKey={key} /></div>
+      <QuestionBank programmes={progs} />
+    </div>
+  );
+}
+
 function Assessments() {
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
@@ -574,7 +590,7 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
       {tab === "records" && <Academics />}
       {tab === "allocation" && <div className="space-y-6"><Enrolments /><CapacityReport /></div>}
       {tab === "attendance" && <div className="space-y-6"><Attendance /><HolidaysAdmin /></div>}
-      {tab === "assessments" && <Assessments />}
+      {tab === "assessments" && <div className="space-y-6"><GroupAssessments /><Assessments /></div>}
       {tab === "materials" && <Materials />}
       {tab === "content" && <WebsiteContent go={setTab} access={access} />}
       {tab === "reports" && <Reports />}

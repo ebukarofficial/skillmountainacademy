@@ -14,14 +14,18 @@ import { api, Avatar, Badge, Bar, Btn, Card, Empty, inputCls, Msg, naira, PageTi
 import { AppShell, Icon, NotificationsPage, targetOf, useNotifications, type NavItem, type Note } from "./shell";
 import { AcademicCalendar, UpcomingList, type CalEvent } from "./calendar";
 import { firstName, ProgressRing, StatCard, StatGrid, WelcomeHero } from "./dash";
+import { Countdown, GradeSummary, StudentExams } from "./assessments-ui";
 
 type Session = { id: string; programmeName: string; startsAt: string; endsAt: string; lagosTime: string; durationMin: number; status: string; meetUrl: string | null; meetStatus: string; joinOpen: boolean; instructor: { fullName: string } | null };
 type PaymentStanding = { state: "ok" | "due" | "overdue" | "banner" | "paused"; daysLate: number; pauseFrom: number;
   part: { orderReference: string; seq: number; amountNaira: number; due: string; method: string; payUrl: string | null } | null };
 type Overview = { payment?: PaymentStanding; enrolments: { id: string; programme: string; programmeName: string; status: string; startedAt: string; instructor: { id: string; fullName: string; email: string; bio: string | null; photo: string | null; specialization: string | null; verified?: boolean; headline?: string | null } | null; timetable: { day: string; startTime: string; durationMin: number } | null }[]; nextSession: Session | null };
-type Assignment = { id: string; title: string; description: string | null; dueAt: string; dueText: string; programme?: string; status: string; maxScore: number; submission: { text: string | null; fileName: string | null } | null; grade: { score: number; feedback: string | null } | null };
+type Assignment = { id: string; title: string; description: string | null; dueAt: string; dueText: string; programme?: string; status: string; maxScore: number; submission: { text: string | null; fileName: string | null } | null; grade: { score: number; feedback: string | null } | null; categoryLabel?: string | null; opensText?: string | null };
 type Quiz = { id: string; kind: string; title: string; instructions: string | null; durationMin: number | null; dueAt: string; dueText: string; programme?: string; status: string; score: number | null; maxScore: number; feedback: string | null;
-  questions: { n?: number; type: string; prompt: string; options?: string[]; points: number; answer?: number }[]; answers: (number | string | null)[] | null };
+  questions: { n?: number; type: string; prompt: string; options?: string[]; points: number; answer?: number | boolean; accepted?: string[] }[]; answers: (number | string | boolean | null)[] | null;
+  // Prompt 12: work issued to a whole group (exams and tests)
+  categoryLabel?: string | null; opensText?: string | null; questionCount?: number; deadlineAt?: string | null; resitOf?: string | null;
+  marks?: { n: number; points: number | null; max: number; feedback?: string | null }[] | null };
 
 const left = (ms: number) => {
   const m = Math.round(ms / 60_000);
@@ -78,13 +82,14 @@ function AssignmentItem({ a, reload }: { a: Assignment; reload: () => void }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(a.submission?.text ?? "");
   const { busy, msg, run } = useAction();
-  const locked = a.status === "graded";
+  const locked = a.status === "graded" || a.status === "scheduled";
   return (
     <li className="rounded-md border border-ink/10 bg-white p-4">
       <button className="flex w-full items-start justify-between gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span><b className="text-[0.95rem]">{a.title}</b><span className="block text-sm text-ink/70">Due {a.dueText}</span></span><Badge s={a.status} />
+        <span><b className="text-[0.95rem]">{a.title}</b><span className="block text-sm text-ink/70">{a.categoryLabel ? `${a.categoryLabel} · ` : ""}{a.status === "scheduled" && a.opensText ? `Opens ${a.opensText} · ` : ""}Due {a.dueText}</span></span><Badge s={a.status} />
       </button>
       {open && <div className="mt-2 space-y-2 text-sm">
+        {a.status === "scheduled" && <p className="rounded-md bg-ink/[0.03] p-3">The brief appears here when this opens{a.opensText ? ` (${a.opensText})` : ""}.</p>}
         {a.description && <p className="whitespace-pre-wrap text-ink/80">{a.description}</p>}
         {a.grade && <p className="rounded-md bg-ink/[0.03] p-3"><b>Score: {a.grade.score}/{a.maxScore}</b>{a.grade.feedback ? ` · ${a.grade.feedback}` : ""}</p>}
         {!locked && <>
@@ -104,30 +109,48 @@ function AssignmentItem({ a, reload }: { a: Assignment; reload: () => void }) {
 
 function QuizItem({ q, reload }: { q: Quiz; reload: () => void }) {
   const [open, setOpen] = useState(false);
-  const [answers, setAnswers] = useState<(number | string | null)[]>([]);
+  const [answers, setAnswers] = useState<(number | string | boolean | null)[]>([]);
   const { busy, msg, run } = useAction();
   const taking = q.status === "in_progress";
+  const put = (i: number, v: number | string | boolean) => { const a = [...answers]; a[i] = v; setAnswers(a); };
+  const submit = () => run(() => api(`/api/app/student/quizzes/${q.id}/submit`, { method: "POST", body: { answers } }), "Submitted.", reload);
+  const shown = (qq: Quiz["questions"][number], a: unknown) => a === null || a === undefined || a === "" ? "no answer" : qq.type === "mcq" ? qq.options?.[Number(a)] ?? String(a) : qq.type === "tf" ? (a ? "True" : "False") : String(a);
   return (
     <li className="rounded-md border border-ink/10 bg-white p-4">
       <button className="flex w-full items-start justify-between gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span><b className="text-[0.95rem]">{q.title}</b><span className="block text-sm text-ink/70">{q.kind} · due {q.dueText}{q.durationMin ? ` · ${q.durationMin} min` : ""}</span></span><Badge s={q.status} />
+        <span><b className="text-[0.95rem]">{q.title}</b><span className="block text-sm text-ink/70">{q.categoryLabel ?? q.kind}{q.opensText && q.status === "scheduled" ? ` · opens ${q.opensText}` : ""} · {q.categoryLabel ? "closes" : "due"} {q.dueText}{q.durationMin ? ` · ${q.durationMin} min` : ""}</span></span><Badge s={q.status} />
       </button>
       {open && <div className="mt-2 space-y-3 text-sm">
         {q.instructions && <p className="text-ink/80">{q.instructions}</p>}
+        {q.status === "scheduled" && <p className="rounded-md bg-ink/[0.03] p-3">This opens {q.opensText}. {q.questionCount ? `${q.questionCount} questions. ` : ""}{q.durationMin ? `You will have ${q.durationMin} minutes once you start, and one attempt.` : "One attempt."}</p>}
         {q.status === "graded" && <p className="rounded-md bg-ink/[0.03] p-3"><b>Score: {q.score}/{q.maxScore}</b>{q.feedback ? ` · ${q.feedback}` : ""}</p>}
-        {q.status === "open" && <Btn small disabled={busy} onClick={() => run(() => api(`/api/app/student/quizzes/${q.id}/start`, { method: "POST" }), "", reload)}>Start{q.durationMin ? ` (${q.durationMin} min timer)` : ""}</Btn>}
-        {taking && <form onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/app/student/quizzes/${q.id}/submit`, { method: "POST", body: { answers } }), "Submitted.", reload); }} className="space-y-3">
+        {q.status === "open" && <>{q.categoryLabel && <p>{q.questionCount ? `${q.questionCount} questions. ` : ""}{q.durationMin ? `The ${q.durationMin}-minute timer starts when you press Start. ` : ""}One attempt: answers are submitted once.</p>}
+          <Btn small disabled={busy} onClick={() => run(() => api(`/api/app/student/quizzes/${q.id}/start`, { method: "POST" }), "", reload)}>Start{q.durationMin ? ` (${q.durationMin} min timer)` : ""}</Btn></>}
+        {taking && <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-3">
+          {q.deadlineAt && <p className="sticky top-0 z-10 rounded-md bg-white/95 py-1">{/* submits what is answered when time runs out */}<Countdown until={q.deadlineAt} onEnd={() => { if (!busy) submit(); }} /></p>}
           {q.questions.map((qq, i) => (
             <fieldset key={i} className="rounded-md border border-ink/10 p-3">
               <legend className="font-semibold">{i + 1}. {qq.prompt} <span className="text-xs text-ink/65">({qq.points} pt)</span></legend>
               {qq.type === "mcq" ? qq.options!.map((o, k) => (
-                <label key={k} className="mt-1 flex items-center gap-2"><input type="radio" name={`q${i}`} onChange={() => { const a = [...answers]; a[i] = k; setAnswers(a); }} className="accent-indigo" />{o}</label>
-              )) : <textarea rows={3} className={inputCls} aria-label={`Answer ${i + 1}`} onChange={(e) => { const a = [...answers]; a[i] = e.target.value; setAnswers(a); }} />}
+                <label key={k} className="mt-1 flex items-center gap-2"><input type="radio" name={`q${i}`} onChange={() => put(i, k)} className="accent-indigo" />{o}</label>
+              )) : qq.type === "tf" ? [true, false].map((v) => (
+                <label key={String(v)} className="mt-1 flex items-center gap-2"><input type="radio" name={`q${i}`} onChange={() => put(i, v)} className="accent-indigo" />{v ? "True" : "False"}</label>
+              )) : qq.type === "short" ? <input className={inputCls} maxLength={500} aria-label={`Answer ${i + 1}`} onChange={(e) => put(i, e.target.value)} />
+                : <textarea rows={3} className={inputCls} aria-label={`Answer ${i + 1}`} onChange={(e) => put(i, e.target.value)} />}
             </fieldset>
           ))}
           <Btn type="submit" disabled={busy}>Submit answers</Btn>
         </form>}
-        {q.status === "graded" && q.questions.map((qq, i) => qq.type === "mcq" && <p key={i} className="text-sm">{i + 1}. {qq.prompt}: correct answer <b>{qq.options![qq.answer!]}</b>{q.answers?.[i] !== qq.answer ? " (yours was different)" : " ✓"}</p>)}
+        {q.status === "graded" && q.questions.map((qq, i) => {
+          const m = q.marks?.[i];
+          return <div key={i} className="text-sm" data-marked-question>
+            <p>{i + 1}. {qq.prompt}: your answer <b>{shown(qq, q.answers?.[i])}</b>{m && m.points !== null ? ` · ${m.points}/${m.max}` : ""}</p>
+            {qq.type === "mcq" && <p className="text-ink/70">Correct answer: {qq.options![qq.answer as number]}</p>}
+            {qq.type === "tf" && <p className="text-ink/70">Correct answer: {qq.answer ? "True" : "False"}</p>}
+            {qq.type === "short" && !!qq.accepted?.length && <p className="text-ink/70">Accepted: {qq.accepted.join(" / ")}</p>}
+            {m?.feedback && <p className="text-ink/80">Feedback: {m.feedback}</p>}
+          </div>;
+        })}
         <Msg text={msg.text} kind={msg.kind} />
       </div>}
     </li>
@@ -330,6 +353,7 @@ export function StudentDashboard({ me }: { me: Me }) {
           <div className="space-y-6">
             {myProgramme}
             {e0 && <AssistantCallout onOpen={() => goTab("assistant")} />}
+            <StudentExams compact />
             <Card title="Upcoming events" action={<button onClick={() => goTab("calendar")} className="text-sm font-semibold text-indigo hover:underline">Calendar</button>}>
               <UpcomingList events={events} now={now} limit={5} empty="There are no upcoming events." />
             </Card>
@@ -395,9 +419,10 @@ export function StudentDashboard({ me }: { me: Me }) {
       </>}
 
       {tab === "assessments" && <>
-        <PageTitle title="Assessments" sub="Quizzes, tests and assessments. Timed ones start their timer when you press Start." />
+        <PageTitle title="Assessments" sub="Quizzes, tests and exams. Timed ones start their timer when you press Start; you have one attempt." />
+        <div className="mb-6 grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><StudentExams /><GradeSummary studentId={me.id} /></div>
         <div className="grid gap-6 [&>*]:min-w-0 lg:grid-cols-2">
-          <Card title={`Open (${todoQ.length})`}><ul className="space-y-3">{todoQ.map((q) => <QuizItem key={q.id} q={q} reload={quizzes.reload} />)}</ul>{quizzes.data && !todoQ.length && <Empty>No quizzes or assessments open.</Empty>}</Card>
+          <Card title={`Open (${todoQ.length})`}><ul className="space-y-3">{[...todoQ, ...allQuizzes.filter((q) => q.status === "scheduled")].map((q) => <QuizItem key={q.id} q={q} reload={quizzes.reload} />)}</ul>{quizzes.data && !todoQ.length && !allQuizzes.some((q) => q.status === "scheduled") && <Empty>No quizzes or assessments open.</Empty>}</Card>
           <Card title="Results">
             <ul className="space-y-3">{allQuizzes.filter((q) => q.status === "graded" || q.status === "submitted").map((q) => <QuizItem key={q.id} q={q} reload={quizzes.reload} />)}</ul>
             {quizzes.data && !allQuizzes.some((q) => q.status === "graded" || q.status === "submitted") && <Empty>Your results appear here once marked.</Empty>}

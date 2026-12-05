@@ -15,6 +15,7 @@ import { SignOutEverywhere } from "./sessions-card";
 import { AttendancePanel, ClassSessions, MeetSettings, StudentCards } from "./instructor-records";
 import { EmailStudents } from "./teaching-sessions";
 import { StaffWeekly } from "./weekly";
+import { CohortWork, InstructorExams, QuestionBank, QuizMarker, SetsList } from "./assessments-ui";
 
 export type S = { id: string; programmeName: string; startsAt: string; endsAt: string; lagosTime: string; durationMin: number; status: string; meetUrl: string | null; meetNotifiedAt: string | null; needsOutcome: boolean; student: { id: string; fullName: string; photo: string | null } };
 type Student = { enrolmentId: string; programme: string; programmeName: string; status: string; student: { id: string; fullName: string; email: string; studentNo: string | null; photo: string | null } };
@@ -106,7 +107,7 @@ function SetWork({ students, kinds = ["assignment", "quiz", "assessment"] }: { s
 
 function Marking({ only }: { only?: "assignments" | "quizzes" }) {
   const a = useLoad<{ assignments: { id: string; title: string; studentName: string; status: string; maxScore: number; submission: { text: string | null; fileName: string | null; file: string | null } | null }[] }>("/api/app/instructor/assignments");
-  const q = useLoad<{ quizzes: { id: string; title: string; kind: string; studentName: string; status: string; maxScore: number; questions: { prompt: string; type: string }[]; answers: (string | number | null)[] | null }[] }>("/api/app/instructor/quizzes");
+  const q = useLoad<{ quizzes: { id: string; title: string; kind: string; studentName: string; status: string; maxScore: number; questions: { prompt: string; type: string; points: number }[]; answers: (string | number | boolean | null)[] | null; marks?: { n: number; points: number | null; max: number; auto: boolean; feedback?: string | null }[] | null; categoryLabel?: string | null }[] }>("/api/app/instructor/quizzes");
   const { busy, msg, run } = useAction();
   const toMark = only === "quizzes" ? [] : (a.data?.assignments ?? []).filter((x) => x.status === "submitted" || x.status === "submitted_late");
   const qToMark = only === "assignments" ? [] : (q.data?.quizzes ?? []).filter((x) => x.status === "submitted");
@@ -132,13 +133,9 @@ function Marking({ only }: { only?: "assignments" | "quizzes" }) {
         ))}
         {qToMark.map((x) => (
           <li key={x.id} className="rounded-md border border-ink/10 p-4 text-[0.95rem]">
-            <b>{x.title}</b> ({x.kind}) · {x.studentName}
-            {x.questions.map((qq, i) => <p key={i} className="mt-1"><span className="text-ink/70">{i + 1}. {qq.prompt}</span><br />{String(x.answers?.[i] ?? "(no answer)")}</p>)}
-            <form className="mt-2 flex flex-wrap gap-2" onSubmit={grade(`/api/app/instructor/quizzes/${x.id}/grade`, x.maxScore, q.reload)}>
-              <input name="score" type="number" min={0} max={x.maxScore} required aria-label="Score" placeholder={`/ ${x.maxScore}`} className="w-24 rounded-lg border border-ink/25 px-3 py-2" />
-              <input name="feedback" aria-label="Feedback" placeholder="Feedback" className="min-w-40 flex-1 rounded-lg border border-ink/25 px-3 py-2" />
-              <Btn small type="submit" disabled={busy}>Save mark</Btn>
-            </form>
+            <b>{x.title}</b> ({x.categoryLabel ?? x.kind}) · {x.studentName}
+            {/* Prompt 12: a mark per question with optional feedback; objective answers arrive already marked. */}
+            <QuizMarker quiz={x} onDone={q.reload} />
           </li>
         ))}
       </ul>
@@ -206,6 +203,7 @@ function Workspace({ me }: { me: Me }) {
   const notes = useNotifications();
   const rec = useRecruitmentAccess();
   const [pick, setPick] = useState<string | null>(null);
+  const [setsKey, setSetsKey] = useState(0);
   const detail = useLoad<{ student: { fullName: string; email: string; phone: string | null; studentNo: string | null; bio: string | null }; progress: Progress[] }>(pick ? `/api/app/instructor/students/${pick}` : null);
   const students = st.data?.students ?? [];
   const groups = students.reduce<Record<string, Student[]>>((m, s) => { (m[s.programme] ??= []).push(s); return m; }, {});
@@ -274,6 +272,7 @@ function Workspace({ me }: { me: Me }) {
             <Card title="Upcoming classes" action={<button onClick={() => go("calendar")} className="text-sm font-semibold text-indigo hover:underline">Calendar</button>}>
               {upcoming.length ? <ul className="space-y-2.5">{upcoming.map((x) => <li key={x.id} className="text-[0.95rem]"><b className="font-semibold">{x.student.fullName}</b><span className="block text-sm text-ink/70">{x.lagosTime} · {x.programmeName}{x.meetUrl ? "" : " · Meet link needed"}</span></li>)}</ul> : <Empty>No further classes this week.</Empty>}
             </Card>
+            <InstructorExams />
             <Card title="New student messages" action={<button onClick={() => go("messages")} className="text-sm font-semibold text-indigo hover:underline">Messages</button>}>
               {(msgs.data?.contacts ?? []).filter((c) => c.unread).length ? <ul className="space-y-2.5">{msgs.data!.contacts.filter((c) => c.unread).map((c) => <li key={c.id}><b className="font-semibold">{c.fullName}</b> <span className="text-sm text-ink/70">({c.unread} new)</span>{c.lastMessage && <span className="block truncate text-sm text-ink/75">{c.lastMessage}</span>}</li>)}</ul> : <Empty>No unread messages.</Empty>}
             </Card>
@@ -326,9 +325,11 @@ function Workspace({ me }: { me: Me }) {
       </>}
 
       {tab === "assessments" && <>
-        <PageTitle title="Assessments" sub="Quizzes and assessments, including timed and written ones." />
-        <div className="grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><Marking only="quizzes" /><SetWork students={students} kinds={["quiz", "assessment"]} /></div>
-        <div className="mt-6"><Card title="All quizzes and assessments set">{workTable(qz.data?.quizzes ?? [], (w) => w.kind ?? "quiz")}</Card></div>
+        <PageTitle title="Assessments" sub="Weekly tests, assignments, monthly and final exams for a whole group; quizzes and assessments for one student; the question bank." />
+        <div className="grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><InstructorExams /><Marking only="quizzes" /></div>
+        <div className="mt-6 grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><CohortWork programmes={programmes} students={students.filter((s) => s.status === "active").map((s) => ({ id: s.student.id, name: s.student.fullName, programme: s.programme }))} onCreated={() => { setSetsKey((n) => n + 1); qz.reload(); }} /><SetsList reloadKey={setsKey} /></div>
+        <div className="mt-6"><QuestionBank programmes={programmes} /></div>
+        <div className="mt-6 grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><SetWork students={students} kinds={["quiz", "assessment"]} /><Card title="All quizzes and assessments set">{workTable(qz.data?.quizzes ?? [], (w) => w.kind ?? "quiz")}</Card></div>
       </>}
 
       {tab === "attendance" && <>
