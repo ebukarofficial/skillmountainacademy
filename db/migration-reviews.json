@@ -64,5 +64,14 @@
     "reviewedBy": "Claude (Prompt 06 engineering review, 4 Dec 2026)",
     "reviewedAt": "2026-12-04",
     "summary": "Adds a nullable was_kobo column to programme_drafts. The UPDATE only fills that new column on existing drafts (WHERE was_kobo IS NULL) with the live crossed-out price when the draft's local tuition equals the live tuition, which is what the previous publish rule would have kept. No live programme, price, order or payment row is changed; drafts are never public."
+  },
+  "0024_instructor_vacancies.sql": {
+    "sha256": "721525045a3654f22922073eb89ebefd7a3a8fde6fcc4e3dfa3b3a90c5a5c34d",
+    "reviewedBy": "Claude (careers go-live engineering review, 5 Dec 2026)",
+    "reviewedAt": "2026-12-05",
+    "summary": "Inserts the 21 instructor vacancies (published, closing 31 Jan 2027), their version 1 active assessments, items and rubrics, one audit_log row recording the Owner's approval, and sets recruitment_policy.emailEnabled = true. Every INSERT adds only missing rows (stable ids, slugs and seed keys; ON CONFLICT DO NOTHING); every UPDATE touches only vacancies with the same address that are draft or paused, or rows missing a value. Re-running it changes nothing. No order, payment, student or staff row is touched.",
+    "ownerApprovalRequired": true,
+    "ownerApproved": true,
+    "ownerDecision": "Owner decision of 5 Dec 2026 (Ebuka Pascal Solomon): publish all 21 instructor vacancies now with complete assessments; part-time contract, remote, deadline 31 January 2027, 2 positions each, 20-minute objective test; applicant emails and the recruitment inbox on."
   }
 }
