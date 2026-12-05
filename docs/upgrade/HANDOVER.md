@@ -3,7 +3,8 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**5 Dec 2026 (latest):** Careers go-live: section "Careers go-live" at the end; owner steps in OWNER-CHECKLIST section X. Migrations `0023_recruitment_live.sql` and `0024_instructor_vacancies.sql`. The refunds work (Prompt 10) is held back for a later release and its migration will be renumbered **0025**.
+**5 Dec 2026 (latest):** PROMPT 11 teaching sessions, plus an urgent **recruitment schema repair** for production: section "Prompt 11" at the end; owner steps in OWNER-CHECKLIST section Y. Migrations `0025_teaching_sessions.sql` and `0026_recruitment_schema_repair.sql`; the Owner's hand-made `0023_zz_vacancy_columns.sql` is now in the repo; `0019_recruitment.sql` is back to the version production applied. Refunds (Prompt 10) are still held back; their migration is now **0027**.
+**5 Dec 2026:** Careers go-live: section "Careers go-live" at the end; owner steps in OWNER-CHECKLIST section X. Migrations `0023_recruitment_live.sql` and `0024_instructor_vacancies.sql`. The refunds work (Prompt 10) is held back for a later release and its migration will be renumbered **0025**.
 **4 Dec 2026 (latest):** PROMPT 09 admissions and payments: section "Prompt 09" at the end; owner steps in OWNER-CHECKLIST section W. Migration `0022_payment_operations.sql`. (Recruitment v2 is paused after its Stage A report: `docs/recruitment-v2/STAGE-A-REPORT.md`, waiting for your decisions. Its migration will now be **0023 or later**, not 0022 as the report says.)
 **4 Dec 2026:** PROMPT 08 public content: section "Prompt 08" at the end; owner steps in OWNER-CHECKLIST section V.
 **4 Dec 2026:** PROMPT 07 design consistency: section "Prompt 07" at the end; full change list in `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`; owner steps in OWNER-CHECKLIST section U.
@@ -966,3 +967,77 @@ Restored: `.dev.vars.example` and `.env.example` (left out of earlier ZIPs by mi
 - Deleting or anonymising applicant records after 12 months is a manual Owner procedure (Admin > Recruitment), not automatic.
 - You said you changed files in the deployed version. This build starts from the Prompt 09 code, not from your ZIP: re-apply any of your own edits you still want, then run the tests.
 - Refunds (Prompt 10): later release, migration renumbered to 0025.
+
+
+## Prompt 11: teaching sessions (5 Dec 2026)
+
+Built on the careers go-live code (it includes migrations 0023 and 0024). Owner steps: OWNER-CHECKLIST section Y.
+
+### Decision: Google Meet
+
+The default was taken: **keep pasted links** (no Google Calendar API, no service account, no new secret). If you later want Meet rooms created automatically, that needs a Google Workspace account, a service account with domain-wide delegation for the Calendar API, and its key stored as a Wrangler secret; tell me and I will build it as a separate change.
+
+### What was already there (not rebuilt)
+
+- Meet links are validated (`https://meet.google.com/abc-defg-hij` only); an instructor can paste a link per class (student emailed; replacing re-notifies).
+- An instructor's own Meet room (Profile > Google Meet settings) could be applied to existing classes.
+- The 24-hour "Add the Meet link" warning email to the instructor (5-minute cron), and reminders that say "pending" rather than inventing a link.
+- Admin: move one class (student emailed), set or change the weekly time (student and instructor emailed), change instructor (student emailed). Instructor: cancel a class (student emailed).
+- A one-line attendance note per class (`class_sessions.notes`), visible to staff only.
+
+### What changed
+
+1. **Meet (keep links).** The instructor's own room now **fills every class automatically**: classes created from the timetable (daily run and when a weekly time is set), extra classes, moved classes, and classes handed over by a change of instructor (they take the new instructor's room, or none). "Save link" in Google Meet settings now also fills scheduled classes without a link; "Apply to all scheduled classes" is unchanged; a cleared field removes the room (classes keep their links). The 24-hour warning now only fires for classes that really have no link.
+2. **Session notes.** New table `session_notes`, one row per class:
+   - Instructor, on the Class Sessions teaching screen: "Session notes" (private notes, a summary for the student, "Share the summary with the student") once the class has started; and "Notes on earlier classes" for that student (including notes by a previous instructor, for continuity).
+   - Student, under Calendar: "Class summaries from your instructor": read-only, only summaries that are shared. Private notes never reach the student. The student is emailed the first time a summary is shared.
+   - API: `GET|PUT /api/app/instructor/sessions/:id/notes`, `GET /api/app/instructor/notes`, `GET /api/app/instructor/students/:id/notes`, `GET /api/app/student/session-summaries`. Own classes only; rate limited (120 saves an hour); audited (`session.notes`).
+3. **Instructor email.** Messages tab > "Email your students": one student, or all current students (active or paused enrolments). Sent from the platform address through Resend's batch endpoint (one request for up to 100 emails, so it stays inside the Free plan), one email per student (nobody sees other addresses); replies go to the Academy and the email asks the student to reply in Messages. Every email is written to the student's contact history (visible in Admin > Students > Monitoring) with sent/failed, an in-app copy, and the audit log (`instructor.email`). Limits: 5 sends an hour and 20 a day per instructor. API: `GET|POST /api/app/instructor/email`.
+4. **Timetable changes; every change emails the student.**
+   - New: an extra class added by an admin now emails the student and instructor (it did not before).
+   - New: admin **Cancel** of one class with a reason (`POST /api/app/admin/sessions/:id/cancel`); student and instructor emailed.
+   - New: **Academy holidays** (Admin > Attendance > Academy holidays; `GET|POST /api/app/admin/holidays`, `DELETE /api/app/admin/holidays/:date`). Adding a date cancels that day's classes (Lagos date), emails each affected student and instructor once (one email per person listing their classes), and the daily run never creates a class on it. Removing a future holiday restores those classes and tells the people. The weekly timetables are never changed.
+   - Fixed: an enrolment set to paused, completed or withdrawn kept its next two weeks of classes, and their reminders still went out. Now those future classes are cancelled (student and instructor emailed); when it is active again the same classes come back (plus the next 14 days) and both are emailed. Classes cancelled by a person stay cancelled.
+   - Admin > Allocation > Manage now lists an enrolment's upcoming classes with **Move** and **Cancel**, and **Add extra class** (the API existed; there was no screen).
+   - Moved classes keep their Meet link.
+   - Bulk notices (holidays, enrolment changes) use one batch request to Resend and one database statement for the in-app notices, whatever the number of people.
+
+### Database
+
+`migrations/0025_teaching_sessions.sql` (additive): tables `session_notes` (deleted with its class, which only happens to future classes when a weekly time changes; notes need the class to have started) and `academy_holidays`; columns `class_sessions.auto_cancel` ("holiday" or "enrolment") and `class_sessions.holiday_date`. No data changes, so no owner review entry is needed. Expected schema, backup classification (academic), anonymise rules and rollback compatibility updated.
+
+### Files touched
+
+New: `migrations/0025_teaching_sessions.sql`, `src/server/lms/routes/sessions-p11.ts`, `app/app/teaching-sessions.tsx`, `tests/teaching-sessions.test.ts` (7 tests).
+Changed: `src/server/lms/routes/teaching.ts` (generation skips holidays, Meet room on new/extra/moved classes, admin cancel, enrolment status), `src/server/lms/data/teaching.ts`, `src/server/lms/notify.ts` (`notifyMany`), `src/server/email.ts` (`deliverBatch`), `src/server/lms/permissions.ts` (new admin routes: academic area), `src/server/lms/index.ts`, `lib/notify-rules.ts` (extra/restored classes are urgent), `app/app/admin.tsx`, `app/app/instructor.tsx`, `app/app/instructor-records.tsx`, `app/app/student.tsx`, `src/server/schema-version.ts`, `db/schema.expected.json`, `scripts/db/rollback.mts`, `scripts/db/classification.mts`, `scripts/db/anonymise.mts`, `docs/lms/API.md`; tests updated for the new migration (db-gate, db-preflight, db-recovery, stage3b-gates, stage3c, stageB, stageD, stageD1, stageE4, recruitment, career-golive).
+
+### Recruitment schema repair (found while checking the Owner's 0023_zz note)
+
+**What happened.** Production applied the first `0019_recruitment.sql` on 3 Dec 2026 (the version in the Owner's `sma-site-recruitment-BG.zip`). On 4 Dec the file was revised in place (the second recruitment brief), on the belief that it had not reached production. D1 records migrations by name and never re-runs one, so production kept the first version. Every later release assumed the revised one. On 5 Dec the Owner added `0023_zz_vacancy_columns.sql` by hand because 0024 writes `vacancies.category`.
+
+**What was lost** (all from the 0019 revision; nothing else differs: migrations 0001 to 0018 are byte-identical to the Owner's copy):
+- vacancies: `category`, `duplicated_from` (restored by the Owner's 0023_zz), status `archived`;
+- applications: `years_experience`, `certifications`, `employment_history`, `competencies`, `source`, `extra_minutes`, statuses `offer_prepared`, `offer_declined`, `info_requested`;
+- application_programmes: `methodology`, `outcomes`, `preferred_arrangement`; application_documents: `interview_id`;
+- assessment_attempts: `score_tries`; review_requests: `kind` (review or appeal); interviews: `questions_json`;
+- recruitment_outbox: status `held`;
+- table `recruitment_rankings` (append-only ranking history) with its index and two triggers.
+
+**Effect on the live site.** Creating an application writes `years_experience` and `extra_minutes`, so starting an application on /career/ fails; archive, duplicate, the new stages, extra time, interview questions and documents, appeals, AI retries, held emails and ranking history fail too.
+
+**The fix.**
+- `migrations/0019_recruitment.sql` is restored to exactly the version production applied, so the repo replays production's history. This is the one exception to "never edit an old migration": it undoes an earlier in-place edit.
+- `migrations/0023_zz_vacancy_columns.sql`: the Owner's two columns, under the name production recorded. Its wording does not matter after 0026 (vacancies is rebuilt). The migration-file check allows exactly this shared number (`HISTORIC_SHARED_NUMBERS` in `scripts/db/preflight.mts`).
+- `migrations/0026_recruitment_schema_repair.sql` adds everything else. Three tables are rebuilt to widen their status lists: copy to a holding table, drop, recreate under the same name, copy back with the same ids, drop the holding table. Foreign keys stay on, with `PRAGMA defer_foreign_keys` (as Cloudflare documents for D1); the file commits only if every reference resolves. No table is renamed (a rename would rewrite other tables' references), and no value is changed.
+- Checked:
+  - The schema produced by the repaired chain equals, object by object (columns, constraints, foreign keys, indexes and triggers), the schema of the revised 0019 chain.
+  - `tests/recruitment-schema-repair.test.ts` builds a production-shaped database with records in every recruitment table and applies 0026, through the test D1 and through `wrangler d1 migrations apply`. Every row and value is kept, `PRAGMA foreign_key_check` is empty, the new statuses and columns work, the old constraints and append-only triggers still hold, and the result equals `db/schema.expected.json`.
+- Owner review entry in `db/migration-reviews.json` (destructive statements acknowledged; **ownerApproved false until the Owner approves**, OWNER-CHECKLIST Y1 step 3).
+- A database that ran the revised 0019 (local or staging) must be recreated rather than migrated.
+
+Files for the repair: `migrations/0019_recruitment.sql` (restored), `migrations/0023_zz_vacancy_columns.sql`, `migrations/0026_recruitment_schema_repair.sql`, `scripts/db/preflight.mts`, `scripts/db/rollback.mts`, `db/migration-reviews.json`, `db/schema.expected.json`, `src/server/schema-version.ts` (expects 0026), `tests/recruitment-schema-repair.test.ts` (2 tests); migration lists updated in db-gate, db-preflight, db-recovery, stage3b-gates, stage3c, stageB, stageD, stageD1, stageE4, recruitment and career-golive tests.
+
+### Not done / for later
+
+- Google Calendar integration (see the decision above).
+- An admin view of session notes was not asked for and is not built; admins see the attendance note as before.

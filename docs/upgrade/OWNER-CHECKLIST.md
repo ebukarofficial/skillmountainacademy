@@ -1044,3 +1044,82 @@ The deploy gate refuses if the database is not at 0024 or any value above is wro
 - Each application uses about 10 Workers AI calls; the daily cap of 150 calls scores about 15 applications a day inside the free allowance. Busier days wait until the next day. Change the cap in Admin → Recruitment → Access and settings (do not go above about 500 without asking me).
 - Vacancies close automatically at 23:59 Lagos time on 31 January 2027. To change an advert, pause it, edit, publish. To change an assessment, create a new version: it applies to new applications only.
 - Ask your lawyer to review `/career/privacy/`. Anonymising applicants after 12 months is a manual task for you (X5 shows how).
+
+
+## Y. Prompt 11: teaching sessions + recruitment schema repair (5 Dec 2026)
+
+**Urgent part first.** Production ran the first version of `0019_recruitment.sql` (3 Dec), not the revised one (4 Dec): D1 never re-runs a migration whose name it has recorded. Your hand-made `0023_zz_vacancy_columns.sql` restored two columns; the rest is restored by `0026_recruitment_schema_repair.sql`. Until it is applied, **starting an application on /career/ fails** (the Worker writes columns production does not have), and archiving or duplicating vacancies, the offer and information-requested stages, extra time, interview questions, appeals and held emails fail too. Details: HANDOVER, "Prompt 11", section "Recruitment schema repair".
+
+This release applies **0025_teaching_sessions.sql** and **0026_recruitment_schema_repair.sql**. It assumes the careers release is live (0023, your 0023_zz and 0024 applied). No new secrets.
+
+All commands are for Windows Command Prompt, in the project folder.
+
+### Y1. Prepare and confirm
+
+1. Unzip over a clean copy of the project. If your own copy of `migrations/0023_zz_vacancy_columns.sql` differs from the one in this ZIP, put yours back (same name). Then:
+   ```
+   npm ci
+   npm run lint
+   npm test
+   npm run build
+   ```
+2. Read-only checks:
+   ```
+   npx wrangler d1 migrations list skillmountainacademy-db --remote
+   npx wrangler d1 execute skillmountainacademy-db --remote --command "SELECT name FROM pragma_table_info('applications') WHERE name IN ('years_experience','extra_minutes')"
+   npx wrangler d1 execute skillmountainacademy-db --remote --command "SELECT (SELECT COUNT(*) FROM vacancies) AS vacancies, (SELECT COUNT(*) FROM applications) AS applications, (SELECT COUNT(*) FROM recruitment_outbox) AS emails"
+   ```
+   Expected: pending `0025_teaching_sessions.sql` and `0026_recruitment_schema_repair.sql` only; the second command returns **no rows** (the missing columns); note the three numbers from the third: they must be the same after Y3.
+3. Approve 0026. It rebuilds three tables (vacancies, applications, recruitment_outbox) to widen their status lists: every row is copied to a holding table, the table is recreated and the rows are copied back with the same ids; if anything fails D1 rolls the whole file back. If you approve, open `db/migration-reviews.json` in Notepad, find `"0026_recruitment_schema_repair.sql"`, change `"ownerApproved": false` to `"ownerApproved": true`, and save. (The gated route refuses 0026 until you do.)
+
+### Y2. Undo point
+
+```
+npx wrangler d1 time-travel info skillmountainacademy-db
+```
+Note the bookmark. To return the database to that moment (removes anything written after it): `npx wrangler d1 time-travel restore skillmountainacademy-db --bookmark=PASTE-BOOKMARK-HERE`.
+
+### Y3. Apply 0025 and 0026
+
+Gated route, exactly as in **X2** (db:state, db:backup, db:restore:verify, db:preflight, db:rehearse, db:migrate dry run, then the same line with `--execute`).
+- `db:rehearse` reports `REVIEW` and `DESTRUCTIVE` (DROP TABLE) for 0026: expected; the rehearsal on your backup copy must still end with every table's rows kept.
+- If `db:preflight` says *the database differs from what its applied migrations produce* and names only `table:vacancies`, your 0023_zz is worded differently from the copy here: put your own file back (Y1 step 1) and run db:preflight again. If it names anything else, stop and send me the message.
+
+Fallback (only if the gated route cannot run; you have the bookmark from Y2):
+```
+npx wrangler d1 migrations apply skillmountainacademy-db --remote
+```
+Then repeat the checks from Y1 step 2: no migrations pending; the second command now returns **two rows**; the three numbers are unchanged.
+
+### Y4. Commit and deploy
+
+```
+git add -A
+git commit -m "Prompt 11: teaching sessions; recruitment schema repair (0026)"
+git rev-parse HEAD
+set RELEASE_TAG=v2026.12.05-3
+set COMMIT_SHA=PASTE-THE-40-CHARACTER-CODE
+set "APPROVER=Ebuka Pascal Solomon"
+set APPROVED_ACCOUNT_ID=7d15b62fcb8a05a5611535061b690162
+set APPROVED_D1_UUID=36fb8bde-5fbf-4b6e-9074-cb92775d0e7a
+set APPROVED_KV_ID=2fe87bb433774953a671a2389a7e875c
+set CSP_MODE=report
+set R2_APPROVED=true
+npm run build
+npm run deploy
+```
+(If `v2026.12.05-3` is already used, take the next number.)
+
+### Y5. Check it live
+
+- `https://skillmountainacademy.com/api/status`: `expected` and `applied` are both `0026_recruitment_schema_repair.sql`, status `compatible`.
+- **Careers:** start a test application on `/career/` with an email you control, up to the CV upload and Submit (OWNER-CHECKLIST X5 step 4), then remove it as in X5 step 5. Admin > Recruitment: open any vacancy > **Duplicate as a new draft**; on the copy press **Close**, then **Archive**; it appears under "Archived" (it was never public).
+- **Meet:** ask each instructor to open Profile > Google Meet settings and press **Save link** with their own Meet room: every class then has it, and new classes get it automatically.
+- **Holidays:** Admin > Attendance > Academy holidays: add the holidays you want (for example 25 and 26 December, 1 January). Each one cancels that day's classes and emails the students and instructors affected; check the "classes cancelled" count.
+- **Session notes:** instructor: Class Sessions > a past class > Session notes > write a summary, tick "Share", Save. The student sees it under Calendar and gets an email.
+- **Instructor email:** Messages > Email your students > send a short test to one student.
+- Note: pausing, completing or withdrawing an enrolment now cancels its future classes and emails the student and instructor. Setting it back to active restores them.
+
+### Y6. Staging or local copies
+
+A database that ran the **revised** 0019 (a local test database, or staging if you applied the 4 Dec code there) cannot take 0023_zz or 0026 (the columns already exist). Recreate such a database from scratch rather than migrating it. Production is the only database this affects in practice.
