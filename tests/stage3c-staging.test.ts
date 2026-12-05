@@ -28,7 +28,7 @@ const PENDING = "0010_owner_integrity.sql";
 // so both are pending; the 0010 evidence below is unchanged and 0011 is checked alongside it.
 // Migrations 0019 (recruitment) and 0020 (operations: backup_runs, ops_alerts) add these tables; they are new (empty) after the upgrade, never changed existing data.
 const RECRUITMENT_TABLES = ["payment_exceptions", "backup_runs", "ops_alerts", "recruitment_access", "vacancies", "vacancy_team", "vacancy_programmes", "assessments", "assessment_items", "applicants", "applications", "application_programmes", "application_documents", "applicant_tokens", "applicant_sessions", "assessment_attempts", "assessment_responses", "assessment_scores", "review_requests", "recruitment_stage_history", "recruitment_notes", "interviews", "interview_panel", "interview_evaluations", "hiring_decisions", "recruitment_outbox", "recruitment_rankings"];
-const PENDING_ALL = ["0010_owner_integrity.sql", "0011_catalogue.sql", "0012_pricing_snapshot.sql", "0013_order_idempotency.sql", "0014_payment_attempts.sql", "0015_institution.sql", "0016_approval_execution.sql", "0017_execution_fencing.sql", "0018_payment_reconciliation.sql", "0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_recruitment_live.sql", "0023_zz_vacancy_columns.sql", "0024_instructor_vacancies.sql", "0025_teaching_sessions.sql", "0026_recruitment_schema_repair.sql"]; // 0012: Stage D, local/staging only
+const PENDING_ALL = ["0010_owner_integrity.sql", "0011_catalogue.sql", "0012_pricing_snapshot.sql", "0013_order_idempotency.sql", "0014_payment_attempts.sql", "0015_institution.sql", "0016_approval_execution.sql", "0017_execution_fencing.sql", "0018_payment_reconciliation.sql", "0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_recruitment_live.sql", "0023_zz_vacancy_columns.sql", "0024_instructor_vacancies.sql", "0025_teaching_sessions.sql", "0026_recruitment_schema_repair.sql", "0027_assessment_model.sql"]; // 0012: Stage D, local/staging only
 // 0011 adds columns (catalogue fields, duration snapshot) and 0012 empty pricing-snapshot columns on orders; no rows added or removed
 const CATALOGUE_TABLES = ["programmes", "enrolments", "orders"];
 const evidence: Record<string, unknown> = {};
@@ -129,7 +129,9 @@ test("3C-C3..C9 apply 0010 to the staging database (wrangler d1 migrations apply
   const plusOne = (d: string) => { const m = d.match(/^table (audit_log|app_settings): (\d+) rows vs (\d+)$/); return !!m && Number(m[3]) === Number(m[2]) + 1; };
   // 0025 (Prompt 11) adds two empty tables and two empty columns to class_sessions: same rows, so the content hash changes.
   const p11 = (d: string) => /^table (session_notes|academy_holidays): extra in the restored database$|^table class_sessions: same row count, different content$/.test(d);
-  assert.deepEqual(unexplained.filter((d) => !plusOne(d) && !p11(d)), [], diff.differences.join(" | "));
+  // Prompt 12 (0027): two new, empty tables.
+  const p12 = (d: string) => /^table (assessment_sets|question_bank): extra in the restored database$/.test(d);
+  assert.deepEqual(unexplained.filter((d) => !plusOne(d) && !p11(d) && !p12(d)), [], diff.differences.join(" | "));
   for (const [name, info] of Object.entries(b9.manifest.tables)) {
     if (name === "d1_migrations") continue;
     if (CATALOGUE_TABLES.includes(name)) assert.equal(after.tables[name]?.rows, info.rows, `${name}: same rows (0011 only adds columns)`);

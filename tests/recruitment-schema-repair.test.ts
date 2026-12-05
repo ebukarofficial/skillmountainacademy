@@ -54,7 +54,7 @@ test("RR.1 0026 keeps every row and value, every reference still resolves, and t
   const before: Record<string, string> = {};
   for (const x of tables) { const [t, o] = x.split(":"); before[t] = await dump(db, t, o); }
 
-  assert.deepEqual(await w.applyPending(), ["0026_recruitment_schema_repair.sql"]);
+  assert.deepEqual(await w.applyPending(), ["0026_recruitment_schema_repair.sql", "0027_assessment_model.sql"]);
 
   // Rebuilt tables: same rows, same values (new columns at their defaults).
   const strip = (json: string, cols: string[]) => JSON.stringify((JSON.parse(json) as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !cols.includes(k)).sort(([a], [b]) => a.localeCompare(b)))));
@@ -99,10 +99,10 @@ test("RR.2 applied the way production applies it (wrangler d1 migrations apply):
       INSERT INTO applications (id, ref, applicant_id, vacancy_id, kind, status, created_at, updated_at) SELECT 'a1', 'SMA-R-0001', 'ap1', id, 'vacancy', 'submitted', '${T}', '${T}' FROM vacancies WHERE seed_key = 'instructor-2026-12-01';
       INSERT INTO application_documents (id, application_id, kind, file_key, file_name, content_type, size, uploaded_by, uploaded_at) VALUES ('d1', 'a1', 'cv', 'k', 'CV.pdf', 'application/pdf', 10, 'ap1', '${T}');
       INSERT INTO recruitment_outbox (id, application_id, kind, to_email, subject, body_html, status, created_at) VALUES ('o1', 'a1', 'application_received', 'chidi@example.com', 'S', 'B', 'sent', '${T}');`);
-    copyFileSync(join("migrations", "0026_recruitment_schema_repair.sql"), join(mig, "0026_recruitment_schema_repair.sql"));
+    for (const f of all.filter((x) => x > "0025_teaching_sessions.sql")) copyFileSync(join("migrations", f), join(mig, f)); // 0026 and anything after it
     applyMigrations(t);
     const applied = query(t, "SELECT name FROM d1_migrations ORDER BY id")[0].map((r) => String(r.name));
-    assert.deepEqual(applied.slice(-5), ["0023_recruitment_live.sql", "0023_zz_vacancy_columns.sql", "0024_instructor_vacancies.sql", "0025_teaching_sessions.sql", "0026_recruitment_schema_repair.sql"]);
+    assert.deepEqual(applied.slice(applied.indexOf("0023_recruitment_live.sql"), applied.indexOf("0026_recruitment_schema_repair.sql") + 1), ["0023_recruitment_live.sql", "0023_zz_vacancy_columns.sql", "0024_instructor_vacancies.sql", "0025_teaching_sessions.sql", "0026_recruitment_schema_repair.sql"]);
     assert.deepEqual(query(t, "SELECT a.ref, a.status, d.file_name, o.status AS mail, (SELECT COUNT(*) FROM vacancies) AS vacancies FROM applications a JOIN application_documents d ON d.application_id = a.id JOIN recruitment_outbox o ON o.application_id = a.id")[0].map((r) => ({ ...r })),
       [{ ref: "SMA-R-0001", status: "submitted", file_name: "CV.pdf", mail: "sent", vacancies: 21 }]);
     const norm = (e: { type: string; name: string; sql: string | null }) => `${e.type}:${e.name}:${(e.sql ?? "").replace(/\s+/g, " ").trim()}`;
