@@ -68,7 +68,7 @@ export function PaymentExceptions() {
 }
 
 // ---------------- reconciliation ----------------
-type Recon = { from: string; to: string; totals: { expectedNaira: number; expectedPaidNaira: number; expectedOutstandingNaira: number; receivedNaira: number; receivedPaystackNaira: number; receivedManualNaira: number;
+type Recon = { from: string; to: string; totals: { expectedNaira: number; expectedPaidNaira: number; expectedOutstandingNaira: number; receivedNaira: number; receivedPaystackNaira: number; receivedManualNaira: number; refundedNaira?: number; refunds?: number; netReceivedNaira?: number;
   payments: number; expectedParts: number; exceptionsNeedingReview: number; exceptionsNeedingReviewNaira: number };
   expected: { orderReference: string; part: number; programme: string; method: string; due: string; naira: number; status: string; paidAt: string | null; paidNaira: number | null; name: string }[];
   received: { provider: string; reference: string; naira: number; paidAt: string; orderReference: string; part: number | null; programme: string; name: string }[] };
@@ -102,7 +102,8 @@ export function Reconciliation() {
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm md:grid-cols-4" data-recon-totals>
             {[["Expected", r.totals.expectedNaira, `${r.totals.expectedParts} parts`], ["Of which paid", r.totals.expectedPaidNaira, null], ["Outstanding", r.totals.expectedOutstandingNaira, null],
               ["Received", r.totals.receivedNaira, `${r.totals.payments} payments`], ["Paystack", r.totals.receivedPaystackNaira, null], ["Manual (bank)", r.totals.receivedManualNaira, null],
-              ["Exceptions to review", r.totals.exceptionsNeedingReviewNaira, `${r.totals.exceptionsNeedingReview} open`]].map(([k, v, n]) => (
+              ["Exceptions to review", r.totals.exceptionsNeedingReviewNaira, `${r.totals.exceptionsNeedingReview} open`],
+              ["Refunded", r.totals.refundedNaira ?? 0, `${r.totals.refunds ?? 0} refunds · net ${naira(r.totals.netReceivedNaira ?? r.totals.receivedNaira)}`]].map(([k, v, n]) => (
               <div key={k as string} className="rounded-md border border-ink/10 p-3"><dt className="text-ink/70">{k}</dt><dd className="font-display text-lg font-semibold">{naira(v as number)}</dd>{n && <dd className="text-xs text-ink/70">{n}</dd>}</div>
             ))}
           </dl>

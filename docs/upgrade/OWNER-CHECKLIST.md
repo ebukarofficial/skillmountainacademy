@@ -926,10 +926,70 @@ Section 6A of the terms now says reminders come 3 days before and 3 days after a
 
 Live-session join links stay open when content is paused (only lessons, materials and resource files, and the Revision Assistant are paused). Tell me if you want live sessions paused too.
 
-### W8. Decision needed before Recruitment v2 Stage B: Worker size budget
+### W8. Worker size budget (DECIDED 5 Dec 2026: raised to 640 KiB, see section X)
 
 The tests keep the minified Worker under an internal budget of 512 KiB (your decision D-UI6). After this prompt it is **511.2 KiB**: no room left. This is not a Cloudflare limit: Cloudflare checks only the uncompressed upload, against 64 MiB on every plan including Free (`docs/upgrade/LIMITS.md`), and the Worker is far below that. Recruitment v2 adds about 20 to 40 KiB. Reply with one of:
 - raise the internal budget to **640 KiB** (recommended; still far under the Free plan limit), or
 - keep 512 KiB, and I trim or split features to fit (slower, and some wording gets shorter).
 
 **Secrets:** none new. **Database:** migration `0022_payment_operations.sql` (additive). **Scheduled job:** a new 06:00 UTC slot (07:00 Lagos) for the reminders and expiry; no change to `wrangler.jsonc`.
+
+---
+
+## X. Prompt 10: refunds (5 Dec 2026)
+
+Your decision of 5 Dec 2026: the internal Worker size budget is now 640 KiB (section W8 is closed). Measured after this prompt: 538.3 KiB.
+
+### X1. Apply migration 0023, then deploy
+
+Do section W1 first if it is not done yet (migration 0022). Then:
+1. Check that 0022 is applied:
+   ```
+   npx wrangler d1 migrations list skillmountainacademy-db --remote
+   ```
+2. **Apply migration `0023_refunds.sql`** using the gated procedure (section P2, or `docs/SMA_STAGE_3A_PRODUCTION_MIGRATION_CHECKLIST.md`). It only adds the `refunds` table and empty or zero columns. No existing value changes.
+3. **Deploy** (section P1.4):
+   ```
+   npm ci
+   npm run build
+   npm run lint
+   npm test
+   npx wrangler deploy
+   ```
+   The deploy check refuses until the database is at 0023.
+4. **Check it:** as a Finance administrator, Admin > Payments shows **Refunds**, and Orders shows a **Refund…** button on paid orders.
+
+### X2. Paystack: nothing to set up, but check two things
+
+1. Refund events come to the same webhook URL you already set in the Paystack dashboard (Settings > API Keys & Webhooks: `https://skillmountainacademy.com/api/paystack/webhook`). No new URL or secret is needed.
+2. Paystack takes a refund from your Paystack balance or your next payout. If the balance is too low, Paystack may hold the refund; it then shows "Needs attention" here and Finance gets an email.
+
+### X3. People
+
+Approving a refund needs a **second person** whenever one exists: another Finance or Super Administrator, or you. Approving, sending through Paystack and recording a bank transfer need **two-step sign-in** (authenticator code), as in W2. If only one administrator exists, they may approve their own request; it is marked "no second approver was available" in the record and the audit log.
+
+### X4. How Finance handles a refund request (when a learner emails)
+
+1. Admin > Payments > Orders → find the order → **Refund…**. Or go to Refunds and type the order reference.
+2. Set **"The learner asked on"** to the date of their email. The 7-day and 14-day limits count from that date.
+3. Read the calculation:
+   - section 2 (changed mind within 7 days, before the first class): everything paid, less Paystack's fee;
+   - section 3 (within 14 days of the first class): the classes not delivered;
+   - outside both: the policy gives no cash refund (offer a pause or a move, as the policy says);
+   - section 4 if the Academy cannot deliver, section 7 for a duplicate payment.
+4. Choose the method: **Through Paystack** (back to the card or account they paid from) or **Bank transfer** (you pay it at the bank). Leave "The learner's place ends" ticked unless it is a duplicate payment. Write the reason, then **Request refund**. The learner is emailed.
+5. A second person opens Refunds → **Approve** (the learner is emailed), or **Decline** with a reason (the reason is emailed to the learner).
+6. Paying back:
+   - **Paystack:** **Send through Paystack**. The status changes to "Refunded" when Paystack confirms, usually within days. "Check with Paystack" asks again.
+   - **Bank:** make the transfer in your bank first, then **Record bank transfer** with its reference. The learner gets the reference by email.
+7. When it is refunded and the place has ended, the learner's lessons, materials and assistant close, future classes are cancelled, and no more payment reminders go out. They can still sign in and see the refund under Profile > Payments.
+
+### X5. Paystack fees on older payments
+
+Payments recorded before this deploy have no fee saved. For those, the section 2 calculation uses Paystack's published fee for Nigerian payments (1.5% + ₦100, ₦100 waived under ₦2,500, capped at ₦2,000) and says "estimated". If your Paystack dashboard shows a different fee for that payment, change the amount before requesting and say why in the reason.
+
+### X6. Rolling back
+
+An older Worker ignores refunds: the learner would keep access after a refund, and Paystack refund events would be ignored. Finish or record every open refund before rolling back below 0023 (the rollback script lists this).
+
+**Secrets:** none new. **Database:** migration `0023_refunds.sql` (additive). **Scheduled job:** no change.

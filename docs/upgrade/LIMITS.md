@@ -12,7 +12,7 @@ against **64 MiB on every plan** (Free and Paid); the former 3 MB (Free) / 10 MB
 the gzip figure Wrangler prints is for reference only (https://developers.cloudflare.com/changelog/post/2026-09-04-increased-worker-size-limit/).
 Two different measurements exist, and only the second is what Cloudflare checks:
 - **Internal regression budget (test):** `tests/phase9.test.ts` builds `src/worker.ts` with esbuild, *minified*, and
-  requires it to be under **512 KiB** (Owner decision D-UI6; previously 360 KiB). This is a project-defined engineering
+  requires it to be under **640 KiB** (Owner decision of 5 Dec 2026, Prompt 10; previously 512 KiB, decision D-UI6, and before that 360 KiB). This is a project-defined engineering
   budget that catches unexpected growth. It is not a Cloudflare restriction. Measured at the change: 368,526 bytes (359.9 KiB).
 - **Deployment upload (Wrangler):** `wrangler deploy` uploads the bundle *unminified* (`wrangler.jsonc` does not set
   `minify`). A local `wrangler deploy --dry-run` on 28 Nov 2026 reported "Total Upload: 520.42 KiB / gzip: 136.24 KiB".
@@ -102,4 +102,4 @@ RETURNING` query each. Notifications poll `GET /api/app/notifications` once a mi
 - **Engagement alerts** are calculated when a dashboard is opened; there is no scheduled alert email yet.
 - **Internship progress** is derived from the start date and the programme's published durations; there is no separate
   internship task tracker.
-- **Worker bundle:** see "Worker size" above (internal minified budget 512 KiB; Cloudflare limit 64 MiB uncompressed upload).
+- **Worker bundle:** see "Worker size" above (internal minified budget 640 KiB; Cloudflare limit 64 MiB uncompressed upload).

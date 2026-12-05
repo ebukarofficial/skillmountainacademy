@@ -3,7 +3,8 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**4 Dec 2026 (latest):** PROMPT 09 admissions and payments: section "Prompt 09" at the end; owner steps in OWNER-CHECKLIST section W. Migration `0022_payment_operations.sql`. (Recruitment v2 is paused after its Stage A report: `docs/recruitment-v2/STAGE-A-REPORT.md`, waiting for your decisions. Its migration will now be **0023 or later**, not 0022 as the report says.)
+**5 Dec 2026 (latest):** PROMPT 10 refunds: section "Prompt 10" at the end; owner steps in OWNER-CHECKLIST section X. Migration `0023_refunds.sql`. Worker size budget raised to 640 KiB (your decision of 5 Dec 2026). (Recruitment v2 is still paused after its Stage A report, waiting for your decisions; its migration will now be **0024 or later**.)
+**4 Dec 2026:** PROMPT 09 admissions and payments: section "Prompt 09"; owner steps in OWNER-CHECKLIST section W. Migration `0022_payment_operations.sql`.
 **4 Dec 2026:** PROMPT 08 public content: section "Prompt 08" at the end; owner steps in OWNER-CHECKLIST section V.
 **4 Dec 2026:** PROMPT 07 design consistency: section "Prompt 07" at the end; full change list in `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`; owner steps in OWNER-CHECKLIST section U.
 **4 Dec 2026:** PROMPT 06 programme data: section "Prompt 06" at the end; owner steps in OWNER-CHECKLIST section T.
@@ -900,4 +901,54 @@ Decisions used (the prompt's defaults): abandoned orders get a reminder at **day
 **Worker size:** the minified Worker is now **511.2 KiB**, just under the internal 512 KiB budget (Owner decision D-UI6; Cloudflare's own limit is 64 MiB uncompressed on every plan, see `docs/upgrade/LIMITS.md`). To stay under it, the bank statement matching and the CSV file are done in the browser, and an extra "log an unmatched bank credit as an exception" action was left out. Recruitment v2 Stage B will not fit without a new budget: see OWNER-CHECKLIST W8.
 
 **Not changed:** colours, `app/globals.css`, logos, icon, prices, secrets (none new), order status values (expired = `cancelled` + `expired_at`, because the status check cannot change additively).
+
+## Prompt 10: refunds (5 Dec 2026)
+
+**Already in place (reported, not redone):** nothing for refunds existed apart from Prompt 09's "Mark refunded" on a payment exception (money that was never applied to an order, refunded outside the platform). The Refund Policy text is in `lib/legal.ts` (unchanged).
+
+**Owner decision:** the internal Worker size budget in `tests/phase9.test.ts` is now **640 KiB** (was 512 KiB, D-UI6). It is a project check, not a Cloudflare limit (64 MiB uncompressed, see `docs/upgrade/LIMITS.md`). Measured after this prompt: **538.3 KiB**.
+
+**What changed**
+
+1. **Refunds table** (migration `0023_refunds.sql`): one row per refund request, linked to the order and to the payment it goes back to. It holds:
+   - the amount, the policy's suggested amount, the Refund Policy section applied and the figures behind the calculation;
+   - the reason and the date the learner asked;
+   - who requested, approved, declined and paid it, with dates;
+   - the method (Paystack refund API or bank transfer) and status: `requested → approved → processing → processed`, or `rejected` / `failed`;
+   - the Paystack refund ids (one per Paystack payment used, in `legs_json`) or the bank transfer reference.
+   - A unique index allows only one open refund per order, so the same money cannot be refunded twice.
+   - Also new: `payments.fee_kobo` (Paystack's fee, saved from each charge from now on), `orders.refunded_kobo / refunded_at`, `instalments.cancelled_at / refunded_at`.
+2. **Admin > Payments > Refunds** (Finance; Reporting can read; Admissions cannot see it):
+   - **Request.** Enter the order reference and the date the learner asked, or press "Refund…" on an order. The policy calculation is shown. Choose the section, amount, method and whether the learner's place ends, and give a reason.
+   - **Approve.** Needs the authenticator code. The approver must be a different Finance or Super Administrator (or the owner, or an administrator without a group). Self-approval is allowed only when no one else could approve; it is flagged (`selfApproved`) in the record and the audit log.
+   - **Send through Paystack.** Needs the authenticator code. Calls `POST https://api.paystack.co/refund` for each Paystack payment needed (newest first). Paystack's `refund.processed` / `refund.failed` / `refund.needs-attention` webhook events update it, and "Check with Paystack" reads `GET /refund/:id`. A refusal or failure is kept as "Needs attention" (Finance is emailed on a failure event) and can be retried without resending what Paystack already accepted.
+   - **Record bank transfer.** Needs the authenticator code and the transfer reference.
+   - **Decline.** Needs a reason, which is sent to the learner. Money already accepted by Paystack cannot be declined.
+3. **Suggested amount** (`lib/refund-policy.ts`, following `lib/legal.ts`):
+   - Section 2: within 7 days of the first payment and before the first class → everything paid, less Paystack's fee. The fee is the real one from the charge, or for older payments Paystack's published fee for local payments (1.5% + ₦100, ₦100 waived under ₦2,500, capped at ₦2,000), marked "estimated". Bank transfers have no fee deducted.
+   - Section 3: within 14 days of the first class → what was paid, less the fee × classes delivered ÷ classes planned. Planned = weekly classes on the timetable × training months × 52 ÷ 12. Delivered = classes held or missed by the learner; cancelled and rescheduled classes do not count.
+   - Section 4 (we cannot deliver): the part not delivered, with no time limit.
+   - Section 7 (duplicate): Finance enters the amount.
+   - Outside sections 2 and 3, no cash refund is suggested.
+   - The amount can differ from the suggestion (with a reason); it can never be more than was paid less earlier refunds.
+4. **When the money is back:**
+   - the order records the amount refunded;
+   - a full refund marks the paid parts refunded;
+   - if the refund ends the learner's place (the default, except section 7): the order is cancelled; unpaid parts are cancelled, so no reminders or overdue notices; the enrolment is withdrawn; future classes are cancelled and the weekly timetable ends today.
+   - The learner then gets `403 access_ended` on courses, materials, files and the Revision Assistant. The dashboard shows "Your place has ended after your refund". They can still sign in, and **Profile > Payments** now has a **Payment history** with payments and refunds.
+   - The overdue digest and the overdue marking now skip cancelled orders (this also fixes Prompt 09's expired orders appearing there).
+5. **Emails to the learner** at each step: request received, approved, declined (with the reason), on its way (Paystack), and paid (with the bank reference, and a note that the place has ended when it has). **Audit:** `refund.requested`, `refund.approved`, `refund.rejected`, `refund.sent`, `refund.send_failed`, `refund.failed`, `refund.checked`, `refund.processed` (actor empty when Paystack confirmed it).
+6. **Reports:**
+   - Payments and balances shows refunded and net revenue, open refunds, and refunds per month.
+   - Reconciliation adds "Refunded" and "Net received" totals and a refunds list.
+   - The CSV export has "Refunded" rows (negative amounts) and the new totals.
+
+**Files touched:**
+- New: `migrations/0023_refunds.sql`, `lib/refund-policy.ts`, `src/server/refunds.ts`, `src/server/lms/data/refunds.ts`, `src/server/lms/routes/refunds.ts`, `app/app/refunds-admin.tsx`, `tests/prompt10-refunds.test.ts` (6 tests).
+- Changed: `src/server/routes/payments.ts` (refund webhook events, Paystack refund API calls, the fee from each charge), `src/server/repo.ts`, `src/server/lms/payment-standing.ts`, `src/server/lms/routes/teaching.ts`, `src/server/lms/routes/admin.ts`, `src/server/lms/routes/payment-ops.ts`, `src/server/lms/data/reports.ts`, `src/server/lms/index.ts`, `src/server/lms/permissions.ts`, `src/server/schema-version.ts`, `lib/reconciliation-csv.ts`, `app/app/admin.tsx`, `app/app/student.tsx`, `app/app/payment-ops-admin.tsx`.
+- Docs and data: `docs/lms/API.md`, `docs/upgrade/LIMITS.md`, `db/schema.expected.json`.
+- Scripts: `scripts/db/rollback.mts`, `scripts/db/anonymise.mts` (with a new `json_array` rule; this also fixes the Prompt 09 `notes_json` rule), `scripts/db/classification.mts`.
+- Tests updated for the migration and the budget: db-gate, db-preflight, db-recovery, stage3b-gates, stage3c, stageB, stageD, stageD1, stageE4, recruitment, phase9.
+
+**Not changed:** colours, `app/globals.css`, logos, icon, prices, the Refund Policy text, secrets (none new), order status values (a refund that ends the place = `cancelled` + `refunded_at`).
 
