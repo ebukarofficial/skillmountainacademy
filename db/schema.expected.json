@@ -1,5 +1,5 @@
 {
-  "migration": "0026_recruitment_schema_repair.sql",
+  "migration": "0027_assessment_model.sql",
   "migrations": [
     "0001_init.sql",
     "0002_seed_programmes.sql",
@@ -27,7 +27,8 @@
     "0023_zz_vacancy_columns.sql",
     "0024_instructor_vacancies.sql",
     "0025_teaching_sessions.sql",
-    "0026_recruitment_schema_repair.sql"
+    "0026_recruitment_schema_repair.sql",
+    "0027_assessment_model.sql"
   ],
   "schema": [
     {
@@ -262,7 +263,7 @@
       "type": "table",
       "name": "assignments",
       "tbl_name": "assignments",
-      "sql": "CREATE TABLE assignments (\n  id             TEXT PRIMARY KEY,\n  student_id     TEXT NOT NULL REFERENCES users(id),\n  instructor_id  TEXT NOT NULL REFERENCES users(id),\n  enrolment_id   TEXT NOT NULL REFERENCES enrolments(id),\n  title          TEXT NOT NULL,\n  description    TEXT,\n  due_at         TEXT NOT NULL,\n  max_score      INTEGER NOT NULL DEFAULT 100,\n  created_at     TEXT NOT NULL\n)"
+      "sql": "CREATE TABLE assignments (\n  id             TEXT PRIMARY KEY,\n  student_id     TEXT NOT NULL REFERENCES users(id),\n  instructor_id  TEXT NOT NULL REFERENCES users(id),\n  enrolment_id   TEXT NOT NULL REFERENCES enrolments(id),\n  title          TEXT NOT NULL,\n  description    TEXT,\n  due_at         TEXT NOT NULL,\n  max_score      INTEGER NOT NULL DEFAULT 100,\n  created_at     TEXT NOT NULL\n, set_id TEXT REFERENCES assessment_sets(id), category TEXT CHECK (category IS NULL OR category IN ('weekly_test', 'assignment', 'monthly_exam', 'final_exam')), opens_at TEXT)"
     },
     {
       "type": "index",
@@ -280,7 +281,7 @@
       "type": "table",
       "name": "quizzes",
       "tbl_name": "quizzes",
-      "sql": "CREATE TABLE quizzes (\n  id            TEXT PRIMARY KEY,\n  student_id    TEXT NOT NULL REFERENCES users(id),\n  instructor_id TEXT NOT NULL REFERENCES users(id),\n  enrolment_id  TEXT NOT NULL REFERENCES enrolments(id),\n  kind          TEXT NOT NULL CHECK (kind IN ('quiz', 'assessment')),\n  title         TEXT NOT NULL,\n  instructions  TEXT,\n  duration_min  INTEGER,\n  due_at        TEXT NOT NULL,\n  questions     TEXT NOT NULL,       -- JSON; correct answers are never sent to the student\n  max_score     INTEGER NOT NULL,\n  created_at    TEXT NOT NULL\n)"
+      "sql": "CREATE TABLE quizzes (\n  id            TEXT PRIMARY KEY,\n  student_id    TEXT NOT NULL REFERENCES users(id),\n  instructor_id TEXT NOT NULL REFERENCES users(id),\n  enrolment_id  TEXT NOT NULL REFERENCES enrolments(id),\n  kind          TEXT NOT NULL CHECK (kind IN ('quiz', 'assessment')),\n  title         TEXT NOT NULL,\n  instructions  TEXT,\n  duration_min  INTEGER,\n  due_at        TEXT NOT NULL,\n  questions     TEXT NOT NULL,       -- JSON; correct answers are never sent to the student\n  max_score     INTEGER NOT NULL,\n  created_at    TEXT NOT NULL\n, set_id TEXT REFERENCES assessment_sets(id), category TEXT CHECK (category IS NULL OR category IN ('weekly_test', 'assignment', 'monthly_exam', 'final_exam')), opens_at TEXT, resit_of TEXT REFERENCES quizzes(id))"
     },
     {
       "type": "index",
@@ -292,7 +293,7 @@
       "type": "table",
       "name": "quiz_attempts",
       "tbl_name": "quiz_attempts",
-      "sql": "CREATE TABLE quiz_attempts (\n  id           TEXT PRIMARY KEY,\n  quiz_id      TEXT NOT NULL UNIQUE REFERENCES quizzes(id),\n  student_id   TEXT NOT NULL REFERENCES users(id),\n  started_at   TEXT NOT NULL,\n  submitted_at TEXT,\n  answers      TEXT,\n  score        INTEGER,\n  feedback     TEXT,\n  graded_at    TEXT,\n  graded_by    TEXT\n)"
+      "sql": "CREATE TABLE quiz_attempts (\n  id           TEXT PRIMARY KEY,\n  quiz_id      TEXT NOT NULL UNIQUE REFERENCES quizzes(id),\n  student_id   TEXT NOT NULL REFERENCES users(id),\n  started_at   TEXT NOT NULL,\n  submitted_at TEXT,\n  answers      TEXT,\n  score        INTEGER,\n  feedback     TEXT,\n  graded_at    TEXT,\n  graded_by    TEXT\n, marks_json TEXT)"
     },
     {
       "type": "table",
@@ -1079,6 +1080,60 @@
       "name": "recruitment_rankings_no_delete",
       "tbl_name": "recruitment_rankings",
       "sql": "CREATE TRIGGER recruitment_rankings_no_delete BEFORE DELETE ON recruitment_rankings BEGIN SELECT RAISE(ABORT, 'rankings_append_only'); END"
+    },
+    {
+      "type": "table",
+      "name": "assessment_sets",
+      "tbl_name": "assessment_sets",
+      "sql": "CREATE TABLE assessment_sets (\n  id             TEXT PRIMARY KEY,\n  programme_slug TEXT NOT NULL,\n  category       TEXT NOT NULL CHECK (category IN ('weekly_test', 'assignment', 'monthly_exam', 'final_exam')),\n  form           TEXT NOT NULL CHECK (form IN ('quiz', 'assignment')),\n  title          TEXT NOT NULL,\n  instructions   TEXT,\n  opens_at       TEXT NOT NULL,\n  closes_at      TEXT NOT NULL,\n  duration_min   INTEGER CHECK (duration_min IS NULL OR duration_min BETWEEN 1 AND 300),\n  max_score      INTEGER NOT NULL,\n  questions_json TEXT NOT NULL DEFAULT '[]',\n  draw_json      TEXT NOT NULL DEFAULT '[]',\n  audience       TEXT NOT NULL CHECK (audience IN ('programme', 'students')),\n  students_json  TEXT NOT NULL DEFAULT '[]',\n  instructor_id  TEXT REFERENCES users(id),\n  created_by     TEXT NOT NULL REFERENCES users(id),\n  created_at     TEXT NOT NULL,\n  updated_at     TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "assessment_sets_programme",
+      "tbl_name": "assessment_sets",
+      "sql": "CREATE INDEX assessment_sets_programme ON assessment_sets(programme_slug, opens_at)"
+    },
+    {
+      "type": "index",
+      "name": "assessment_sets_instructor",
+      "tbl_name": "assessment_sets",
+      "sql": "CREATE INDEX assessment_sets_instructor ON assessment_sets(instructor_id, opens_at)"
+    },
+    {
+      "type": "table",
+      "name": "question_bank",
+      "tbl_name": "question_bank",
+      "sql": "CREATE TABLE question_bank (\n  id             TEXT PRIMARY KEY,\n  programme_slug TEXT NOT NULL,\n  type           TEXT NOT NULL CHECK (type IN ('mcq', 'tf', 'short')),\n  prompt         TEXT NOT NULL,\n  options_json   TEXT,\n  answer_json    TEXT NOT NULL,\n  points         INTEGER NOT NULL DEFAULT 1 CHECK (points BETWEEN 1 AND 100),\n  tags_json      TEXT NOT NULL DEFAULT '[]',\n  difficulty     TEXT NOT NULL CHECK (difficulty IN ('easy', 'medium', 'hard')),\n  created_by     TEXT NOT NULL REFERENCES users(id),\n  created_at     TEXT NOT NULL,\n  updated_by     TEXT NOT NULL,\n  updated_at     TEXT NOT NULL,\n  archived_at    TEXT\n)"
+    },
+    {
+      "type": "index",
+      "name": "question_bank_programme",
+      "tbl_name": "question_bank",
+      "sql": "CREATE INDEX question_bank_programme ON question_bank(programme_slug, archived_at, difficulty)"
+    },
+    {
+      "type": "index",
+      "name": "quizzes_set_student",
+      "tbl_name": "quizzes",
+      "sql": "CREATE UNIQUE INDEX quizzes_set_student ON quizzes(set_id, student_id) WHERE set_id IS NOT NULL AND resit_of IS NULL"
+    },
+    {
+      "type": "index",
+      "name": "assignments_set_student",
+      "tbl_name": "assignments",
+      "sql": "CREATE UNIQUE INDEX assignments_set_student ON assignments(set_id, student_id) WHERE set_id IS NOT NULL"
+    },
+    {
+      "type": "index",
+      "name": "quizzes_set",
+      "tbl_name": "quizzes",
+      "sql": "CREATE INDEX quizzes_set ON quizzes(set_id)"
+    },
+    {
+      "type": "index",
+      "name": "assignments_set",
+      "tbl_name": "assignments",
+      "sql": "CREATE INDEX assignments_set ON assignments(set_id)"
     }
   ]
 }
