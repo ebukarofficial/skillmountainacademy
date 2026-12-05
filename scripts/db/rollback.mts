@@ -124,8 +124,10 @@ export const COMPAT: Record<string, MigrationCompat> = {
     areas: { schema: "additive operations tables only (backup_runs, ops_alerts)", data: "an older Worker simply stops taking the daily R2 backups and sending operations alerts; existing backups in R2 stay readable by scripts/ops/r2-backup.mts" } },
   "0022_payment_operations.sql": { olderWorker: "safe",
     areas: { schema: "new table payment_exceptions; nullable or defaulted columns on orders, instalments and children_enquiries", data: "an older Worker ignores the exception queue, expiry, overdue reminders, extensions and enquiry status; its own payment handling is unchanged" } },
-  "0023_refunds.sql": { olderWorker: "safe",
-    areas: { schema: "new table refunds; nullable or defaulted columns on payments, orders and instalments", data: "an older Worker ignores refunds (no screen, no Paystack refund events) and the learner keeps access after a refund; finish or record open refunds before rolling back" } },
+  "0023_recruitment_live.sql": { olderWorker: "safe",
+    areas: { schema: "nullable columns on vacancies, assessments, assessment_items and assessment_attempts; one partial unique index", data: "an older Worker ignores schools, planned specialisations, word limits and the timed objective section" } },
+  "0024_instructor_vacancies.sql": { olderWorker: "safe",
+    areas: { schema: "no schema change", data: "21 published instructor vacancies with active assessments, the Owner's approval in the audit log, applicant emails switched on. An older Worker lists the vacancies but applicants could not choose the planned specialisation for roles without a programme; pause the vacancies before rolling back below 0023" } },
   "0021_catalogue_was_price.sql": { olderWorker: "safe",
     areas: { schema: "one nullable column on programme_drafts (was_kobo)", data: "an older Worker ignores a crossed-out price saved on a draft and, when publishing, keeps its old rule (a price change clears the crossed-out price); live prices are unaffected" } },
 };
