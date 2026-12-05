@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { api, Avatar, Badge, Btn, Card, Empty, inputCls, Msg, useAction, useLoad, useNow, when } from "./ui";
 import { SessionRow, type S } from "./instructor";
 import { ProgressView, type Progress } from "./shared";
+import { SessionNotes, StudentNotes } from "./teaching-sessions";
 
 type Rec = {
   enrolmentId: string; studentId: string; fullName: string; studentNo: string | null; photo: string | null; programme: string; programmeName: string; enrolmentStatus: string; progress: number;
@@ -162,6 +163,10 @@ function TeachingScreen({ s, regNo, programme, isNext, reload }: { s: S; regNo: 
           {mats.length ? <ul className="space-y-2 text-sm">{mats.map((m) => <li key={m.id}><a href={m.url ?? m.file ?? "#"} target={m.url ? "_blank" : undefined} rel="noopener noreferrer" className="font-semibold text-indigo underline">{m.title}</a> <span className="text-ink/65">({m.kind})</span></li>)}</ul> : <Empty>No approved materials yet. Add them under Academic Resources.</Empty>}
         </Card>
       </div>
+      <div className="grid gap-6 [&>*]:min-w-0 xl:grid-cols-2">
+        <SessionNotes sessionId={s.id} started={!!now && Date.parse(s.startsAt) <= now} rescheduled={s.status === "rescheduled"} />
+        <StudentNotes studentId={s.student.id} />
+      </div>
     </div>
   );
 }
@@ -207,17 +212,16 @@ export function MeetSettings() {
   const save = (apply: "none" | "empty" | "all") => run(async () => {
     const r = await api<{ applied: number }>("/api/app/instructor/meet-link", { method: "PUT", body: { url: value.trim(), apply } });
     return r;
-  }, apply === "none" ? "Your Meet link is saved." : "Saved and applied to your scheduled classes.", d.reload);
+  }, apply === "none" ? "Your Meet link is removed. Classes keep the links they already have." : apply === "empty" ? "Saved. Classes without a link now use it, and new classes get it automatically." : "Saved and applied to all your scheduled classes.", d.reload);
   return (
     <Card title="Google Meet settings">
-      <p className="text-sm text-ink/70">If you teach from your own Google Meet room, save it here and apply it to your scheduled classes. Students see it only in their own learning space, never publicly. You can still set a different link for any single class.</p>
+      <p className="text-sm text-ink/70">If you teach from your own Google Meet room, save it here: every new class gets it automatically, and so do your scheduled classes without a link. Students see it only in their own learning space, never publicly. You can still set a different link for any single class. You are warned by email when a class within 24 hours has no link.</p>
       <label className="mt-4 block text-sm font-semibold">Your Google Meet link
         <input value={value} onChange={(e) => setUrl(e.target.value)} placeholder="https://meet.google.com/abc-defg-hij" className={inputCls} />
       </label>
       {value && !valid && <p className="mt-1 text-sm text-brand-red">Use the format https://meet.google.com/abc-defg-hij</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Btn small disabled={busy || (!!value && !valid)} onClick={() => save("none")}>Save link</Btn>
-        <Btn small kind="ghost" disabled={busy || !valid} onClick={() => save("empty")}>Apply to classes without a link</Btn>
+        <Btn small disabled={busy || (!!value && !valid)} onClick={() => save(value ? "empty" : "none")}>{value ? "Save link" : "Remove my link"}</Btn>
         <Btn small kind="ghost" disabled={busy || !valid} onClick={() => { if (confirm("Replace the link on all your scheduled classes?")) save("all"); }}>Apply to all scheduled classes</Btn>
       </div>
       <Msg text={msg.text} kind={msg.kind} />

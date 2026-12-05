@@ -13,6 +13,7 @@ import { AcademicCalendar, type CalEvent } from "./calendar";
 import { InstructorProfileForm } from "./instructor-profile";
 import { SignOutEverywhere } from "./sessions-card";
 import { AttendancePanel, ClassSessions, MeetSettings, StudentCards } from "./instructor-records";
+import { EmailStudents } from "./teaching-sessions";
 import { StaffWeekly } from "./weekly";
 
 export type S = { id: string; programmeName: string; startsAt: string; endsAt: string; lagosTime: string; durationMin: number; status: string; meetUrl: string | null; meetNotifiedAt: string | null; needsOutcome: boolean; student: { id: string; fullName: string; photo: string | null } };
@@ -336,7 +337,7 @@ function Workspace({ me }: { me: Me }) {
         <AttendancePanel />
       </>}
 
-      {tab === "messages" && <><PageTitle title="Messages" sub="Private conversations with your students." /><div className="max-w-3xl"><Messages /></div></>}
+      {tab === "messages" && <><PageTitle title="Messages" sub="Private conversations with your students." /><div className="max-w-3xl space-y-6"><Messages /><EmailStudents /></div></>}
       {tab === "resources" && <><PageTitle title="Academic Resources" sub="Upload or link materials for your programmes. An administrator approves them before students see them." /><div className="max-w-4xl"><MaterialsManager admin={false} programmes={programmes} /></div></>}
       {tab === "interviews" && <><PageTitle title="Recruitment Interviews" sub="Interviews you sit on as a panel member, with the evaluation form." /><div className="max-w-4xl"><MyInterviews /></div></>}
       {tab === "profile" && <>

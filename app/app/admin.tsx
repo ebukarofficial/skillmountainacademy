@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react";
 import type { Me } from "./page";
 import { SignOutEverywhere } from "./sessions-card";
+import { EnrolmentClasses, HolidaysAdmin } from "./teaching-sessions";
 import { OpsSettings } from "./ops-admin";
 import { AppShell, NotificationsPage, type NavItem } from "./shell";
 import { PROGRAMMES } from "@/lib/config";
@@ -172,6 +173,7 @@ function Enrolments() {
                 </div>
                 <Btn small type="submit" disabled={busy}>Set weekly time</Btn>
               </form>
+              <div className="md:col-span-2"><EnrolmentClasses enrolmentId={e.id} studentId={e.student_id} /></div>
             </div>}
           </li>
         ))}</ul>
@@ -571,7 +573,7 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
       </>}
       {tab === "records" && <Academics />}
       {tab === "allocation" && <div className="space-y-6"><Enrolments /><CapacityReport /></div>}
-      {tab === "attendance" && <Attendance />}
+      {tab === "attendance" && <div className="space-y-6"><Attendance /><HolidaysAdmin /></div>}
       {tab === "assessments" && <Assessments />}
       {tab === "materials" && <Materials />}
       {tab === "content" && <WebsiteContent go={setTab} access={access} />}

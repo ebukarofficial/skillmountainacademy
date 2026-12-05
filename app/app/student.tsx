@@ -3,6 +3,7 @@
 // what must I do, when is my next class, has my instructor written, how am I doing"; then My Programme (modules),
 // Learning Materials, Assignments, Assessments, Calendar, Messages, Notifications and Profile.
 // Everything shown comes from the student's own records; nothing is invented.
+import { ClassSummaries } from "./teaching-sessions";
 import { useMemo, useState } from "react";
 import type { Me } from "./page";
 import { SignOutEverywhere } from "./sessions-card";
@@ -406,7 +407,7 @@ export function StudentDashboard({ me }: { me: Me }) {
 
       {tab === "calendar" && <>
         <PageTitle title="Calendar" sub="Live classes and deadlines. Times are Lagos time (WAT)." />
-        <div className="space-y-6"><NextClass s={ov.data?.nextSession ?? null} now={now} /><AcademicCalendar events={events} now={now} title="Academic calendar" /></div>
+        <div className="space-y-6"><NextClass s={ov.data?.nextSession ?? null} now={now} /><AcademicCalendar events={events} now={now} title="Academic calendar" /><ClassSummaries /></div>
       </>}
 
       {tab === "messages" && <><PageTitle title="Messages" sub="Private conversation with your instructor." /><div className="max-w-3xl"><Messages /></div></>}
