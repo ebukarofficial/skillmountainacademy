@@ -27,8 +27,8 @@ const PENDING = "0010_owner_integrity.sql";
 // Expansion Stage B added 0011_catalogue.sql (local/staging only). Production and this staging rehearsal start at 0009,
 // so both are pending; the 0010 evidence below is unchanged and 0011 is checked alongside it.
 // Migrations 0019 (recruitment) and 0020 (operations: backup_runs, ops_alerts) add these tables; they are new (empty) after the upgrade, never changed existing data.
-const RECRUITMENT_TABLES = ["refunds", "payment_exceptions", "backup_runs", "ops_alerts", "recruitment_access", "vacancies", "vacancy_team", "vacancy_programmes", "assessments", "assessment_items", "applicants", "applications", "application_programmes", "application_documents", "applicant_tokens", "applicant_sessions", "assessment_attempts", "assessment_responses", "assessment_scores", "review_requests", "recruitment_stage_history", "recruitment_notes", "interviews", "interview_panel", "interview_evaluations", "hiring_decisions", "recruitment_outbox", "recruitment_rankings"];
-const PENDING_ALL = ["0010_owner_integrity.sql", "0011_catalogue.sql", "0012_pricing_snapshot.sql", "0013_order_idempotency.sql", "0014_payment_attempts.sql", "0015_institution.sql", "0016_approval_execution.sql", "0017_execution_fencing.sql", "0018_payment_reconciliation.sql", "0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_refunds.sql"]; // 0012: Stage D, local/staging only
+const RECRUITMENT_TABLES = ["payment_exceptions", "backup_runs", "ops_alerts", "recruitment_access", "vacancies", "vacancy_team", "vacancy_programmes", "assessments", "assessment_items", "applicants", "applications", "application_programmes", "application_documents", "applicant_tokens", "applicant_sessions", "assessment_attempts", "assessment_responses", "assessment_scores", "review_requests", "recruitment_stage_history", "recruitment_notes", "interviews", "interview_panel", "interview_evaluations", "hiring_decisions", "recruitment_outbox", "recruitment_rankings"];
+const PENDING_ALL = ["0010_owner_integrity.sql", "0011_catalogue.sql", "0012_pricing_snapshot.sql", "0013_order_idempotency.sql", "0014_payment_attempts.sql", "0015_institution.sql", "0016_approval_execution.sql", "0017_execution_fencing.sql", "0018_payment_reconciliation.sql", "0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_recruitment_live.sql", "0024_instructor_vacancies.sql"]; // 0012: Stage D, local/staging only
 // 0011 adds columns (catalogue fields, duration snapshot) and 0012 empty pricing-snapshot columns on orders; no rows added or removed
 const CATALOGUE_TABLES = ["programmes", "enrolments", "orders"];
 const evidence: Record<string, unknown> = {};
@@ -119,14 +119,19 @@ test("3C-C3..C9 apply 0010 to the staging database (wrangler d1 migrations apply
   // C6 audit log: append-only; entries younger than 365 days cannot be deleted.
   assert.throws(() => execLocal(stg, "UPDATE audit_log SET action = 'x' WHERE id = 'a1'"), /append-only/);
   assert.throws(() => execLocal(stg, "DELETE FROM audit_log WHERE id = 'a1'"), /365 days/);
-  // C9 compatibility: every existing table keeps every row and its content; only owner_record is new.
+  // C9 compatibility: every existing table keeps every row and its content; only owner_record is new. 0024 adds the
+  // Owner's approval to audit_log and the recruitment email switch to app_settings: exactly these two rows.
+  assert.deepEqual({ ...one(stg, "SELECT (SELECT COUNT(*) FROM audit_log WHERE id = 'audit-owner-approval-vacancies-2026-12-05') AS a, (SELECT COUNT(*) FROM app_settings WHERE key = 'recruitment_policy') AS s") }, { a: 1, s: 1 });
   const after = backup(stg, dir("backups-after")).manifest;
   const diff = compareManifests(b9.manifest, after, { ignoreTables: ["owner_record", "d1_migrations", "schools", "programme_drafts", "payment_attempts", "departments", "staff_assignments", "staff_invitations", "approval_requests", "execution_fences", ...CATALOGUE_TABLES, ...RECRUITMENT_TABLES] });
   const unexplained = diff.differences.filter((d) => !/migration|schema|trigger|owner_record|schools|programme_drafts|payment_attempts|departments|staff_assignments|staff_invitations|approval_requests|execution_fences|critical|tables? (added|count)/i.test(d) && !RECRUITMENT_TABLES.some((t) => d.startsWith(`table ${t}:`)));
-  assert.deepEqual(unexplained, [], diff.differences.join(" | "));
+  // 0024 (careers go-live) adds one audit_log row (the Owner's approval) and one app_settings row (recruitment emails on).
+  const plusOne = (d: string) => { const m = d.match(/^table (audit_log|app_settings): (\d+) rows vs (\d+)$/); return !!m && Number(m[3]) === Number(m[2]) + 1; };
+  assert.deepEqual(unexplained.filter((d) => !plusOne(d)), [], diff.differences.join(" | "));
   for (const [name, info] of Object.entries(b9.manifest.tables)) {
     if (name === "d1_migrations") continue;
     if (CATALOGUE_TABLES.includes(name)) assert.equal(after.tables[name]?.rows, info.rows, `${name}: same rows (0011 only adds columns)`);
+    else if (name === "audit_log" || name === "app_settings") assert.equal(after.tables[name]?.rows, info.rows + 1, `${name}: one row added by 0024`);
     else assert.equal(after.tables[name]?.sha256, info.sha256, `${name}: content unchanged`);
   }
   // 0011: the existing enrolment keeps the durations it started with; the 21 catalogue drafts are unpublished.
@@ -216,7 +221,8 @@ test("3C-B2 apply 0010 in place: the running Worker becomes compatible; owner re
   await assert.rejects(db.prepare("UPDATE audit_log SET action = 'x' WHERE id = 'gap-demo'").run(), /append-only/);
   await assert.rejects(db.prepare("DELETE FROM audit_log WHERE id = 'gap-demo'").run(), /365 days/);
   // Existing records untouched; existing sessions keep working.
-  for (const [t, n] of Object.entries(rowsBefore)) assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())!.n, n, `${t} rows unchanged`);
+  // 0024 (careers go-live): one more audit_log row (the Owner's approval) and one app_settings row (recruitment emails on).
+  for (const [t, n] of Object.entries(rowsBefore)) assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())!.n, t === "audit_log" || t === "app_settings" ? n + 1 : n, `${t} rows unchanged`);
   assert.equal((await student.get("/api/me")).status, 200, "a student signed in before the migration stays signed in");
   assert.equal((await legacy.get("/api/app/admin/overview")).status, 200);
 });

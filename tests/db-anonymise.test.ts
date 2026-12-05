@@ -75,7 +75,8 @@ test("end to end on an isolated local D1 copy: restore-verified, anonymised, ori
   assert.equal(u.n, 2);
   assert.deepEqual([o.total_kobo, o.status, o.reference], [50000000, "paid", "ANON-ORDERS-1"]);
   assert.equal(rows.n, 0);
-  assert.equal(settings.k, "retention");
+  // recruitment_policy: written by migration 0024 (careers go-live); it holds no personal data and is kept.
+  assert.equal(settings.k, "recruitment_policy,retention");
   assert.throws(() => execLocal(t, "UPDATE audit_log SET action = 'x'"), /append-only/);
 
   // A non-empty output directory is refused (never overwrite an earlier copy).

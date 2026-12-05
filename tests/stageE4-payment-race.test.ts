@@ -475,10 +475,9 @@ test("E4.migration 0018 preserves every historical payment record and adds fail-
   try {
     const db = await old.db();
     // Columns added later (0022) arrive as NULL on old rows; they are not "historical values", so they are left out of the comparison.
-    // (0023 adds refunded_kobo with the default 0.)
-    const later = new Set(["overdue_reminder_at", "extended_to", "extension_reason", "extended_by", "extended_at", "abandon_reminder_at", "expired_at", "fee_kobo", "refunded_at", "cancelled_at"]);
+    const later = new Set(["overdue_reminder_at", "extended_to", "extension_reason", "extended_by", "extended_at", "abandon_reminder_at", "expired_at"]);
     const q = async (s: string) => (await db.prepare(s).all<Record<string, unknown>>()).results
-      .map((r) => Object.fromEntries(Object.entries(r).filter(([k, v]) => !(later.has(k) && v === null) && !(k === "refunded_kobo" && v === 0))));
+      .map((r) => Object.fromEntries(Object.entries(r).filter(([k, v]) => !(later.has(k) && v === null))));
     // Historical records written by the 0017 schema: an order with a stored checkout attempt, and a recorded payment.
     const r = await old.post("/api/register", registration({ programme: "cloud", method: "paystack", idempotencyKey: crypto.randomUUID(), plan: "parts", learner: { ...registration().learner, email: "hist@example.com", country: "Nigeria", countryCode: "NG" } }));
     assert.equal(r.status, 200, await r.clone().text());
@@ -488,7 +487,7 @@ test("E4.migration 0018 preserves every historical payment record and adds fail-
     const snap = async () => JSON.stringify([await q("SELECT id, order_id, instalment_id, attempt, reference, state, authorization_url, access_code, detail, claimed_at, updated_at, released_by, released_reason FROM payment_attempts ORDER BY id"),
       await q("SELECT * FROM payments ORDER BY id"), await q("SELECT * FROM instalments ORDER BY id"), await q("SELECT * FROM orders ORDER BY id"), await q("SELECT * FROM webhook_events ORDER BY id")]);
     const before = await snap();
-    assert.deepEqual(await old.applyPending(), ["0018_payment_reconciliation.sql", "0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_refunds.sql"]);
+    assert.deepEqual(await old.applyPending(), ["0018_payment_reconciliation.sql", "0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_recruitment_live.sql", "0024_instructor_vacancies.sql"]);
     assert.equal(await snap(), before, "no historical value changed");
     const cols = (await q("PRAGMA table_info(payment_attempts)")).map((c) => c.name);
     for (const c of ["version", "verified_status", "verified_at", "verified_version", "first_verified_at", "outcome", "resolved_by", "resolved_reason"]) assert.ok(cols.includes(c), c);

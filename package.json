@@ -36,7 +36,8 @@
     "backup:ship": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backup/ship.mts",
     "db:migrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db/migrate-remote.mts",
     "docs:api": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/api-docs.mts",
-    "sheet:fees": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sheet-fees.mts"
+    "sheet:fees": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sheet-fees.mts",
+    "recruitment:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/recruitment/build-seed.mts"
   },
   "dependencies": {
     "@fontsource-variable/cormorant-garamond": "^5.3.0",

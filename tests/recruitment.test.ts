@@ -6,6 +6,7 @@ import { startWorker, SECRETS } from "./worker-harness.ts";
 import { signIn as helperSignIn, session, type Session } from "./lms-helpers.ts";
 import { stepOf, totpAt } from "../src/server/lms/mfa-crypto.ts";
 import { checkReply, combine, rank, rubricProblems, stageRefusal } from "../src/server/lms/recruitment.ts";
+import { ROLES } from "../scripts/recruitment/vacancies-2026-12.mts";
 
 type W = Awaited<ReturnType<typeof startWorker>>;
 let w: W;
@@ -184,7 +185,9 @@ test("REC.4 public catalogue: search and filters; drafts, closed and expired vac
   await mgr.json("POST", `/api/app/recruitment/assessments/${a2.id}/activate`);
   await mgr.json("POST", `/api/app/recruitment/vacancies/${v2.id}/status`, { action: "publish" });
   const { v: draft } = await makeVacancy(mgr, { title: "Draft Role" });
-  const get = async (q: string) => ((await (await w.fetchApi(`/api/careers/vacancies${q}`)).json()) as { vacancies: { slug: string }[] }).vacancies.map((x) => x.slug).sort();
+  // The 21 instructor vacancies published by migration 0024 are also listed; this test looks at its own vacancies.
+  const seeded = new Set(ROLES.map((r) => r.slug));
+  const get = async (q: string) => ((await (await w.fetchApi(`/api/careers/vacancies${q}`)).json()) as { vacancies: { slug: string }[] }).vacancies.map((x) => x.slug).filter((x) => !seeded.has(x)).sort();
   assert.deepEqual(await get(""), [ids.vacSlug, v2.slug].sort());
   assert.deepEqual(await get("?q=finance"), [v2.slug]);
   assert.deepEqual(await get("?department=academic"), [ids.vacSlug]);
@@ -489,7 +492,7 @@ test("REC.16 migration 0019 applies in place over 0018 and keeps existing record
   try {
     const db = await old.db();
     const before = (await db.prepare("SELECT COUNT(*) AS n FROM programmes").first<{ n: number }>())!.n;
-    assert.deepEqual(await old.applyPending(), ["0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_refunds.sql"]);
+    assert.deepEqual(await old.applyPending(), ["0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_recruitment_live.sql", "0024_instructor_vacancies.sql"]);
     assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM programmes").first<{ n: number }>())!.n, before);
     const tables = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('vacancies', 'applications', 'assessment_scores', 'recruitment_access', 'hiring_decisions')").all()).results;
     assert.equal(tables.length, 5);

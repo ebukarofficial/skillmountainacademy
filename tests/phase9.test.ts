@@ -46,7 +46,8 @@ test("free-plan limits: small bundle, capped cron work, few queries per request"
   // INTERNAL regression budget (project-defined), not a Cloudflare limit: it catches unexpected growth of the minified
   // esbuild build of src/worker.ts measured here. Cloudflare checks a different number, Wrangler's uncompressed
   // "Total Upload" (unminified, as wrangler.jsonc does not minify), against 64 MiB on every plan (docs/upgrade/LIMITS.md).
-  // History: 200 -> 300 KiB (final brief), 320 KiB (Stages B to D.1.1), 360 KiB (Stage E), 512 KiB (Owner decision D-UI6), 640 KiB (Owner decision, Prompt 10, 5 Dec 2026).
+  // History: 200 -> 300 KiB (final brief), 320 KiB (Stages B to D.1.1), 360 KiB (Stage E), 512 KiB (Owner decision D-UI6),
+  // 640 KiB (Owner decision, 5 Dec 2026: careers go-live and payments; measured 528,115 bytes = 515.7 KiB at the change).
   assert.ok(kb < 640, `Worker bundle ${kb.toFixed(1)} KiB (minified) exceeds the internal 640 KiB regression budget`);
   assert.ok(Number(read("src/server/cron.ts").match(/MAX_NOTICES_PER_RUN = (\d+)/)![1]) <= 20, "each cron run stays under 50 subrequests and 50 D1 queries");
   const src = files("src", [".ts"]).map(read).join("\n");
