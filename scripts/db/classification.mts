@@ -45,6 +45,7 @@ export const CLASSIFICATION: Record<string, TableClass> = {
   instalments: { class: "financial" },
   payments: { class: "financial" },
   payment_exceptions: { class: "financial" },
+  refunds: { class: "financial" },
   webhook_events: { class: "financial", note: "payment-provider events already processed (prevents double crediting)" },
   holds: { class: "financial", note: "timed price holds" },
   programme_admissions: { class: "admissions", seeded: true },

@@ -20,7 +20,7 @@ import { backup, readAll, readSchema, type SchemaEntry } from "./dump.mts";
 import { verifyRestore } from "./restore.mts";
 import { isMain, parseArgs } from "./args.mts";
 
-export type Rule = "keep" | "email" | "name" | "first_name" | "surname" | "phone" | "text" | "null" | "json_object" | "ref";
+export type Rule = "keep" | "email" | "name" | "first_name" | "surname" | "phone" | "text" | "null" | "json_object" | "json_array" | "ref";
 export type TablePolicy = { empty: true; why: string } | { columns: Record<string, Rule> };
 const keep = (...cols: string[]) => Object.fromEntries(cols.map((c) => [c, "keep" as Rule]));
 
@@ -48,14 +48,17 @@ export const POLICY: Record<string, TablePolicy> = {
   payment_attempts: { columns: { ...keep("id", "order_id", "instalment_id", "attempt", "state", "claimed_at", "updated_at", "released_reason", "version", "verified_status", "verified_at", "verified_version", "first_verified_at", "outcome", "resolved_reason"), reference: "ref", authorization_url: "null", access_code: "null", detail: "null", released_by: "null", resolved_by: "null" } },
   orders: { columns: { ...keep("id", "created_at", "registration_id", "programme_slug", "plan", "method", "total_kobo", "regular_kobo", "hold_id", "group_size", "display_currency", "fx_rate", "fx_at", "status",
     "residence_country", "ip_country", "pricing_tier", "tuition_currency", "tuition_minor", "charge_currency", "pricing_snapshot",
-    "request_fingerprint", "abandon_reminder_at", "expired_at"), reference: "ref", idempotency_key: "null", payment_init: "null" } },
-  instalments: { columns: { ...keep("id", "order_id", "seq", "amount_kobo", "due_date", "status", "reminder_sent_at", "link_sent_at", "paid_at", "overdue_reminder_at", "extended_to", "extended_by", "extended_at"), reference: "ref", extension_reason: "text" } },
+    "request_fingerprint", "abandon_reminder_at", "expired_at", "refunded_kobo", "refunded_at"), reference: "ref", idempotency_key: "null", payment_init: "null" } },
+  instalments: { columns: { ...keep("id", "order_id", "seq", "amount_kobo", "due_date", "status", "reminder_sent_at", "link_sent_at", "paid_at", "overdue_reminder_at", "extended_to", "extended_by", "extended_at", "cancelled_at", "refunded_at"), reference: "ref", extension_reason: "text" } },
   payment_exceptions: { columns: { ...keep("id", "kind", "provider", "order_id", "instalment_id", "payment_id", "amount_kobo", "currency", "expected_kobo", "paid_at", "status", "resolved_by", "resolved_at", "notified_at", "created_at"),
     provider_ref: "ref", charge_id: "null", payer_email: "email", detail: "text", resolution_note: "text" } },
-  payments: { columns: { ...keep("id", "order_id", "instalment_id", "provider", "amount_kobo", "currency", "status", "paid_at", "created_at"), provider_ref: "ref" } },
+  payments: { columns: { ...keep("id", "order_id", "instalment_id", "provider", "amount_kobo", "currency", "status", "paid_at", "created_at", "fee_kobo"), provider_ref: "ref" } },
+  refunds: { columns: { ...keep("id", "order_id", "payment_id", "amount_kobo", "suggested_kobo", "currency", "clause", "asked_on", "ends_place", "method", "status", "requested_by", "requested_at",
+    "approved_by", "approved_at", "self_approved", "rejected_by", "rejected_at", "processed_by", "processing_at", "processed_at", "failed_at", "updated_at"),
+    reference: "ref", calculation_json: "null", reason: "text", legs_json: "json_array", bank_reference: "ref", decision_note: "text", failure_reason: "text" } },
   webhook_events: { empty: true, why: "payment-provider event ids belong to the production Paystack account" },
   holds: { columns: { ...keep("id", "programme_slug", "started_at", "expires_at", "cooldown_until"), visitor_hash: "null", ip_hash: "null" } },
-  children_enquiries: { columns: { ...keep("id", "created_at", "child_age", "programme_interest", "status", "updated_at", "updated_by"), parent_name: "name", email: "email", phone: "phone", message: "text", ip_hash: "null", notes_json: "null" } },
+  children_enquiries: { columns: { ...keep("id", "created_at", "child_age", "programme_interest", "status", "updated_at", "updated_by"), parent_name: "name", email: "email", phone: "phone", message: "text", ip_hash: "null", notes_json: "json_array" } },
   rate_limits: { empty: true, why: "keys contain hashed addresses" },
   users: { columns: { ...keep("id", "role", "status", "student_no", "specialization", "registration_id", "created_at", "last_login_at", "verification", "public_profile", "staff_no", "email_prefs",
     "profile_submitted_at", "verified_at", "guardian_contact_ok", "admin_role", "removed_at", "removed_by", "mfa_required", "highest_qualification", "country_origin", "country_residence", "languages"),
@@ -168,6 +171,7 @@ function expr(table: string, col: string, rule: Rule): string | null {
     case "phone": return `CASE WHEN ${c} IS NULL THEN NULL ELSE printf('+000%08d', ${n}) END`;
     case "text": return `CASE WHEN ${c} IS NULL THEN NULL ELSE '[anonymised]' END`;
     case "json_object": return `CASE WHEN ${c} IS NULL THEN NULL ELSE '{}' END`;
+    case "json_array": return `CASE WHEN ${c} IS NULL THEN NULL ELSE '[]' END`;
     case "ref": return `CASE WHEN ${c} IS NULL THEN NULL ELSE printf('ANON-${table.toUpperCase()}-%d', ${n}) END`;
   }
 }
