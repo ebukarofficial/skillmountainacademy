@@ -1,4 +1,5 @@
 // Enrolments, the fixed weekly timetable, class sessions, Google Meet links, attendance, courses and notifications.
+import { accessEndedByRefund } from "../data/refunds";
 import { completedLessons } from "../data/coursework";
 import { PROGRAMMES, findProgramme } from "../../../../lib/config.ts";
 import { ApiError, nowIso } from "../../http";
@@ -18,6 +19,7 @@ import { instructorPublic } from "../views";
 import { snapshotEnrolmentDurations } from "../data/catalogue";
 import { requireAssignmentAllowed } from "../capacity";
 import { assertLifecycleAllowsNew } from "../../catalogue";
+import { assertContentOpen, learnerStanding } from "../payment-standing";
 
 export const MEET_RE = /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(\?[\w=&-]{0,60})?$/;
 const progName = (slug: string) => findProgramme(slug)?.name ?? slug;
@@ -292,6 +294,9 @@ route("GET", "/api/app/student/sessions", ["student"], async (c) =>
   ok({ sessions: (await listSessions(c.db, { studentId: c.user.id, ...range(c, 28), limit: 200 })).map((r) => sessionView(r, c.user)) }));
 
 route("GET", "/api/app/student/overview", ["student"], async (c) => {
+  // Prompt 09: the learner's payment standing drives the dashboard banner (from 7 days overdue) and the pause notice.
+  // Prompt 10: accessEnded = a refund ended the learner's place (the dashboard says so instead of the payment banner).
+  const payment = { ...(await learnerStanding(c, true)), accessEnded: await accessEndedByRefund(c.db, c.user.email, null).catch(() => false) };
   const enrolments = await studentEnrolments(c.db, c.user.id);
   const out = [];
   for (const e of enrolments) {
@@ -302,7 +307,7 @@ route("GET", "/api/app/student/overview", ["student"], async (c) => {
       timetable: t ? { weekday: t.weekday, day: DAYS[t.weekday], startTime: t.start_time, durationMin: t.duration_min, from: t.effective_from } : null });
   }
   const upcoming = await listSessions(c.db, { studentId: c.user.id, from: new Date(Date.now() - 60 * 60_000).toISOString(), to: new Date(Date.now() + 30 * 86400_000).toISOString(), status: "scheduled", limit: 3 });
-  return ok({ enrolments: out, nextSession: upcoming.filter((u) => Date.parse(u.ends_at) > Date.now()).map((u) => sessionView(u, c.user))[0] ?? null });
+  return ok({ enrolments: out, nextSession: upcoming.filter((u) => Date.parse(u.ends_at) > Date.now()).map((u) => sessionView(u, c.user))[0] ?? null, payment });
 });
 
 // ======================= SHARED =======================
@@ -327,6 +332,7 @@ route("GET", "/api/app/programmes/:slug/courses", ALL, async (c) => {
     const e = await findEnrolment(c.db, c.user.id, slug);
     if (!e) throw notFound("That programme");
     assertEnrolment(c.user, e);
+    await assertContentOpen(c, slug); // Prompt 09: paused while a part is more than 14 days overdue; Prompt 10: closed after a refund
   } else if (c.user.role === "instructor") {
     if (!(await instructorEnrolments(c.db, c.user.id)).some((e) => e.programme_slug === slug)) throw notFound("That programme");
   }

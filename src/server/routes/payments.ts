@@ -11,6 +11,7 @@ import { ipPseudonym } from "../privacy";
 import { button, esc, layout, letter, notice, sendEmail, table } from "../email";
 import { mirrorToSheet } from "../sheet";
 import { ensureStudentAccount } from "../lms/accounts";
+import { applyPaystackRefund } from "../refunds";
 import { sendSignInLink } from "../lms/routes/auth";
 
 const PAYSTACK = "https://api.paystack.co";
@@ -59,6 +60,7 @@ const NEEDS_CHECK = "We could not confirm whether your Paystack payment page was
 export async function initiatePayment(env: AppEnv, repo: Repo, order: OrderRow, inst: InstalmentRow, email: string, callbackUrl: string): Promise<InitResult> {
   if (!env.PAYSTACK_SECRET_KEY) throw new ApiError(503, "not_configured", "Online payment is not set up yet.");
   if (inst.status === "paid") throw new ApiError(409, "already_paid", "This part is already paid. Thank you.");
+  if (order.status === "cancelled") throw new ApiError(409, "order_expired", "This registration has expired. Please register again from the programme page, or contact Admissions.");
   if (!order.id || !(await orderIntegritySupported(repo.db))) throw new ApiError(503, "payment_unavailable", "Online payment is briefly unavailable. Please try again shortly or contact Admissions.");
   // No pricing record, no online payment (historical orders made before Stage D excepted).
   const integrity = await repo.paymentIntegrity(order.id);
@@ -134,23 +136,79 @@ function safeEqual(a: string, b: string) {
   return d === 0;
 }
 
-type Charge = { id?: number; reference?: string; amount?: number; currency?: string; status?: string; paid_at?: string; metadata?: { instalment_id?: string } };
+type Charge = { id?: number; reference?: string; amount?: number; currency?: string; status?: string; paid_at?: string; fees?: number | null; metadata?: { instalment_id?: string }; customer?: { email?: string } };
+
+// ---------- Prompt 09: the payment exception queue ----------
+// Money that arrived but cannot be applied automatically is saved once per provider reference with "needs review" and
+// shown in Admin > Payments > Exceptions; Finance administrators are emailed about each new one.
+export type ExceptionKind = "short" | "currency" | "unknown_reference" | "duplicate" | "expired_order";
+export const EXCEPTION_LABEL: Record<ExceptionKind, string> = {
+  short: "Less than the amount due", currency: "Paid in a currency other than naira", unknown_reference: "Reference not recognised",
+  duplicate: "Part was already paid", expired_order: "Order expired or cancelled",
+};
+export async function recordException(env: AppEnv, repo: Repo, ctx: ExecutionContext | null, e: { kind: ExceptionKind; provider: "paystack" | "bank"; providerRef: string; chargeId?: string | null;
+  orderId?: string | null; instalmentId?: string | null; paymentId?: string | null; amountKobo?: number | null; currency?: string | null; expectedKobo?: number | null; payerEmail?: string | null; paidAt?: string | null; detail?: string | null }) {
+  const id = crypto.randomUUID();
+  const at = nowIso();
+  const isNew = await repo.addException({ id, kind: e.kind, provider: e.provider, provider_ref: e.providerRef.slice(0, 120), charge_id: e.chargeId ?? null, order_id: e.orderId ?? null, instalment_id: e.instalmentId ?? null,
+    payment_id: e.paymentId ?? null, amount_kobo: e.amountKobo ?? null, currency: e.currency ? e.currency.slice(0, 8) : null, expected_kobo: e.expectedKobo ?? null,
+    payer_email: e.payerEmail ? e.payerEmail.toLowerCase().slice(0, 200) : null, paid_at: e.paidAt ?? null, detail: e.detail ? e.detail.slice(0, 500) : null, created_at: at }).catch(() => false);
+  if (!isNew) return null; // already queued (Paystack retries its webhook): one exception, one email
+  const work = notifyFinance(env, repo, id, e.kind, e.amountKobo ?? null, e.currency ?? null, e.providerRef);
+  if (ctx) ctx.waitUntil(work.catch(() => undefined)); else await work.catch(() => undefined);
+  return id;
+}
+async function notifyFinance(env: AppEnv, repo: Repo, id: string, kind: ExceptionKind, amountKobo: number | null, currency: string | null, ref: string) {
+  const to = await repo.financeRecipients().catch(() => [] as string[]);
+  const recipients = to.length ? to : [env.ADMIN_EMAIL || "admission@skillmountainacademy.com"];
+  const amount = amountKobo == null ? "unknown" : currency && currency !== "NGN" ? `${(amountKobo / 100).toLocaleString("en-GB")} ${esc(currency)}` : money(amountKobo / 100, "NGN");
+  let sent = false;
+  for (const addr of recipients) {
+    sent = (await sendEmail(env, { to: addr, subject: `Payment needs review: ${EXCEPTION_LABEL[kind]}`, html: notice("A payment needs review",
+      `${table([["Issue", EXCEPTION_LABEL[kind]], ["Amount", amount], ["Reference", esc(ref)]])}<p>Open Admin &gt; Payments &gt; Exceptions to match it to an order, mark it refunded, or dismiss it.</p>${button(`${siteUrl(env)}/app/?tab=payments`, "Open exceptions")}`, "payment") })) || sent;
+  }
+  if (sent) await repo.setExceptionNotified(id, nowIso());
+}
 
 // Records a successful Paystack charge. Safe to call any number of times for the same charge.
 export async function recordCharge(env: AppEnv, repo: Repo, ctx: ExecutionContext, ch: Charge, eventId: string): Promise<"recorded" | "duplicate" | "ignored"> {
   if (ch.status !== "success" || !ch.reference) return "ignored";
   const instRef = instalmentRefOf(ch.reference);
   const inst = instRef ? await repo.getInstalmentByReference(instRef) : null;
-  if (!inst) { console.warn("paystack charge for unknown reference", ch.reference); return "ignored"; }
-  // The amount must be the full part, in naira. Anything else is left for the owner to check by hand.
+  const paidAt = ch.paid_at && !Number.isNaN(Date.parse(ch.paid_at)) ? new Date(ch.paid_at).toISOString() : nowIso();
+  const base = { provider: "paystack" as const, providerRef: ch.reference, chargeId: ch.id != null ? String(ch.id) : null, amountKobo: typeof ch.amount === "number" ? ch.amount : null,
+    currency: ch.currency ?? null, payerEmail: ch.customer?.email ?? null, paidAt };
+  if (!inst) {
+    console.warn("paystack charge for unknown reference", ch.reference);
+    await recordException(env, repo, ctx, { ...base, kind: "unknown_reference", detail: "Paystack reported a successful charge whose reference matches no part of any order." });
+    return "ignored";
+  }
+  const order = await repo.getOrder(inst.order_id);
+  // Prompt 09: an order that expired (or was cancelled) is not re-admitted by a late payment; a person decides.
+  if (order?.status === "cancelled") {
+    await repo.flagAttempt(ch.reference);
+    await recordException(env, repo, ctx, { ...base, kind: "expired_order", orderId: inst.order_id, instalmentId: inst.id, expectedKobo: inst.amount_kobo, detail: order.expired_at ? `Order expired on ${order.expired_at.slice(0, 10)}.` : "Order was cancelled." });
+    return "ignored";
+  }
+  // The amount must be the full part, in naira. Anything else goes to the exception queue for Finance.
   if (ch.currency !== "NGN" || typeof ch.amount !== "number" || ch.amount < inst.amount_kobo || (ch.metadata?.instalment_id ?? inst.id) !== inst.id) {
     console.error("paystack amount mismatch", ch.reference, ch.amount, ch.currency, inst.amount_kobo);
     await repo.flagAttempt(ch.reference); // Stage E.4: money arrived that a person must reconcile; no new checkout meanwhile
+    const kind: ExceptionKind = ch.currency !== "NGN" ? "currency" : typeof ch.amount === "number" && ch.amount < inst.amount_kobo ? "short" : "unknown_reference";
+    await recordException(env, repo, ctx, { ...base, kind, orderId: inst.order_id, instalmentId: inst.id, expectedKobo: inst.amount_kobo,
+      detail: kind === "unknown_reference" ? "The charge's metadata names a different part of the order." : null });
     return "ignored";
   }
-  const paidAt = ch.paid_at && !Number.isNaN(Date.parse(ch.paid_at)) ? new Date(ch.paid_at).toISOString() : nowIso();
-  const isNew = await repo.recordPayment({ id: crypto.randomUUID(), orderId: inst.order_id, instalmentId: inst.id, providerRef: ch.reference, amountKobo: ch.amount, currency: "NGN", paidAt, eventId });
+  const wasPaid = inst.status === "paid";
+  const paymentId = crypto.randomUUID();
+  const isNew = await repo.recordPayment({ id: paymentId, orderId: inst.order_id, instalmentId: inst.id, providerRef: ch.reference, amountKobo: ch.amount, currency: "NGN", paidAt, eventId,
+    feeKobo: typeof ch.fees === "number" && ch.fees >= 0 ? Math.round(ch.fees) : null });
   if (!isNew) return "duplicate";
+  // A second, different charge for a part that was already paid: the money is recorded, and Finance decides on a refund.
+  if (wasPaid) {
+    await recordException(env, repo, ctx, { ...base, kind: "duplicate", orderId: inst.order_id, instalmentId: inst.id, paymentId, expectedKobo: inst.amount_kobo, detail: "This part had already been paid before this charge." });
+    return "duplicate";
+  }
   ctx.waitUntil(afterPayment(env, repo, inst, ch.amount, ch.reference));
   return "recorded";
 }
@@ -169,7 +227,7 @@ export async function afterPayment(env: AppEnv, repo: Repo, inst: InstalmentRow,
   const site = siteUrl(env);
   const rows: [string, string][] = [["Programme", name], ["Amount paid", ngn(amountKobo)], ["Reference", ref], ...(p ? [["Duration", duration(p)] as [string, string]] : [])];
   const booking = env.CLASS_BOOKING_URL ? button(env.CLASS_BOOKING_URL, "Book my classes") : "<p>We will send you a link to choose your class days and times within one working day.</p>";
-  const rest = left.length ? `<p>Still to pay: ${left.map((i) => `part ${i.seq}, ${ngn(i.amount_kobo)} due ${i.due_date}`).join("; ")}. We email a payment link on each due date, with a reminder 3 days before. Live sessions are paused if a payment is more than 2 weeks late.</p>` : "<p>Your programme is now fully paid.</p>";
+  const rest = left.length ? `<p>Still to pay: ${left.map((i) => `part ${i.seq}, ${ngn(i.amount_kobo)} due ${i.due_date}`).join("; ")}. We email a payment link on each due date, with a reminder 3 days before. Learning content is paused if a payment is more than 2 weeks late, until it is paid.</p>` : "<p>Your programme is now fully paid.</p>";
   const welcome = inst.seq === 1;
   // First payment: the learner gets a student account and enrolment on the learning platform.
   const student = welcome ? await ensureStudentAccount(env, reg, order) : null;
@@ -204,11 +262,33 @@ export async function handleWebhook(req: Request, env: AppEnv, ctx: ExecutionCon
   if (!safeEqual(sig.toLowerCase(), await hmacHex("SHA-512", env.PAYSTACK_SECRET_KEY, raw))) return json({ ok: false, error: "bad_signature" }, 401);
   let evt: { event?: string; data?: Charge };
   try { evt = JSON.parse(raw); } catch { return json({ ok: false }, 400); }
+  // Prompt 10: Paystack refund events (refund.pending / processing / processed / failed / needs-attention).
+  if (evt.event?.startsWith("refund.") && evt.data) return json({ ok: true, result: await applyPaystackRefund(env, ctx, evt.data as unknown as PaystackRefund) });
   if (evt.event !== "charge.success" || !evt.data) return json({ ok: true, ignored: true });
   const repo = new Repo(env.DB);
   const eventId = `paystack:${evt.data.id ?? (await sha256(raw))}`;
   const result = await recordCharge(env, repo, ctx, evt.data, eventId);
   return json({ ok: true, result });
+}
+
+// ---------- Paystack refund API (Prompt 10) ----------
+// POST /refund queues a refund of `amount` kobo against one transaction (its reference); GET /refund/:id reads its status.
+// Never throws: a refusal or no answer comes back as { ok: false, detail }.
+export type PaystackRefund = { id?: number | string; status?: string; amount?: number; transaction_reference?: string; transaction?: { reference?: string } | number };
+export async function paystackRefund(env: AppEnv, body: { transaction: string; amount: number; merchant_note: string; customer_note: string }): Promise<{ ok: true; refund: PaystackRefund } | { ok: false; detail: string }> {
+  return paystackCall(env, "/refund", { method: "POST", body: JSON.stringify({ ...body, currency: "NGN" }) });
+}
+export const paystackRefundStatus = (env: AppEnv, id: string) => paystackCall(env, `/refund/${encodeURIComponent(id)}`, {});
+async function paystackCall(env: AppEnv, path: string, init: RequestInit): Promise<{ ok: true; refund: PaystackRefund } | { ok: false; detail: string }> {
+  if (!env.PAYSTACK_SECRET_KEY) return { ok: false, detail: "Online payment is not set up." };
+  try {
+    const r = await fetch(`${PAYSTACK}${path}`, { ...init, signal: AbortSignal.timeout(PAYSTACK_TIMEOUT_MS), headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`, "content-type": "application/json" } });
+    const j = (await r.json().catch(() => null)) as { status?: boolean; message?: string; data?: PaystackRefund } | null;
+    if (r.ok && j?.status && j.data) return { ok: true, refund: j.data };
+    return { ok: false, detail: `Paystack refused (${r.status}): ${String(j?.message ?? "unreadable answer").slice(0, 200)}` };
+  } catch (e) {
+    return { ok: false, detail: `no answer from Paystack (${(e as Error)?.name ?? "error"})` };
+  }
 }
 
 // Asks Paystack directly (the learner returned before the webhook, or Finance checks an attempt). Never throws for a
@@ -260,7 +340,7 @@ export async function handlePayLink(req: Request, env: AppEnv): Promise<Response
     const pay = await initiatePayment(env, repo, order, inst, reg.email, `${site}/checkout/?p=${order.programme_slug}&ref=${order.reference}`);
     return Response.redirect(pay.authorizationUrl, 302);
   } catch (e) {
-    if (e instanceof ApiError && ["payment_in_progress", "payment_needs_check", "payment_start_failed", "payment_unavailable", "payment_blocked"].includes(e.code))
+    if (e instanceof ApiError && ["payment_in_progress", "payment_needs_check", "payment_start_failed", "payment_unavailable", "payment_blocked", "order_expired"].includes(e.code))
       return Response.redirect(`${site}/?notice=pay-unavailable`, 302);
     throw e;
   }

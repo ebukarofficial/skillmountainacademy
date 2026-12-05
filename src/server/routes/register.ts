@@ -5,7 +5,7 @@ import { assertLifecycleAllowsNew, resolveProgramme } from "../catalogue";
 import { buildSnapshot, getFxPolicy, ipCountry, quoteTuition, resolveCountry, snapshotProblems, validCountry, countryCodeServer } from "../pricing";
 import { dueDays, lagosDate, money, planParts, priceNaira, type Currency, type Plan } from "../../../lib/pricing.ts";
 import type { AppEnv } from "../env";
-import { siteUrl } from "../env";
+import { paystackMode, siteUrl } from "../env";
 import { ApiError, clientIp, json, nowIso, randomCode, readJson, sameOrigin } from "../http";
 import { orderIntegritySupported, Repo, type InstalmentRow, type OrderRow, type RegistrationRow } from "../repo";
 import { verifyTurnstile } from "../turnstile";
@@ -203,7 +203,7 @@ async function afterRegister(env: AppEnv, d: { prog: Programme; learner: ReturnT
   const rows: [string, string][] = [["Programme", prog.name], ["Duration", duration(prog)], ["Reference", order.reference], ["Total", ngn(order.total_kobo)]];
   const schedule = instalments.length > 1
     ? `<p>You chose to pay in 3 parts:</p>${table(instalments.map((i) => [`Part ${i.seq}${i.seq === 1 ? " (now)" : ""}`, `${ngn(i.amount_kobo)} · due ${i.due_date}`]))}
-       <p>We email a secure Paystack link for parts 2 and 3 on their due dates, with a reminder 3 days before. Live sessions are paused if a payment is more than 2 weeks late.</p>`
+       <p>We email a secure Paystack link for parts 2 and 3 on their due dates, with a reminder 3 days before. Learning content is paused if a payment is more than 2 weeks late, until it is paid.</p>`
     : "";
   const bank = order.method === "bank"
     ? `<p>Please pay <b>${ngn(instalments[0].amount_kobo)}</b> to:</p>${table([["Account name", BANK.name], ["Account number", BANK.number], ["Bank", BANK.bank]])}
@@ -222,8 +222,11 @@ async function afterRegister(env: AppEnv, d: { prog: Programme; learner: ReturnT
   });
   // Same fields as the old website flow, so the existing "Applications" tab keeps working.
   // notify=false tells the updated Apps Script not to send its own email when Resend already did.
+  // Prompt 09: once Paystack is live, the Worker is the only checkout. The Sheet becomes a record only: the row is sent as
+  // "registration" (logged, never emailed, never verified by the script), whatever happened to the Worker's own email.
+  const live = paystackMode(env) === "live";
   await mirrorToSheet(env, {
-    action: "apply", notify: !emailed, reference: order.reference, method: order.method === "bank" ? "Bank transfer" : "Paystack", programme: prog.name, fullName,
+    action: live ? "registration" : "apply", notify: live ? false : !emailed, reference: order.reference, method: order.method === "bank" ? "Bank transfer" : "Paystack", programme: prog.name, fullName,
     adult: learner.adult, country: learner.country, city: learner.city, phone: learner.phone, email: learner.email, education: learner.education,
     duration: duration(prog), english: learner.english, guardianName: learner.guardian_name, guardianPhone: learner.guardian_phone,
     computerLiterate: learner.computer_literate, background: learner.background, backgroundDetail: learner.background_detail, why: learner.why,

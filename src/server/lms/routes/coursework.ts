@@ -20,6 +20,7 @@ import { studentForInstructor } from "../views";
 import { indexResource, removeResourceIndex } from "../ai-index";
 import { Repo } from "../../repo";
 import { checkContent, checkUpload, tooLarge, DOC_TYPES, MAX_FILE_MB, MAX_PHOTO_MB, PHOTO_TYPES } from "../upload-rules";
+import { assertContentOpen } from "../payment-standing";
 
 const progName = (s: string) => findProgramme(s)?.name ?? s;
 
@@ -153,6 +154,7 @@ async function loadResource(c: Ctx, write = false) {
 }
 
 route("GET", "/api/app/resources", ALL, async (c) => {
+  await assertContentOpen(c); // Prompt 09: paused while a part is more than 14 days overdue
   const slugs = await mySlugs(c);
   const want = c.url.searchParams.get("programme");
   return ok({ resources: (await listResources(c.db, want ? slugs.filter((s) => s === want) : slugs, c.user.role === "student")).map(resourceView) });
@@ -210,7 +212,7 @@ route("PUT", "/api/app/resources/:id/file", ["admin", "instructor"], async (c) =
   await c.audit("resource.file", "resource", r.id);
   return ok({ resource: resourceView({ ...r, file_key: f.key, file_name: f.name }) });
 });
-route("GET", "/api/app/files/resource/:id", ALL, async (c) => { const r = await loadResource(c); return sendFile(c, r.file_key, r.file_name); });
+route("GET", "/api/app/files/resource/:id", ALL, async (c) => { await assertContentOpen(c); const r = await loadResource(c); return sendFile(c, r.file_key, r.file_name); });
 
 // ======================= ASSIGNMENTS =======================
 route("POST", "/api/app/instructor/assignments", ["instructor"], async (c) => {

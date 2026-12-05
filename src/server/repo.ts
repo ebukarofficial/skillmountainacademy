@@ -14,6 +14,7 @@ export type OrderRow = {
   id: string; reference: string; created_at: string; registration_id: string; programme_slug: string; plan: "full" | "parts";
   method: "paystack" | "bank"; total_kobo: number; regular_kobo: number; hold_id: string | null; group_size: number;
   display_currency: string; fx_rate: number | null; fx_at: string | null; status: "pending" | "part_paid" | "paid" | "cancelled";
+  expired_at?: string | null; abandon_reminder_at?: string | null; // Prompt 09 (migration 0022)
 };
 export type PaymentAttempt = {
   id: string; order_id: string; instalment_id: string; attempt: number; reference: string; state: "claimed" | "initialized" | "failed" | "uncertain" | "released";
@@ -24,6 +25,7 @@ export type PaymentAttempt = {
 export type InstalmentRow = {
   id: string; order_id: string; seq: number; amount_kobo: number; due_date: string; reference: string;
   status: "due" | "paid" | "overdue"; reminder_sent_at: string | null; link_sent_at: string | null; paid_at: string | null;
+  overdue_reminder_at?: string | null; extended_to?: string | null; // Prompt 09 (migration 0022)
 };
 export type HoldRow = {
   id: string; visitor_hash: string; ip_hash: string | null; programme_slug: string; started_at: string; expires_at: string; cooldown_until: string;
@@ -200,11 +202,16 @@ export class Repo {
   // ---------- payments (idempotent) ----------
   // Records a successful payment exactly once. Returns false if this provider reference was already processed.
   // The payment row, the instalment status and the order status change together in one batch.
-  async recordPayment(p: { id: string; orderId: string; instalmentId: string; providerRef: string; amountKobo: number; currency: string; paidAt: string; eventId: string }): Promise<boolean> {
+  async recordPayment(p: { id: string; orderId: string; instalmentId: string; providerRef: string; amountKobo: number; currency: string; paidAt: string; eventId: string; feeKobo?: number | null }): Promise<boolean> {
     const res = await guard(() => this.db.batch([
       this.db.prepare("INSERT INTO webhook_events (id, received_at) VALUES (?1, ?2) ON CONFLICT(id) DO NOTHING").bind(p.eventId, p.paidAt),
-      this.db.prepare(`INSERT INTO payments (id, order_id, instalment_id, provider, provider_ref, amount_kobo, currency, status, paid_at, created_at) VALUES (?1, ?2, ?3, 'paystack', ?4, ?5, ?6, 'success', ?7, ?7) ON CONFLICT(provider_ref) DO NOTHING`)
-        .bind(p.id, p.orderId, p.instalmentId, p.providerRef, p.amountKobo, p.currency, p.paidAt),
+      // Prompt 10: the Paystack fee is saved when the charge carries it (column added by 0023). Without a fee the
+      // statement is the one older schemas know.
+      (p.feeKobo == null
+        ? this.db.prepare(`INSERT INTO payments (id, order_id, instalment_id, provider, provider_ref, amount_kobo, currency, status, paid_at, created_at) VALUES (?1, ?2, ?3, 'paystack', ?4, ?5, ?6, 'success', ?7, ?7) ON CONFLICT(provider_ref) DO NOTHING`)
+          .bind(p.id, p.orderId, p.instalmentId, p.providerRef, p.amountKobo, p.currency, p.paidAt)
+        : this.db.prepare(`INSERT INTO payments (id, order_id, instalment_id, provider, provider_ref, amount_kobo, currency, status, paid_at, created_at, fee_kobo) VALUES (?1, ?2, ?3, 'paystack', ?4, ?5, ?6, 'success', ?7, ?7, ?8) ON CONFLICT(provider_ref) DO NOTHING`)
+          .bind(p.id, p.orderId, p.instalmentId, p.providerRef, p.amountKobo, p.currency, p.paidAt, p.feeKobo)),
       this.db.prepare("UPDATE instalments SET status = 'paid', paid_at = ?2 WHERE id = ?1 AND status != 'paid'").bind(p.instalmentId, p.paidAt),
       this.db.prepare(`UPDATE orders SET status = CASE WHEN (SELECT COUNT(*) FROM instalments WHERE order_id = ?1 AND status != 'paid') = 0 THEN 'paid' ELSE 'part_paid' END WHERE id = ?1`).bind(p.orderId),
     ]));
@@ -212,24 +219,69 @@ export class Repo {
   }
 
   // ---------- instalment schedule (cron) ----------
-  // Parts 2 and 3 of online (Paystack) orders that need a payment link (due today or earlier, link not sent yet)
-  // or a reminder (due in 3 days, reminder not sent yet). One query with the learner's contact details.
-  // Bank-transfer orders are confirmed by hand in the Google Sheet, so they are left out.
+  // Parts 2 and 3 that need their due-date notice (due today or earlier, not sent yet) or a reminder (due in 3 days,
+  // not sent yet). One query with the learner's contact details. Prompt 09: bank-transfer orders are included (their
+  // notice carries the bank details instead of a Paystack link), and a Finance extension moves the due date.
   async instalmentsToNotify(today: string, reminderDay: string, limit: number) {
     const r = await guard(() => this.db.prepare(
-      `SELECT i.*, o.reference AS order_reference, o.programme_slug, r.email, r.first_name FROM instalments i JOIN orders o ON o.id = i.order_id JOIN registrations r ON r.id = o.registration_id WHERE i.status IN ('due', 'overdue') AND i.seq > 1 AND o.method = 'paystack' AND o.status != 'cancelled' AND o.status != 'pending' AND ((i.due_date <= ?1 AND i.link_sent_at IS NULL) OR (i.due_date = ?2 AND i.reminder_sent_at IS NULL)) ORDER BY i.due_date LIMIT ?3`).bind(today, reminderDay, limit).all<InstalmentRow & { order_reference: string; programme_slug: string; email: string; first_name: string }>());
+      `SELECT i.*, o.reference AS order_reference, o.programme_slug, o.method, r.email, r.first_name FROM instalments i JOIN orders o ON o.id = i.order_id JOIN registrations r ON r.id = o.registration_id WHERE i.status IN ('due', 'overdue') AND i.seq > 1 AND o.status != 'cancelled' AND o.status != 'pending' AND ((max(i.due_date, COALESCE(i.extended_to, i.due_date)) <= ?1 AND i.link_sent_at IS NULL) OR (max(i.due_date, COALESCE(i.extended_to, i.due_date)) = ?2 AND i.reminder_sent_at IS NULL)) ORDER BY i.due_date LIMIT ?3`).bind(today, reminderDay, limit).all<InstalmentRow & { order_reference: string; programme_slug: string; method: string; email: string; first_name: string }>());
     return r.results;
   }
-  // Parts more than 14 days late (for the owner's daily digest).
+  // Parts more than 14 days late (for the owner's daily digest). Prompt 10: never for a cancelled (expired or refunded) order.
   async longOverdue(beforeDate: string) {
     const r = await guard(() => this.db.prepare(
-      `SELECT i.reference, i.amount_kobo, i.due_date, r.email, r.first_name, o.programme_slug FROM instalments i JOIN orders o ON o.id = i.order_id JOIN registrations r ON r.id = o.registration_id WHERE i.status = 'overdue' AND i.due_date < ?1 ORDER BY i.due_date LIMIT 100`).bind(beforeDate)
+      `SELECT i.reference, i.amount_kobo, i.due_date, r.email, r.first_name, o.programme_slug FROM instalments i JOIN orders o ON o.id = i.order_id JOIN registrations r ON r.id = o.registration_id WHERE i.status = 'overdue' AND o.status != 'cancelled' AND max(i.due_date, COALESCE(i.extended_to, i.due_date)) < ?1 ORDER BY i.due_date LIMIT 100`).bind(beforeDate)
       .all<{ reference: string; amount_kobo: number; due_date: string; email: string; first_name: string; programme_slug: string }>());
     return r.results;
   }
   async markOverdue(beforeDate: string): Promise<number> {
-    const r = await guard(() => this.db.prepare("UPDATE instalments SET status = 'overdue' WHERE status = 'due' AND seq > 1 AND due_date < ?1").bind(beforeDate).run());
+    const r = await guard(() => this.db.prepare("UPDATE instalments SET status = 'overdue' WHERE status = 'due' AND seq > 1 AND max(due_date, COALESCE(extended_to, due_date)) < ?1 AND order_id NOT IN (SELECT id FROM orders WHERE status = 'cancelled')").bind(beforeDate).run());
     return r.meta.changes ?? 0;
+  }
+
+  // ---------- Prompt 09: overdue reminder (+3 days), abandoned orders, payment exceptions ----------
+  async instalmentsOverdueReminder(cutoff: string, limit: number) {
+    const r = await guard(() => this.db.prepare(
+      `SELECT i.*, o.reference AS order_reference, o.programme_slug, o.method, r.email, r.first_name FROM instalments i JOIN orders o ON o.id = i.order_id JOIN registrations r ON r.id = o.registration_id WHERE i.status IN ('due', 'overdue') AND i.seq > 1 AND o.status IN ('part_paid', 'paid') AND i.overdue_reminder_at IS NULL AND max(i.due_date, COALESCE(i.extended_to, i.due_date)) <= ?1 ORDER BY i.due_date LIMIT ?2`)
+      .bind(cutoff, limit).all<InstalmentRow & { order_reference: string; programme_slug: string; method: string; email: string; first_name: string }>());
+    return r.results;
+  }
+  setOverdueReminded(id: string, at: string) {
+    return guard(() => this.db.prepare("UPDATE instalments SET overdue_reminder_at = ?2 WHERE id = ?1").bind(id, at).run());
+  }
+  // Pending orders with no payment at all, no open exception and no Paystack page opened in the last day.
+  private static ABANDONED = `FROM orders o JOIN registrations r ON r.id = o.registration_id JOIN instalments i ON i.order_id = o.id AND i.seq = 1 WHERE o.status = 'pending' AND o.expired_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id) AND NOT EXISTS (SELECT 1 FROM payment_exceptions x WHERE x.order_id = o.id AND x.status = 'needs_review') AND NOT EXISTS (SELECT 1 FROM payment_attempts a WHERE a.order_id = o.id AND (a.state IN ('claimed', 'uncertain') OR (a.state = 'initialized' AND a.updated_at > ?2)))`;
+  private static REMIND_SQL = "SELECT o.id, o.reference, o.programme_slug, o.method, o.created_at, i.reference AS inst_reference, i.amount_kobo, r.email, r.first_name "
+    + Repo.ABANDONED + " AND o.abandon_reminder_at IS NULL AND o.created_at <= ?1 ORDER BY o.created_at LIMIT ?3";
+  private static EXPIRE_SQL = "SELECT o.id, o.reference " + Repo.ABANDONED + " AND o.created_at <= ?1 ORDER BY o.created_at LIMIT ?3";
+  async ordersToRemind(createdBefore: string, recentAttempt: string, limit: number) {
+    const r = await guard(() => this.db.prepare(Repo.REMIND_SQL)
+      .bind(createdBefore, recentAttempt, limit).all<{ id: string; reference: string; programme_slug: string; method: string; created_at: string; inst_reference: string; amount_kobo: number; email: string; first_name: string }>());
+    return r.results;
+  }
+  setAbandonReminded(id: string, at: string) {
+    return guard(() => this.db.prepare("UPDATE orders SET abandon_reminder_at = ?2 WHERE id = ?1 AND status = 'pending'").bind(id, at).run());
+  }
+  async ordersToExpire(createdBefore: string, recentAttempt: string, limit: number) {
+    const r = await guard(() => this.db.prepare(Repo.EXPIRE_SQL).bind(createdBefore, recentAttempt, limit).all<{ id: string; reference: string }>());
+    return r.results;
+  }
+  async expireOrder(id: string, at: string): Promise<boolean> {
+    const r = await guard(() => this.db.prepare("UPDATE orders SET status = 'cancelled', expired_at = ?2 WHERE id = ?1 AND status = 'pending' AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = ?1)").bind(id, at).run());
+    return (r.meta.changes ?? 0) > 0;
+  }
+  async addException(e: { id: string; kind: string; provider: "paystack" | "bank"; provider_ref: string; charge_id: string | null; order_id: string | null; instalment_id: string | null; payment_id: string | null;
+    amount_kobo: number | null; currency: string | null; expected_kobo: number | null; payer_email: string | null; paid_at: string | null; detail: string | null; created_at: string }): Promise<boolean> {
+    const r = await guard(() => this.db.prepare(`INSERT INTO payment_exceptions (id, kind, provider, provider_ref, charge_id, order_id, instalment_id, payment_id, amount_kobo, currency, expected_kobo, payer_email, paid_at, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) ON CONFLICT(provider_ref) DO NOTHING`)
+      .bind(e.id, e.kind, e.provider, e.provider_ref, e.charge_id, e.order_id, e.instalment_id, e.payment_id, e.amount_kobo, e.currency, e.expected_kobo, e.payer_email, e.paid_at, e.detail, e.created_at).run());
+    return (r.meta.changes ?? 0) > 0;
+  }
+  setExceptionNotified(id: string, at: string) {
+    return guard(() => this.db.prepare("UPDATE payment_exceptions SET notified_at = ?2 WHERE id = ?1").bind(id, at).run());
+  }
+  async financeRecipients(): Promise<string[]> {
+    const r = await guard(() => this.db.prepare("SELECT email FROM users WHERE role = 'admin' AND admin_role IN ('finance', 'super') AND status = 'active' ORDER BY email LIMIT 10").all<{ email: string }>());
+    return r.results.map((x) => x.email);
   }
   setInstalmentSent(id: string, field: "reminder_sent_at" | "link_sent_at", at: string) {
     const sql = field === "reminder_sent_at" ? "UPDATE instalments SET reminder_sent_at = ?2 WHERE id = ?1" : "UPDATE instalments SET link_sent_at = ?2 WHERE id = ?1";

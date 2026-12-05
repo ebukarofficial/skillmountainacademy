@@ -1,5 +1,5 @@
 // POST /api/children-enquiry: a parent's enquiry about the children's package. Saved to D1 and emailed to the owner.
-import { CHILDREN, PROGRAMMES } from "../../../lib/config.ts";
+import { CHILDREN, FLAGS, PROGRAMMES } from "../../../lib/config.ts";
 import type { AppEnv } from "../env";
 import { ApiError, clientIp, json, nowIso, readJson, sameOrigin } from "../http";
 import { Repo } from "../repo";
@@ -35,7 +35,12 @@ export async function handleChildrenEnquiry(req: Request, env: AppEnv, ctx: Exec
   ctx.waitUntil((async () => {
     const rows: [string, string][] = [["Parent", e.parent_name], ["Email", e.email], ["Phone", e.phone], ["Child's age", String(e.child_age)], ["Interest", e.programme_interest], ["Message", e.message ?? ""]];
     await sendEmail(env, { to: env.ADMIN_EMAIL || "admission@skillmountainacademy.com", replyTo: e.email, subject: `Children's package enquiry: ${e.parent_name}`, html: notice("New children's package enquiry", table(rows), "enquiry") });
-    await sendEmail(env, { to: e.email, subject: "We received your enquiry", html: letter("Enquiry received", `Dear ${esc(e.parent_name.split(" ")[0])}`, "<p>We received your enquiry about the Skill Mountain Academy children's package. We will contact you within two working days to talk about your child's goals and a customised plan.</p>", "enquiry") });
+    // Prompt 08: while the children's package is not open (FLAGS.CHILDREN_ENABLED off) the form registers interest and
+    // the reply promises no live programme, only that we will be in touch.
+    const open = FLAGS.CHILDREN_ENABLED && CHILDREN.programmes.length > 0;
+    await sendEmail(env, open
+      ? { to: e.email, subject: "We received your enquiry", html: letter("Enquiry received", `Dear ${esc(e.parent_name.split(" ")[0])}`, "<p>We received your enquiry about the Skill Mountain Academy children's package. We will contact you within two working days to talk about your child's goals and a customised plan.</p>", "enquiry") }
+      : { to: e.email, subject: "We have registered your interest", html: letter("Interest registered", `Dear ${esc(e.parent_name.split(" ")[0])}`, "<p>Thank you for registering your interest in the Skill Mountain Academy children's package. Places are not open yet. We will contact you when they open, with the ages, programmes and fees, or sooner if we need more details. There is nothing to pay.</p>", "enquiry") });
     await mirrorToSheet(env, { action: "children", ...e });
   })());
   return json({ ok: true });
