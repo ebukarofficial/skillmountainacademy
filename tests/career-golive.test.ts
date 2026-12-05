@@ -143,7 +143,7 @@ test("GL.3 the seed migration is the generated one and is idempotent: running it
 });
 
 test("GL.4 over a database with a hand-made draft of one role, the migration publishes it without a duplicate; the Owner's later changes stay", async () => {
-  const old = await startWorker({ env: { ...SECRETS }, migrationsUpTo: "0023_recruitment_live.sql" });
+  const old = await startWorker({ env: { ...SECRETS }, migrationsUpTo: "0023_zz_vacancy_columns.sql" }); // production: 0023 and the Owner's 0023_zz applied
   try {
     const db = await old.db();
     const r = ROLES[4];
@@ -151,7 +151,7 @@ test("GL.4 over a database with a hand-made draft of one role, the migration pub
     // A closed role stays closed: the migration never reopens what the Owner closed.
     const c = ROLES[5];
     await db.prepare("INSERT INTO vacancies (id, slug, title, kind, category, employment_type, work_arrangement, experience_level, summary, positions, status, version, created_by, created_at, updated_by, updated_at) VALUES ('hand-2', ?1, 'Closed role', 'instructor', 'academic', 'part_time', 'remote', 'mid', 'Closed', 1, 'closed', 1, 'owner', '2026-12-01T00:00:00Z', 'owner', '2026-12-01T00:00:00Z')").bind(c.slug).run();
-    assert.deepEqual(await old.applyPending(), ["0024_instructor_vacancies.sql"]);
+    assert.deepEqual(await old.applyPending(), ["0024_instructor_vacancies.sql", "0025_teaching_sessions.sql", "0026_recruitment_schema_repair.sql"]);
     const rows = (await db.prepare("SELECT id, status, school_slug FROM vacancies WHERE slug IN (?1, ?2) ORDER BY slug").bind(r.slug, c.slug).all<{ id: string; status: string; school_slug: string }>()).results;
     assert.equal(rows.length, 2, "no duplicates");
     const byId = Object.fromEntries(rows.map((x) => [x.id, x]));
