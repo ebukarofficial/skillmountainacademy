@@ -73,5 +73,15 @@
     "ownerApprovalRequired": true,
     "ownerApproved": true,
     "ownerDecision": "Owner decision of 5 Dec 2026 (Ebuka Pascal Solomon): publish all 21 instructor vacancies now with complete assessments; part-time contract, remote, deadline 31 January 2027, 2 positions each, 20-minute objective test; applicant emails and the recruitment inbox on."
+  },
+  "0026_recruitment_schema_repair.sql": {
+    "sha256": "63dada56a6125f9eb9ef4086bfd1304e80dedf5ea16f7bb9ffb4d665b42c1d1e",
+    "reviewedBy": "Claude (Prompt 11 engineering review, 5 Dec 2026)",
+    "reviewedAt": "2026-12-05",
+    "summary": "Restores the parts of the revised 0019 that production never received. Rebuilds vacancies, applications and recruitment_outbox to widen their status CHECK lists: each table is copied to a holding table (CREATE TABLE ... AS SELECT), dropped, recreated under the same name and refilled with the same ids and values, then the holding table is dropped. PRAGMA defer_foreign_keys lets references from other tables wait until the rows are back; the migration commits only if every reference resolves. Adds defaulted or nullable columns and the append-only recruitment_rankings table. No value is changed or removed (tests/recruitment-schema-repair.test.ts, including through wrangler d1 migrations apply).",
+    "destructiveAcknowledged": true,
+    "ownerApprovalRequired": true,
+    "ownerApproved": false,
+    "ownerDecision": "The DROP TABLE statements remove only tables whose rows have just been copied, and the copies are put back before the migration commits; if anything fails, D1 rolls the whole file back. Take the Time Travel bookmark first (OWNER-CHECKLIST Y). Set ownerApproved to true when you approve applying it to production."
   }
 }
