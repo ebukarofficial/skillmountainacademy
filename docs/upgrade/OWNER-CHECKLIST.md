@@ -926,7 +926,7 @@ Section 6A of the terms now says reminders come 3 days before and 3 days after a
 
 Live-session join links stay open when content is paused (only lessons, materials and resource files, and the Revision Assistant are paused). Tell me if you want live sessions paused too.
 
-### W8. Worker size budget (DECIDED 5 Dec 2026: raised to 640 KiB, see section X)
+### W8. Decision needed before Recruitment v2 Stage B: Worker size budget
 
 The tests keep the minified Worker under an internal budget of 512 KiB (your decision D-UI6). After this prompt it is **511.2 KiB**: no room left. This is not a Cloudflare limit: Cloudflare checks only the uncompressed upload, against 64 MiB on every plan including Free (`docs/upgrade/LIMITS.md`), and the Worker is far below that. Recruitment v2 adds about 20 to 40 KiB. Reply with one of:
 - raise the internal budget to **640 KiB** (recommended; still far under the Free plan limit), or
@@ -934,62 +934,113 @@ The tests keep the minified Worker under an internal budget of 512 KiB (your dec
 
 **Secrets:** none new. **Database:** migration `0022_payment_operations.sql` (additive). **Scheduled job:** a new 06:00 UTC slot (07:00 Lagos) for the reminders and expiry; no change to `wrangler.jsonc`.
 
----
+## X. Careers go-live: 21 instructor vacancies (5 Dec 2026)
 
-## X. Prompt 10: refunds (5 Dec 2026)
+What this release does: publishes the 21 instructor vacancies with their assessments (migrations `0023_recruitment_live.sql` and `0024_instructor_vacancies.sql`), gives `/career/` its own header and footer, and turns on recruitment emails to applicants. Details: HANDOVER, section "Careers go-live". Refunds (Prompt 10) are **not** in this release.
 
-Your decision of 5 Dec 2026: the internal Worker size budget is now 640 KiB (section W8 is closed). Measured after this prompt: 538.3 KiB.
+All commands are for **Windows Command Prompt** (cmd.exe), run in the project folder. Type them one line at a time.
 
-### X1. Apply migration 0023, then deploy
+### X0. Before you start
 
-Do section W1 first if it is not done yet (migration 0022). Then:
-1. Check that 0022 is applied:
-   ```
-   npx wrangler d1 migrations list skillmountainacademy-db --remote
-   ```
-2. **Apply migration `0023_refunds.sql`** using the gated procedure (section P2, or `docs/SMA_STAGE_3A_PRODUCTION_MIGRATION_CHECKLIST.md`). It only adds the `refunds` table and empty or zero columns. No existing value changes.
-3. **Deploy** (section P1.4):
+1. Unzip this ZIP over a clean copy of your project (or a new folder), then:
    ```
    npm ci
-   npm run build
    npm run lint
    npm test
-   npx wrangler deploy
+   npm run build
    ```
-   The deploy check refuses until the database is at 0023.
-4. **Check it:** as a Finance administrator, Admin > Payments shows **Refunds**, and Orders shows a **Refund…** button on paid orders.
+   All four must finish without errors (`npm test` takes about 15 minutes). If you changed files in your own copy, re-apply those changes first and run these again.
+2. Check where production is now (read-only):
+   ```
+   npx wrangler d1 migrations list skillmountainacademy-db --remote
+   npx wrangler d1 execute skillmountainacademy-db --remote --command "SELECT status, COUNT(*) AS n, MIN(closes_at) AS first_close FROM vacancies GROUP BY status"
+   ```
+   Expected: the list shows `0023_recruitment_live.sql` and `0024_instructor_vacancies.sql` as pending (and nothing else pending); the second command returns **no rows** (this is why no vacancies show).
 
-### X2. Paystack: nothing to set up, but check two things
+### X1. Time Travel bookmark (your undo point)
 
-1. Refund events come to the same webhook URL you already set in the Paystack dashboard (Settings > API Keys & Webhooks: `https://skillmountainacademy.com/api/paystack/webhook`). No new URL or secret is needed.
-2. Paystack takes a refund from your Paystack balance or your next payout. If the balance is too low, Paystack may hold the refund; it then shows "Needs attention" here and Finance gets an email.
+```
+npx wrangler d1 time-travel info skillmountainacademy-db
+```
+Copy the **bookmark** it prints into a note with today's date and time. To undo the database to this moment (only if something goes badly wrong, and it also removes anything written after it):
+```
+npx wrangler d1 time-travel restore skillmountainacademy-db --bookmark=PASTE-BOOKMARK-HERE
+```
 
-### X3. People
+### X2. Apply the migrations (gated route)
 
-Approving a refund needs a **second person** whenever one exists: another Finance or Super Administrator, or you. Approving, sending through Paystack and recording a bank transfer need **two-step sign-in** (authenticator code), as in W2. If only one administrator exists, they may approve their own request; it is marked "no second approver was available" in the record and the audit log.
+Set these once in the same Command Prompt window:
+```
+set SMA_ACCOUNT_ID=7d15b62fcb8a05a5611535061b690162
+set SMA_DB_UUID=36fb8bde-5fbf-4b6e-9074-cb92775d0e7a
+```
+Then (replace the angle-bracket parts with your backup key files and the file names the commands print):
+```
+npm run db:state -- --remote --owner-approved --account-id "%SMA_ACCOUNT_ID%" --database-uuid "%SMA_DB_UUID%" --out backups/prod-state.json
+npm run db:backup -- --remote --owner-approved --account-id "%SMA_ACCOUNT_ID%" --database-uuid "%SMA_DB_UUID%" --encrypt-for "<your backup public key .pem>"
+npm run db:restore:verify -- "<the .sql.enc file from db:backup>" --key "<your backup private key .pem>"
+npm run db:preflight -- --state backups/prod-state.json --backup "<the .sql.enc file>"
+npm run db:rehearse -- "<the .sql.enc file>" --key "<your backup private key .pem>"
+npm run db:migrate -- --preflight "<the preflight record it printed>" --rehearsal "<the .sql.enc file>.rehearsal.json" --approved-account-id "%SMA_ACCOUNT_ID%" --approved-database-uuid "%SMA_DB_UUID%" --confirm-database skillmountainacademy-db --approved-by "Ebuka Pascal Solomon"
+```
+- `db:rehearse` prints `REVIEW data changed in 0024_instructor_vacancies.sql`: expected (it adds the vacancies). The review is already recorded with your approval in `db/migration-reviews.json`.
+- The last command is a dry run. When it says "All gates passed", run the **same line again with ` --execute` added at the end**.
 
-### X4. How Finance handles a refund request (when a learner emails)
+**Fallback** (only if the gated route cannot run, for example no backup key on this computer; you still have the Time Travel bookmark from X1):
+```
+npx wrangler d1 migrations apply skillmountainacademy-db --remote
+```
+Answer **y**. It applies 0023 and 0024 only.
 
-1. Admin > Payments > Orders → find the order → **Refund…**. Or go to Refunds and type the order reference.
-2. Set **"The learner asked on"** to the date of their email. The 7-day and 14-day limits count from that date.
-3. Read the calculation:
-   - section 2 (changed mind within 7 days, before the first class): everything paid, less Paystack's fee;
-   - section 3 (within 14 days of the first class): the classes not delivered;
-   - outside both: the policy gives no cash refund (offer a pause or a move, as the policy says);
-   - section 4 if the Academy cannot deliver, section 7 for a duplicate payment.
-4. Choose the method: **Through Paystack** (back to the card or account they paid from) or **Bank transfer** (you pay it at the bank). Leave "The learner's place ends" ticked unless it is a duplicate payment. Write the reason, then **Request refund**. The learner is emailed.
-5. A second person opens Refunds → **Approve** (the learner is emailed), or **Decline** with a reason (the reason is emailed to the learner).
-6. Paying back:
-   - **Paystack:** **Send through Paystack**. The status changes to "Refunded" when Paystack confirms, usually within days. "Check with Paystack" asks again.
-   - **Bank:** make the transfer in your bank first, then **Record bank transfer** with its reference. The learner gets the reference by email.
-7. When it is refunded and the place has ended, the learner's lessons, materials and assistant close, future classes are cancelled, and no more payment reminders go out. They can still sign in and see the refund under Profile > Payments.
+Check:
+```
+npx wrangler d1 migrations list skillmountainacademy-db --remote
+npx wrangler d1 execute skillmountainacademy-db --remote --command "SELECT status, COUNT(*) AS n, MIN(closes_at) AS first_close FROM vacancies GROUP BY status"
+```
+Expected: nothing pending; one row `published | 21 | 2027-01-31T22:59:59.000Z`. The site keeps working while the old Worker is still live (the changes only add columns and rows), but deploy straight away.
 
-### X5. Paystack fees on older payments
+### X3. Commit
 
-Payments recorded before this deploy have no fee saved. For those, the section 2 calculation uses Paystack's published fee for Nigerian payments (1.5% + ₦100, ₦100 waived under ₦2,500, capped at ₦2,000) and says "estimated". If your Paystack dashboard shows a different fee for that payment, change the amount before requesting and say why in the reason.
+```
+git add -A
+git commit -m "Careers go-live: 21 instructor vacancies, standalone careers layout, live applicant journey"
+git rev-parse HEAD
+```
+Copy the 40-character code that `git rev-parse HEAD` prints. (Optional: `git tag v2026.12.05-2` and `git push --follow-tags`.)
 
-### X6. Rolling back
+### X4. Deploy
 
-An older Worker ignores refunds: the learner would keep access after a refund, and Paystack refund events would be ignored. Finish or record every open refund before rolling back below 0023 (the rollback script lists this).
+```
+set RELEASE_TAG=v2026.12.05-2
+set COMMIT_SHA=PASTE-THE-40-CHARACTER-CODE
+set "APPROVER=Ebuka Pascal Solomon"
+set APPROVED_ACCOUNT_ID=7d15b62fcb8a05a5611535061b690162
+set APPROVED_D1_UUID=36fb8bde-5fbf-4b6e-9074-cb92775d0e7a
+set APPROVED_KV_ID=2fe87bb433774953a671a2389a7e875c
+set CSP_MODE=report
+set R2_APPROVED=true
+npm run build
+npm run deploy
+```
+The deploy gate refuses if the database is not at 0024 or any value above is wrong; read its message, fix that one thing and run `npm run deploy` again. No new secrets are needed. (Optional: `npx wrangler secret put RECRUITMENT_EMAIL` only if the recruitment inbox should be an address other than admission@skillmountainacademy.com.)
 
-**Secrets:** none new. **Database:** migration `0023_refunds.sql` (additive). **Scheduled job:** no change.
+### X5. Check it live
+
+1. Open `https://skillmountainacademy.com/api/status`. Under `schema`: `"expected": "0024_instructor_vacancies.sql"`, `"applied": "0024_instructor_vacancies.sql"`, `"status": "compatible"`.
+2. Open `https://skillmountainacademy.com/career/` (use a private window to avoid an old cached page): **21 vacancies**, filters by school work, the header shows only the logo (not clickable) and "Track my application", the footer shows only the copyright, the privacy notice and the recruitment email. No Ask Admissions button.
+3. Open `https://skillmountainacademy.com/` : the main site header, menu and Apply button are unchanged.
+4. **Test application** (use an email address you control, for example a Gmail address that is not your staff address):
+   - Choose any vacancy → Apply → enter the email → open the link in the email.
+   - Fill in the profile and the Teaching step, upload a small PDF as the CV, accept the statements, Submit. You see a reference number; the email arrives with the reference and a "Track my application" link; admission@ receives "New application: …".
+   - Start the assessment. Answer a written question, then "Start the objective test" (20-minute timer), answer a few, then Submit. admission@ receives "Assessment submitted: …".
+   - Within a few minutes, Admin → Recruitment → Vacancies → that vacancy → "Ranking (decision support)" shows it (or under "awaiting review" if the AI could not score; that is the safe fallback). Open the application and download the CV.
+5. **Remove the test application** (scores and history are append-only by design, so the record is closed and anonymised rather than deleted):
+   - In the tracking page (`/career/apply/`), open the application → **Withdraw** (or, as Owner, Admin → Recruitment → the application → move it to **Closed** with the reason "Go-live test").
+   - Admin → Recruitment → the application → **Retention: anonymise this applicant** → reason "Go-live test" → confirm with your authenticator code. This removes the name, email, answers and the uploaded files from storage.
+   - A closed application no longer counts as a live candidate.
+
+### X6. Things to keep in mind
+
+- Each application uses about 10 Workers AI calls; the daily cap of 150 calls scores about 15 applications a day inside the free allowance. Busier days wait until the next day. Change the cap in Admin → Recruitment → Access and settings (do not go above about 500 without asking me).
+- Vacancies close automatically at 23:59 Lagos time on 31 January 2027. To change an advert, pause it, edit, publish. To change an assessment, create a new version: it applies to new applications only.
+- Ask your lawyer to review `/career/privacy/`. Anonymising applicants after 12 months is a manual task for you (X5 shows how).

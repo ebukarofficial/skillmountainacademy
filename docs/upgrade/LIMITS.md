@@ -12,8 +12,8 @@ against **64 MiB on every plan** (Free and Paid); the former 3 MB (Free) / 10 MB
 the gzip figure Wrangler prints is for reference only (https://developers.cloudflare.com/changelog/post/2026-09-04-increased-worker-size-limit/).
 Two different measurements exist, and only the second is what Cloudflare checks:
 - **Internal regression budget (test):** `tests/phase9.test.ts` builds `src/worker.ts` with esbuild, *minified*, and
-  requires it to be under **640 KiB** (Owner decision of 5 Dec 2026, Prompt 10; previously 512 KiB, decision D-UI6, and before that 360 KiB). This is a project-defined engineering
-  budget that catches unexpected growth. It is not a Cloudflare restriction. Measured at the change: 368,526 bytes (359.9 KiB).
+  requires it to be under **640 KiB** (Owner decision of 5 Dec 2026 for the careers go-live; previously 512 KiB, D-UI6, and 360 KiB before that). This is a project-defined engineering
+  budget that catches unexpected growth. It is not a Cloudflare restriction. Measured at the latest change (5 Dec 2026): 528,115 bytes (515.7 KiB); at the D-UI6 change: 368,526 bytes (359.9 KiB).
 - **Deployment upload (Wrangler):** `wrangler deploy` uploads the bundle *unminified* (`wrangler.jsonc` does not set
   `minify`). A local `wrangler deploy --dry-run` on 28 Nov 2026 reported "Total Upload: 520.42 KiB / gzip: 136.24 KiB".
   The 520.42 KiB is the figure compared with the 64 MiB limit.

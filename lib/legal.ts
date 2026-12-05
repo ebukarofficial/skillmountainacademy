@@ -39,3 +39,39 @@ export const REFUNDS: [string, string][] = [
   ["6. Bank transfers", "Refunds for direct bank transfers go back to the account the money came from."],
   ["7. Failed or duplicate payments", "If you were charged twice or the payment failed but the money left your account, contact us with your payment reference. We will correct it or refund you."],
 ];
+
+// The recruitment privacy notice (/career/privacy/), careers go-live 5 Dec 2026. Like the other notices here it is a DRAFT
+// for the Owner's lawyer to review. It describes what the recruitment system actually does.
+export const RECRUITMENT_PRIVACY: [string, string[]][] = [
+  ["Who we are", [
+    "Skill Mountain Academy runs this careers portal and decides how your application information is used. Write to us at the address at the end of this notice about anything in it.",
+  ]],
+  ["What we collect", [
+    "Your email address (to send your secure sign-in links), and the details you enter: name, phone number, country and city, links you choose to share, your experience, education, skills, certifications, employment history, motivation, teaching specialisations and experience, availability, and any adjustment you ask for.",
+    "The CV, certificates, portfolio, references and work samples you upload.",
+    "Your answers to the role assessment, with the times you started and submitted it.",
+    "The statements you confirm when you submit, and the date.",
+    "Technical records needed to protect the portal: a scrambled (hashed) form of your internet address, the Cloudflare Turnstile check on sign-in requests, and a record of each action on your application.",
+    "We do not ask for your age, gender, religion, ethnicity, health, marital status or a photograph. Please do not include them in your documents.",
+  ]],
+  ["How we use it", [
+    "To consider you for the vacancy you applied to (or, for a general expression of interest, for suitable future roles); to communicate with you; to arrange interviews; to check references you have agreed to; and, if you are offered a role, to prepare your contract and staff account.",
+    "We rely on your consent and on the steps you ask us to take before a possible contract, under Nigeria's Data Protection Act 2023.",
+  ]],
+  ["The assessment and AI", [
+    "Multiple-choice answers are marked automatically against the correct answer. Written answers and essays are scored with AI assistance (Cloudflare Workers AI) against the role's published criteria. The AI sees only the question, the scoring guide and your answer: never your name, contact details, country, links or documents.",
+    "Every AI score must point to evidence in your answer, and anything uncertain is passed to a person. People in our recruitment team review every application and make every decision: the AI never shortlists, rejects or hires anyone on its own. If the AI service is unavailable, a person scores your answers.",
+  ]],
+  ["Who can see your information", [
+    "Only the people at Skill Mountain Academy who run the recruitment for your vacancy, with access granted by the Owner. Your documents are stored privately and can be downloaded only by them; each download is recorded.",
+    "Our service providers process data for us under their own security terms: Cloudflare (hosting, database, private file storage, AI and the Turnstile check, on its global network) and Resend (sending email). If you are invited to an interview, it takes place on Google Meet. We do not sell your information or use it for advertising.",
+  ]],
+  ["How long we keep it", [
+    "Sign-in links expire after 30 minutes and are deleted within a day; your sign-in session lasts 2 hours.",
+    "Your application, documents and assessment are kept while the recruitment for the vacancy runs and for up to 12 months after the final decision, so that we can answer questions, reviews and appeals. They are then deleted or anonymised. If you are hired, what is needed for your employment moves to your staff record.",
+  ]],
+  ["Your rights", [
+    "You can ask to see the information we hold about you, to correct it, to have it deleted, or to withdraw your consent; you can also withdraw your application at any time from your application page. Withdrawing consent does not affect what was done before.",
+    "If you are unhappy with how we handled your information, please tell us first. You can also complain to the Nigeria Data Protection Commission.",
+  ]],
+];

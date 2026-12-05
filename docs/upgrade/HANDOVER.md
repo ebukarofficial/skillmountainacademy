@@ -3,8 +3,8 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**5 Dec 2026 (latest):** PROMPT 10 refunds: section "Prompt 10" at the end; owner steps in OWNER-CHECKLIST section X. Migration `0023_refunds.sql`. Worker size budget raised to 640 KiB (your decision of 5 Dec 2026). (Recruitment v2 is still paused after its Stage A report, waiting for your decisions; its migration will now be **0024 or later**.)
-**4 Dec 2026:** PROMPT 09 admissions and payments: section "Prompt 09"; owner steps in OWNER-CHECKLIST section W. Migration `0022_payment_operations.sql`.
+**5 Dec 2026 (latest):** Careers go-live: section "Careers go-live" at the end; owner steps in OWNER-CHECKLIST section X. Migrations `0023_recruitment_live.sql` and `0024_instructor_vacancies.sql`. The refunds work (Prompt 10) is held back for a later release and its migration will be renumbered **0025**.
+**4 Dec 2026 (latest):** PROMPT 09 admissions and payments: section "Prompt 09" at the end; owner steps in OWNER-CHECKLIST section W. Migration `0022_payment_operations.sql`. (Recruitment v2 is paused after its Stage A report: `docs/recruitment-v2/STAGE-A-REPORT.md`, waiting for your decisions. Its migration will now be **0023 or later**, not 0022 as the report says.)
 **4 Dec 2026:** PROMPT 08 public content: section "Prompt 08" at the end; owner steps in OWNER-CHECKLIST section V.
 **4 Dec 2026:** PROMPT 07 design consistency: section "Prompt 07" at the end; full change list in `docs/upgrade/PROMPT07-DESIGN-CHANGES.md`; owner steps in OWNER-CHECKLIST section U.
 **4 Dec 2026:** PROMPT 06 programme data: section "Prompt 06" at the end; owner steps in OWNER-CHECKLIST section T.
@@ -902,53 +902,67 @@ Decisions used (the prompt's defaults): abandoned orders get a reminder at **day
 
 **Not changed:** colours, `app/globals.css`, logos, icon, prices, secrets (none new), order status values (expired = `cancelled` + `expired_at`, because the status check cannot change additively).
 
-## Prompt 10: refunds (5 Dec 2026)
 
-**Already in place (reported, not redone):** nothing for refunds existed apart from Prompt 09's "Mark refunded" on a payment exception (money that was never applied to an order, refunded outside the platform). The Refund Policy text is in `lib/legal.ts` (unchanged).
 
-**Owner decision:** the internal Worker size budget in `tests/phase9.test.ts` is now **640 KiB** (was 512 KiB, D-UI6). It is a project check, not a Cloudflare limit (64 MiB uncompressed, see `docs/upgrade/LIMITS.md`). Measured after this prompt: **538.3 KiB**.
+## Careers go-live (5 Dec 2026)
 
-**What changed**
+Brief: publish the 21 instructor vacancies (School 1 to School 6 list) with complete assessments, give the careers pages their own layout, and make the whole application journey work live. Built on the Prompt 09 code (the refunds work from Prompt 10 is **not** in this release). Owner steps: OWNER-CHECKLIST section X.
 
-1. **Refunds table** (migration `0023_refunds.sql`): one row per refund request, linked to the order and to the payment it goes back to. It holds:
-   - the amount, the policy's suggested amount, the Refund Policy section applied and the figures behind the calculation;
-   - the reason and the date the learner asked;
-   - who requested, approved, declined and paid it, with dates;
-   - the method (Paystack refund API or bank transfer) and status: `requested → approved → processing → processed`, or `rejected` / `failed`;
-   - the Paystack refund ids (one per Paystack payment used, in `legs_json`) or the bank transfer reference.
-   - A unique index allows only one open refund per order, so the same money cannot be refunded twice.
-   - Also new: `payments.fee_kobo` (Paystack's fee, saved from each charge from now on), `orders.refunded_kobo / refunded_at`, `instalments.cancelled_at / refunded_at`.
-2. **Admin > Payments > Refunds** (Finance; Reporting can read; Admissions cannot see it):
-   - **Request.** Enter the order reference and the date the learner asked, or press "Refund…" on an order. The policy calculation is shown. Choose the section, amount, method and whether the learner's place ends, and give a reason.
-   - **Approve.** Needs the authenticator code. The approver must be a different Finance or Super Administrator (or the owner, or an administrator without a group). Self-approval is allowed only when no one else could approve; it is flagged (`selfApproved`) in the record and the audit log.
-   - **Send through Paystack.** Needs the authenticator code. Calls `POST https://api.paystack.co/refund` for each Paystack payment needed (newest first). Paystack's `refund.processed` / `refund.failed` / `refund.needs-attention` webhook events update it, and "Check with Paystack" reads `GET /refund/:id`. A refusal or failure is kept as "Needs attention" (Finance is emailed on a failure event) and can be retried without resending what Paystack already accepted.
-   - **Record bank transfer.** Needs the authenticator code and the transfer reference.
-   - **Decline.** Needs a reason, which is sent to the learner. Money already accepted by Paystack cannot be declined.
-3. **Suggested amount** (`lib/refund-policy.ts`, following `lib/legal.ts`):
-   - Section 2: within 7 days of the first payment and before the first class → everything paid, less Paystack's fee. The fee is the real one from the charge, or for older payments Paystack's published fee for local payments (1.5% + ₦100, ₦100 waived under ₦2,500, capped at ₦2,000), marked "estimated". Bank transfers have no fee deducted.
-   - Section 3: within 14 days of the first class → what was paid, less the fee × classes delivered ÷ classes planned. Planned = weekly classes on the timetable × training months × 52 ÷ 12. Delivered = classes held or missed by the learner; cancelled and rescheduled classes do not count.
-   - Section 4 (we cannot deliver): the part not delivered, with no time limit.
-   - Section 7 (duplicate): Finance enters the amount.
-   - Outside sections 2 and 3, no cash refund is suggested.
-   - The amount can differ from the suggestion (with a reason); it can never be more than was paid less earlier refunds.
-4. **When the money is back:**
-   - the order records the amount refunded;
-   - a full refund marks the paid parts refunded;
-   - if the refund ends the learner's place (the default, except section 7): the order is cancelled; unpaid parts are cancelled, so no reminders or overdue notices; the enrolment is withdrawn; future classes are cancelled and the weekly timetable ends today.
-   - The learner then gets `403 access_ended` on courses, materials, files and the Revision Assistant. The dashboard shows "Your place has ended after your refund". They can still sign in, and **Profile > Payments** now has a **Payment history** with payments and refunds.
-   - The overdue digest and the overdue marking now skip cancelled orders (this also fixes Prompt 09's expired orders appearing there).
-5. **Emails to the learner** at each step: request received, approved, declined (with the reason), on its way (Paystack), and paid (with the bank reference, and a note that the place has ended when it has). **Audit:** `refund.requested`, `refund.approved`, `refund.rejected`, `refund.sent`, `refund.send_failed`, `refund.failed`, `refund.checked`, `refund.processed` (actor empty when Paystack confirmed it).
-6. **Reports:**
-   - Payments and balances shows refunded and net revenue, open refunds, and refunds per month.
-   - Reconciliation adds "Refunded" and "Net received" totals and a refunds list.
-   - The CSV export has "Refunded" rows (negative amounts) and the new totals.
+### Owner decision (recorded)
 
-**Files touched:**
-- New: `migrations/0023_refunds.sql`, `lib/refund-policy.ts`, `src/server/refunds.ts`, `src/server/lms/data/refunds.ts`, `src/server/lms/routes/refunds.ts`, `app/app/refunds-admin.tsx`, `tests/prompt10-refunds.test.ts` (6 tests).
-- Changed: `src/server/routes/payments.ts` (refund webhook events, Paystack refund API calls, the fee from each charge), `src/server/repo.ts`, `src/server/lms/payment-standing.ts`, `src/server/lms/routes/teaching.ts`, `src/server/lms/routes/admin.ts`, `src/server/lms/routes/payment-ops.ts`, `src/server/lms/data/reports.ts`, `src/server/lms/index.ts`, `src/server/lms/permissions.ts`, `src/server/schema-version.ts`, `lib/reconciliation-csv.ts`, `app/app/admin.tsx`, `app/app/student.tsx`, `app/app/payment-ops-admin.tsx`.
-- Docs and data: `docs/lms/API.md`, `docs/upgrade/LIMITS.md`, `db/schema.expected.json`.
-- Scripts: `scripts/db/rollback.mts`, `scripts/db/anonymise.mts` (with a new `json_array` rule; this also fixes the Prompt 09 `notes_json` rule), `scripts/db/classification.mts`.
-- Tests updated for the migration and the budget: db-gate, db-preflight, db-recovery, stage3b-gates, stage3c, stageB, stageD, stageD1, stageE4, recruitment, phase9.
+> I, Ebuka Pascal Solomon, the Owner, approve publishing all 21 instructor vacancies now with complete assessments. Each vacancy is part-time, remote, closes on 31 January 2027 and has 2 positions. Each assessment is approved by the Owner on 5 Dec 2026 as version 1. Any later change to a rubric or an assessment creates a new version that applies only to new applications.
 
-**Not changed:** colours, `app/globals.css`, logos, icon, prices, the Refund Policy text, secrets (none new), order status values (a refund that ends the place = `cancelled` + `refunded_at`).
+The same decision is written to the audit log by migration 0024 (row `audit-owner-approval-vacancies-2026-12-05`) and to each assessment's approval note ("Approved by the Owner (Ebuka Pascal Solomon), 5 Dec 2026. Version 1."). The decision also switches recruitment emails to applicants on (`recruitment_policy.emailEnabled`), which were held by default.
 
+### Why no vacancies showed (Task 1)
+
+- The 21 vacancies were never created. The recruitment system (migration 0019) was built empty, and the seed planned in the Recruitment v2 Stage A report was never written. Production therefore has **no rows** in `vacancies`, so `/api/careers/vacancies` returns an empty list and `/career/` shows "no open vacancies".
+- The public list shows only vacancies with status `published` inside their opening and closing dates. There is no feature flag hiding them.
+- Separately, production runs a Worker built for 0021 against a database at 0022 (`/api/status`: `database_newer`). That does not hide vacancies, but this release brings them back in line (Worker and database both at 0024).
+- Read-only check (changes nothing):
+  `npx wrangler d1 execute skillmountainacademy-db --remote --command "SELECT status, COUNT(*) AS n, MIN(closes_at) AS first_close FROM vacancies GROUP BY status"`
+  Expected before this release: no rows (an empty result). After: one row, `published | 21 | 2027-01-31T22:59:59.000Z`.
+
+### What changed
+
+1. **Vacancies and assessments (Task 2).**
+   - Content lives in `scripts/recruitment/` (one file per school plus `vacancies-2026-12.mts` for the shared decisions). `npm run recruitment:seed` regenerates `migrations/0024_instructor_vacancies.sql`; `npm run recruitment:seed -- --check` confirms the file matches.
+   - Each vacancy: published, part-time, remote, "Remote (online)", mid level, 2 positions, closes 31 Jan 2027 23:59:59 Lagos time (22:59:59 UTC), under its school (new column `school_slug`). Roles whose specialisation has no programme yet carry it in `planned_programme`, and applicants choose it on the Teaching step as `role:<vacancy>`. Roles that match an existing programme are linked to it.
+   - Each assessment (24 questions, version 1, active): Part A, 4 written questions (200 words each, 10 points); Part B, 15 objective questions (4 options, one correct, 2 points each, **20-minute timer**); Part C, 3 standard essays (250 words) and 2 role-specific essays (300 words), 10 points each. Overall time limit 180 minutes; pass mark 60. Rubric: knowledge 30, applied practice 30, teaching 30, professionalism 10 (total 100). The correct option's position is shuffled (deterministically), and distractors were rewritten so the longest option is not a giveaway. All 315 objective answers were checked.
+   - Only single-answer objective questions: the system has no multi-select question type.
+   - The migration is **idempotent**: inserts skip existing rows, a hand-made draft or paused vacancy with the same address is published (never a closed one), an assessment is added only when the vacancy has none active, and the email switch is set only if it is not already on.
+   - Admin: the existing screen can pause, publish, close, reopen and edit these vacancies, and "new version" copies the assessment (with the timer and word limits) as a draft. Editing keeps the school and specialisation.
+2. **Standalone careers layout (Task 3).** `app/career/career-chrome.tsx`: header with the logo (same image, alt "Skill Mountain Academy", same size, not a link) and "Track my application"; footer with "© 2026 Skill Mountain Academy", the recruitment privacy notice (new page `/career/privacy/`, noindex) and the recruitment email. `/career/` and `/career/apply/` use it instead of the main header and footer, so the main navigation, Apply button, mobile menu and Ask Admissions assistant are gone there. The main site is unchanged (no change to `app/header.tsx`, the footer, `app/globals.css`, logos or colours). The pages stay noindex and out of the sitemap; filters and the expression of interest stay.
+3. **Live journey (Task 4).**
+   - Already present and checked end to end: email link sign-in (Turnstile, rate limits), save and resume, private R2 uploads (type, size and content checks; executables refused), submit with consent, reference number, tracking page, server deadline, autosave, automatic marking of objective questions, background AI scoring, per-vacancy ranking, documents downloadable only by authorised recruitment staff (audited).
+   - New: the timed objective section (`POST /api/careers/me/applications/:id/assessment/objective/start`; its questions are sent only after the timer starts, and answers are refused after the deadline plus 30 seconds); word limits (answers trimmed to the limit on save, with a live word counter); sections A, B and C on the assessment screen; school names as departments in the filters; rate limits on the public vacancy and programme lists; emails to the recruitment inbox (`admission@skillmountainacademy.com`, or `RECRUITMENT_EMAIL` if set) on every new application and every submitted assessment.
+   - AI failure: an answer the AI cannot score is flagged "AI unavailable" for a person, and the attempt shows as **needs review**. No score is invented.
+
+### Workers AI usage
+
+- Per application: 9 AI calls (4 written answers + 5 essays; objective questions are marked in code) + 1 summary call = **10 calls**.
+- Estimate with Cloudflare's published rates for the Llama 3.1 8B fast model (4,119 neurons per million input tokens, 34,868 per million output tokens): about 8 neurons per answer (up to 18 with a long reply) and about 13 for the summary, so **about 85 neurons per application (up to about 180)**.
+- The free allowance is 10,000 neurons a day (shared with the Revision Assistant). The recruitment cap (`aiDailyCap`, default **150 calls a day**) is reached first: **about 15 applications are scored a day**, using about 1,300 to 2,700 neurons. Applications over the cap wait and are scored the next day; nothing is bought. On the Free plan Cloudflare refuses calls over the allowance rather than charging. Do not raise the cap above about 500 (50 applications) without checking the assistant's use.
+- The model name `@cf/meta/llama-3.1-8b-instruct-fast` is the one already used by the site; Cloudflare's pricing page now lists `@cf/meta/llama-3.1-8b-instruct-fp8-fast`. If scoring always comes back "AI unavailable", check the model in the Cloudflare dashboard (Workers AI > Models) and tell me.
+
+### Database
+
+- `migrations/0023_recruitment_live.sql` (additive): `vacancies.school_slug, planned_programme, seed_key` (unique where set), `assessments.objective_time_limit_min, approval_note`, `assessment_items.section, word_limit`, `assessment_attempts.objective_started_at, objective_deadline_at`.
+- `migrations/0024_instructor_vacancies.sql` (data, generated): the 21 vacancies, links, assessments, 504 questions, the audit row and the email switch. Reviewed in `db/migration-reviews.json` (Owner approval required and given; the sha256 must be regenerated if the file changes).
+- `src/server/schema-version.ts`: expected migration `0024_instructor_vacancies.sql`. Expected schema, rollback compatibility and anonymise rules updated.
+
+### Files touched
+
+New: `migrations/0023_recruitment_live.sql`, `migrations/0024_instructor_vacancies.sql`, `scripts/recruitment/` (`vacancy-types.mts`, `school1-ai.mts` to `school6-business.mts`, `vacancies-2026-12.mts`, `build-seed.mts`), `app/career/career-chrome.tsx`, `app/career/privacy/page.tsx` (its text is in `lib/legal.ts`, `RECRUITMENT_PRIVACY`, with the other legal notices), `tests/career-golive.test.ts` (10 tests).
+Changed: `app/career/page.tsx`, `app/career/apply/page.tsx`, `app/career/apply/apply-client.tsx`, `app/app/recruitment-admin.tsx`, `app/app/recruitment-templates.ts`, `src/server/lms/routes/careers.ts`, `src/server/lms/routes/recruitment.ts`, `src/server/lms/data/recruitment.ts`, `src/server/env.ts`, `src/server/schema-version.ts`, `db/schema.expected.json`, `db/migration-reviews.json`, `scripts/db/rollback.mts`, `scripts/db/anonymise.mts`, `package.json` (one script: `recruitment:seed`), `docs/lms/API.md`, `docs/upgrade/LIMITS.md`, this file, OWNER-CHECKLIST; `lib/legal.ts`; tests updated for the two new migrations (db-gate, db-preflight, db-recovery, db-anonymise, stage3b-gates, stage3c (also allows the two rows 0024 adds), stageB, stageD, stageD1, stageE4, recruitment) and `tests/phase9.test.ts` (Worker budget).
+Fixed along the way: "Duplicate" on a vacancy failed once vacancies carried a school (it copied a display-only field); it now copies the school, the timer and the word limits, and never the seed key.
+Restored: `.dev.vars.example` and `.env.example` (left out of earlier ZIPs by mistake).
+
+**Worker size:** 515.7 KiB minified; the internal budget is raised to **640 KiB** (your decision). Cloudflare's own limit is 64 MiB.
+
+### Still for you
+
+- Lawyer review of the recruitment privacy notice (`/career/privacy/`).
+- Deleting or anonymising applicant records after 12 months is a manual Owner procedure (Admin > Recruitment), not automatic.
+- You said you changed files in the deployed version. This build starts from the Prompt 09 code, not from your ZIP: re-apply any of your own edits you still want, then run the tests.
+- Refunds (Prompt 10): later release, migration renumbered to 0025.
