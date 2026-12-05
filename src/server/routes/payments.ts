@@ -11,7 +11,6 @@ import { ipPseudonym } from "../privacy";
 import { button, esc, layout, letter, notice, sendEmail, table } from "../email";
 import { mirrorToSheet } from "../sheet";
 import { ensureStudentAccount } from "../lms/accounts";
-import { applyPaystackRefund } from "../refunds";
 import { sendSignInLink } from "../lms/routes/auth";
 
 const PAYSTACK = "https://api.paystack.co";
@@ -136,7 +135,7 @@ function safeEqual(a: string, b: string) {
   return d === 0;
 }
 
-type Charge = { id?: number; reference?: string; amount?: number; currency?: string; status?: string; paid_at?: string; fees?: number | null; metadata?: { instalment_id?: string }; customer?: { email?: string } };
+type Charge = { id?: number; reference?: string; amount?: number; currency?: string; status?: string; paid_at?: string; metadata?: { instalment_id?: string }; customer?: { email?: string } };
 
 // ---------- Prompt 09: the payment exception queue ----------
 // Money that arrived but cannot be applied automatically is saved once per provider reference with "needs review" and
@@ -201,8 +200,7 @@ export async function recordCharge(env: AppEnv, repo: Repo, ctx: ExecutionContex
   }
   const wasPaid = inst.status === "paid";
   const paymentId = crypto.randomUUID();
-  const isNew = await repo.recordPayment({ id: paymentId, orderId: inst.order_id, instalmentId: inst.id, providerRef: ch.reference, amountKobo: ch.amount, currency: "NGN", paidAt, eventId,
-    feeKobo: typeof ch.fees === "number" && ch.fees >= 0 ? Math.round(ch.fees) : null });
+  const isNew = await repo.recordPayment({ id: paymentId, orderId: inst.order_id, instalmentId: inst.id, providerRef: ch.reference, amountKobo: ch.amount, currency: "NGN", paidAt, eventId });
   if (!isNew) return "duplicate";
   // A second, different charge for a part that was already paid: the money is recorded, and Finance decides on a refund.
   if (wasPaid) {
@@ -262,33 +260,11 @@ export async function handleWebhook(req: Request, env: AppEnv, ctx: ExecutionCon
   if (!safeEqual(sig.toLowerCase(), await hmacHex("SHA-512", env.PAYSTACK_SECRET_KEY, raw))) return json({ ok: false, error: "bad_signature" }, 401);
   let evt: { event?: string; data?: Charge };
   try { evt = JSON.parse(raw); } catch { return json({ ok: false }, 400); }
-  // Prompt 10: Paystack refund events (refund.pending / processing / processed / failed / needs-attention).
-  if (evt.event?.startsWith("refund.") && evt.data) return json({ ok: true, result: await applyPaystackRefund(env, ctx, evt.data as unknown as PaystackRefund) });
   if (evt.event !== "charge.success" || !evt.data) return json({ ok: true, ignored: true });
   const repo = new Repo(env.DB);
   const eventId = `paystack:${evt.data.id ?? (await sha256(raw))}`;
   const result = await recordCharge(env, repo, ctx, evt.data, eventId);
   return json({ ok: true, result });
-}
-
-// ---------- Paystack refund API (Prompt 10) ----------
-// POST /refund queues a refund of `amount` kobo against one transaction (its reference); GET /refund/:id reads its status.
-// Never throws: a refusal or no answer comes back as { ok: false, detail }.
-export type PaystackRefund = { id?: number | string; status?: string; amount?: number; transaction_reference?: string; transaction?: { reference?: string } | number };
-export async function paystackRefund(env: AppEnv, body: { transaction: string; amount: number; merchant_note: string; customer_note: string }): Promise<{ ok: true; refund: PaystackRefund } | { ok: false; detail: string }> {
-  return paystackCall(env, "/refund", { method: "POST", body: JSON.stringify({ ...body, currency: "NGN" }) });
-}
-export const paystackRefundStatus = (env: AppEnv, id: string) => paystackCall(env, `/refund/${encodeURIComponent(id)}`, {});
-async function paystackCall(env: AppEnv, path: string, init: RequestInit): Promise<{ ok: true; refund: PaystackRefund } | { ok: false; detail: string }> {
-  if (!env.PAYSTACK_SECRET_KEY) return { ok: false, detail: "Online payment is not set up." };
-  try {
-    const r = await fetch(`${PAYSTACK}${path}`, { ...init, signal: AbortSignal.timeout(PAYSTACK_TIMEOUT_MS), headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`, "content-type": "application/json" } });
-    const j = (await r.json().catch(() => null)) as { status?: boolean; message?: string; data?: PaystackRefund } | null;
-    if (r.ok && j?.status && j.data) return { ok: true, refund: j.data };
-    return { ok: false, detail: `Paystack refused (${r.status}): ${String(j?.message ?? "unreadable answer").slice(0, 200)}` };
-  } catch (e) {
-    return { ok: false, detail: `no answer from Paystack (${(e as Error)?.name ?? "error"})` };
-  }
 }
 
 // Asks Paystack directly (the learner returned before the webhook, or Finance checks an attempt). Never throws for a

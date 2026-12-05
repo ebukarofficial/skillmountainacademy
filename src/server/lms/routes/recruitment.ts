@@ -135,6 +135,9 @@ async function vacancyFields(c: Ctx, b: Record<string, unknown>) {
     skills_required_json: JSON.stringify(list(b.skillsRequired, 30, 80)), skills_desirable_json: JSON.stringify(list(b.skillsDesirable, 30, 80)), interview_stages_json: JSON.stringify(list(b.interviewStages, 10, 120)),
     positions: ch.int(b.positions ?? 1, 1, 500, "Number of positions"), opens_at: isoOrNull(ch, b.opensAt, "Opening date"), closes_at: isoOrNull(ch, b.closesAt, "Closing date"),
     compensation_text: ch.opt(b.compensationText, 400), department_slug: b.departmentSlug ? String(b.departmentSlug) : null,
+    // Sent only by screens that know these fields; left unchanged otherwise (undefined is not written).
+    school_slug: b.schoolSlug === undefined ? undefined : text(b.schoolSlug, 60) || null,
+    planned_programme: b.plannedProgramme === undefined ? undefined : text(b.plannedProgramme, 120) || null,
   };
   if (f.opens_at && f.closes_at && f.closes_at <= f.opens_at) ch.errors.push("The closing date must be after the opening date.");
   ch.done();
@@ -201,9 +204,10 @@ route("POST", "/api/app/recruitment/vacancies/:id/status", [...A], async (c) => 
     // for teaching roles at least one programme.
     await requireStrongAuth(c, "recruitment.vacancy_publish", v.id);
     const problems: string[] = [];
-    if (!v.department_slug) problems.push("choose a department");
+    // Careers go-live: a catalogue school stands in for a department, and a planned specialisation for a programme.
+    if (!v.department_slug && !v.school_slug) problems.push("choose a department");
     if (!(await activeAssessment(c.db, v.id))) problems.push("activate a role assessment");
-    if (v.kind === "instructor" && !(await vacancyProgrammes(c.db, v.id)).length) problems.push("choose the programmes this teaching role covers");
+    if (v.kind === "instructor" && !(await vacancyProgrammes(c.db, v.id)).length && !v.planned_programme) problems.push("choose the programmes this teaching role covers");
     if (v.closes_at && Date.parse(v.closes_at) <= Date.now()) problems.push("set a closing date in the future");
     if (problems.length) throw new ApiError(400, "not_ready", `Before publishing, ${problems.join(", ")}.`);
   } else if (!reason) throw new ApiError(400, "invalid", "Reason is required.");
@@ -233,8 +237,9 @@ route("POST", "/api/app/recruitment/vacancies/:id/duplicate", [...A], async (c) 
   const title = `${src.title} (copy)`.slice(0, 120);
   let slug = slugify(title);
   if (await vacancyBySlug(c.db, slug)) slug = `${slug}-${b64u(4).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
-  const { department_name: _d, applications: _n, ...base } = src; void _d; void _n;
-  const v: Vacancy = { ...base, id: crypto.randomUUID(), slug, title, opens_at: null, closes_at: null, compensation_approved: 0, status: "draft", version: 1, created_by: c.user.id, created_at: at,
+  // school_name is joined for display (not a column); seed_key identifies the seeded original, so a copy has none.
+  const { department_name: _d, applications: _n, school_name: _s, ...base } = src; void _d; void _n; void _s;
+  const v: Vacancy = { ...base, seed_key: null, id: crypto.randomUUID(), slug, title, opens_at: null, closes_at: null, compensation_approved: 0, status: "draft", version: 1, created_by: c.user.id, created_at: at,
     updated_by: c.user.id, updated_at: at, published_at: null, duplicated_from: src.id };
   await createVacancy(c.db, v);
   await addTeam(c.db, v.id, c.user.id, c.user.id, at);
@@ -245,7 +250,8 @@ route("POST", "/api/app/recruitment/vacancies/:id/duplicate", [...A], async (c) 
     const id = crypto.randomUUID();
     await createAssessment(c.db, { id, vacancy_id: v.id, version: 1, status: "draft", objectives: from.objectives, time_limit_min: from.time_limit_min, pass_mark: from.pass_mark, opens_at: null, closes_at: null,
       rubric_json: from.rubric_json, rubric_version: 1, created_by: c.user.id, created_at: at, updated_at: at, activated_at: null, activated_by: null });
-    await saveDraft(c.db, { id, objectives: from.objectives, time_limit_min: from.time_limit_min, pass_mark: from.pass_mark, opens_at: null, closes_at: null, rubric_json: from.rubric_json, updated_at: at },
+    await saveDraft(c.db, { id, objectives: from.objectives, time_limit_min: from.time_limit_min, pass_mark: from.pass_mark, opens_at: null, closes_at: null, rubric_json: from.rubric_json, updated_at: at,
+      objective_time_limit_min: from.objective_time_limit_min ?? null },
       (await itemsOf(c.db, from.id)).map((i) => ({ ...i, id: crypto.randomUUID(), assessment_id: id })));
   }
   await c.audit("recruitment.vacancy_duplicated", "vacancy", v.id, { from: src.id, assessmentCopied: !!from });
@@ -268,8 +274,10 @@ route("POST", "/api/app/recruitment/vacancies/:id/assessments", [...A], async (c
   const id = crypto.randomUUID();
   const version = await nextAssessmentVersion(c.db, v.id);
   await createAssessment(c.db, { id, vacancy_id: v.id, version, status: "draft", objectives: from?.objectives ?? null, time_limit_min: from?.time_limit_min ?? null, pass_mark: from?.pass_mark ?? 60,
-    opens_at: null, closes_at: null, rubric_json: from?.rubric_json ?? "[]", rubric_version: version, created_by: c.user.id, created_at: at, updated_at: at, activated_at: null, activated_by: null });
-  if (from) await saveDraft(c.db, { id, objectives: from.objectives, time_limit_min: from.time_limit_min, pass_mark: from.pass_mark, opens_at: null, closes_at: null, rubric_json: from.rubric_json, updated_at: at },
+    opens_at: null, closes_at: null, rubric_json: from?.rubric_json ?? "[]", rubric_version: version, created_by: c.user.id, created_at: at, updated_at: at, activated_at: null, activated_by: null,
+    objective_time_limit_min: from?.objective_time_limit_min ?? null });
+  if (from) await saveDraft(c.db, { id, objectives: from.objectives, time_limit_min: from.time_limit_min, pass_mark: from.pass_mark, opens_at: null, closes_at: null, rubric_json: from.rubric_json, updated_at: at,
+    objective_time_limit_min: from.objective_time_limit_min ?? null },
     (await itemsOf(c.db, from.id)).map((i) => ({ ...i, id: crypto.randomUUID(), assessment_id: id })));
   await c.audit("recruitment.assessment_created", "assessment", id, { vacancy: v.id, version, copiedFrom: from?.id ?? null });
   return ok({ assessment: await getAssessment(c.db, id) }, 201);
@@ -292,13 +300,18 @@ route("PUT", "/api/app/recruitment/assessments/:id", [...A], async (c) => {
     const options = kind === "mcq" ? list(i.options, 8, 300) : [];
     return { id: crypto.randomUUID(), assessment_id: x.id, position: n + 1, kind, competency: slugify(text(i.competency, 40)), prompt: ch.req(i.prompt, "Question", 3000),
       options_json: kind === "mcq" ? JSON.stringify(options) : null, answer_key: kind === "mcq" || kind === "short" ? text(i.answerKey, 300) || null : null,
-      max_points: ch.int(i.maxPoints ?? 10, 1, 100, "Points"), guide: text(i.guide, 2000) || null };
+      max_points: ch.int(i.maxPoints ?? 10, 1, 100, "Points"), guide: text(i.guide, 2000) || null,
+      // Careers go-live: the section (written, objective, essay) and an optional word limit; kept when a version is copied.
+      section: kind === "mcq" ? "objective" : i.section === "essay" ? "essay" : "written",
+      word_limit: i.wordLimit === undefined || i.wordLimit === null || i.wordLimit === "" ? null : ch.int(i.wordLimit, 20, 3000, "Word limit") };
   });
   const time = b.timeLimitMin === null || b.timeLimitMin === "" || b.timeLimitMin === undefined ? null : ch.int(b.timeLimitMin, 5, 240, "Time limit (minutes)");
+  // The multiple-choice section's own limit; when the screen does not send it, the draft keeps its current value.
+  const objectiveMin = b.objectiveTimeLimitMin === undefined ? x.objective_time_limit_min ?? null : b.objectiveTimeLimitMin === null || b.objectiveTimeLimitMin === "" ? null : ch.int(b.objectiveTimeLimitMin, 5, 120, "Objective test time limit (minutes)");
   const pass = ch.int(b.passMark ?? 60, 0, 100, "Minimum passing score");
   const opens = isoOrNull(ch, b.opensAt, "Assessment opening"), closes = isoOrNull(ch, b.closesAt, "Assessment closing");
   ch.done();
-  if (!(await saveDraft(c.db, { id: x.id, objectives: text(b.objectives, 2000) || null, time_limit_min: time, pass_mark: pass, opens_at: opens, closes_at: closes, rubric_json: JSON.stringify(rubric), updated_at: nowIso() }, items)))
+  if (!(await saveDraft(c.db, { id: x.id, objectives: text(b.objectives, 2000) || null, time_limit_min: time, pass_mark: pass, opens_at: opens, closes_at: closes, rubric_json: JSON.stringify(rubric), updated_at: nowIso(), objective_time_limit_min: objectiveMin }, items)))
     throw new ApiError(409, "locked", "This version is no longer a draft.");
   await c.audit("recruitment.assessment_saved", "assessment", x.id, { items: items.length, competencies: rubric.map((r) => `${r.key}:${r.weight}`) });
   return ok({ problems: rubricProblems(rubric, items) });

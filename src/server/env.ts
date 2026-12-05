@@ -8,6 +8,7 @@ export interface AppEnv {
   SITE_URL?: string;
   EMAIL_FROM?: string;
   ADMIN_EMAIL?: string;
+  RECRUITMENT_EMAIL?: string; // the recruitment inbox (default admission@skillmountainacademy.com): told of each application and assessment
   CLASS_BOOKING_URL?: string;
   ADMIN_EMAILS?: string;   // comma-separated; these addresses become admins on their first sign-in
   AI_MODEL?: string;       // Workers AI model for the learning assistant

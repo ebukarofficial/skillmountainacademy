@@ -1,5 +1,4 @@
 // Enrolments, the fixed weekly timetable, class sessions, Google Meet links, attendance, courses and notifications.
-import { accessEndedByRefund } from "../data/refunds";
 import { completedLessons } from "../data/coursework";
 import { PROGRAMMES, findProgramme } from "../../../../lib/config.ts";
 import { ApiError, nowIso } from "../../http";
@@ -295,8 +294,7 @@ route("GET", "/api/app/student/sessions", ["student"], async (c) =>
 
 route("GET", "/api/app/student/overview", ["student"], async (c) => {
   // Prompt 09: the learner's payment standing drives the dashboard banner (from 7 days overdue) and the pause notice.
-  // Prompt 10: accessEnded = a refund ended the learner's place (the dashboard says so instead of the payment banner).
-  const payment = { ...(await learnerStanding(c, true)), accessEnded: await accessEndedByRefund(c.db, c.user.email, null).catch(() => false) };
+  const payment = await learnerStanding(c, true);
   const enrolments = await studentEnrolments(c.db, c.user.id);
   const out = [];
   for (const e of enrolments) {
@@ -332,7 +330,7 @@ route("GET", "/api/app/programmes/:slug/courses", ALL, async (c) => {
     const e = await findEnrolment(c.db, c.user.id, slug);
     if (!e) throw notFound("That programme");
     assertEnrolment(c.user, e);
-    await assertContentOpen(c, slug); // Prompt 09: paused while a part is more than 14 days overdue; Prompt 10: closed after a refund
+    await assertContentOpen(c); // Prompt 09: paused while a part is more than 14 days overdue
   } else if (c.user.role === "instructor") {
     if (!(await instructorEnrolments(c.db, c.user.id)).some((e) => e.programme_slug === slug)) throw notFound("That programme");
   }

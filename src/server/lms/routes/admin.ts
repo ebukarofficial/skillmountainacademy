@@ -1,6 +1,5 @@
 // Messaging, instructor ratings and performance, admin overview, academic monitoring, finance and platform health,
 // and the student's own payment view.
-import { orderRefunds } from "../data/refunds";
 import { schemaStatus } from "../../schema-version";
 import { findProgramme, PROGRAMMES } from "../../../../lib/config.ts";
 import { ApiError, nowIso } from "../../http";
@@ -10,7 +9,7 @@ import { notFound, ok, page, route, type Ctx } from "../api";
 import { teaches } from "../data/enrolments";
 import {
   academicStats, addMessage, attentionList, contacts, conversation, financeStats, instructorStats, instructorsSummary, markConversationRead, orderInstalments,
-  ordersList, overviewStats, paymentHistory, platformStats, ratingsFor, recentErrors, recordManualPayment, revenueByMonth, refundsByMonth, studentOrders, totalUnreadMessages,
+  ordersList, overviewStats, paymentHistory, platformStats, ratingsFor, recentErrors, recordManualPayment, revenueByMonth, studentOrders, totalUnreadMessages,
   unreadFrom, upsertRating,
 } from "../data/reports";
 import { getUser, logError } from "../data/users";
@@ -128,16 +127,13 @@ route("GET", "/api/app/admin/academics", ["admin"], async (c) => {
 route("GET", "/api/app/admin/finance", ["admin"], async (c) => {
   const s = (await financeStats(c.db, nowIso(), days(1)))!;
   const months = await revenueByMonth(c.db, days(186));
-  const refundMonths = await refundsByMonth(c.db, days(186)).catch(() => []);
   return ok({
     finance: {
-      revenueNaira: naira(s.revenue_kobo), payments: s.payments,
-      // Prompt 10: refunds paid back, and revenue after refunds.
-      refundedNaira: naira(s.refunded_kobo ?? 0), refunds: s.refunds ?? 0, openRefunds: s.refunds_open ?? 0, netRevenueNaira: naira((s.revenue_kobo ?? 0) - (s.refunded_kobo ?? 0)), outstandingNaira: naira(s.outstanding_kobo), overdueNaira: naira(s.overdue_kobo),
+      revenueNaira: naira(s.revenue_kobo), payments: s.payments, outstandingNaira: naira(s.outstanding_kobo), overdueNaira: naira(s.overdue_kobo),
       oneTimePaid: s.one_time_paid, instalmentOrders: s.instalment_orders, awaitingBankConfirmation: s.awaiting_bank_confirmation,
       // Paystack sends no event for abandoned or failed card attempts, so these are checkouts older than a day that were never paid.
       unpaidCheckouts: s.unpaid_checkouts,
-      byMonth: months.map((m) => ({ month: m.month, naira: naira(m.kobo), payments: m.n, refundedNaira: naira(refundMonths.find((r) => r.month === m.month)?.kobo ?? 0) })),
+      byMonth: months.map((m) => ({ month: m.month, naira: naira(m.kobo), payments: m.n })),
     },
   });
 });
@@ -153,7 +149,7 @@ route("GET", "/api/app/admin/orders", ["admin"], async (c) => {
   const rows = await ordersList(c.db, { status: st && ["pending", "part_paid", "paid", "cancelled"].includes(st) ? st : undefined, q: c.url.searchParams.get("q")?.slice(0, 80) || undefined, ...page(c.url, 200) });
   const inst = await orderInstalments(c.db, rows.map((r) => r.id));
   return ok({ orders: rows.map((o) => ({ id: o.id, reference: o.reference, createdAt: o.created_at, programme: progName(o.programme_slug), plan: o.plan, method: o.method, totalNaira: naira(o.total_kobo), paidNaira: naira(o.paid_kobo),
-    outstandingNaira: naira(o.total_kobo - o.paid_kobo), status: o.status, expiredAt: o.expired_at ?? null, refundedNaira: naira(o.refunded_kobo ?? 0), refundedAt: o.refunded_at ?? null, name: `${o.first_name} ${o.surname ?? ""}`.trim(), email: o.email, phone: o.phone, accountId: o.account_id,
+    outstandingNaira: naira(o.total_kobo - o.paid_kobo), status: o.status, expiredAt: o.expired_at ?? null, name: `${o.first_name} ${o.surname ?? ""}`.trim(), email: o.email, phone: o.phone, accountId: o.account_id,
     parts: inst.filter((i) => i.order_id === o.id).map((i) => ({ seq: i.seq, naira: naira(i.amount_kobo), due: i.due_date, extendedTo: i.extended_to ?? null, status: i.status })) })) });
 });
 
@@ -200,17 +196,11 @@ route("GET", "/api/app/student/payments", ["student"], async (c) => {
     const parts = inst.filter((i) => i.order_id === o.id);
     const paid = parts.filter((p) => p.status === "paid").reduce((n, p) => n + p.amount_kobo, 0);
     out.push({ reference: o.reference, programme: progName(o.programme_slug), plan: o.plan === "parts" ? "3 parts" : "Full payment", totalNaira: naira(o.total_kobo), paidNaira: naira(paid),
-      // Prompt 10: an order ended by a refund owes nothing more and shows what was refunded.
-      outstandingNaira: o.status === "cancelled" ? 0 : naira(o.total_kobo - paid), status: o.status, refundedNaira: naira(o.refunded_kobo ?? 0),
-      parts: await Promise.all(parts.map(async (p) => ({ part: p.seq, naira: naira(p.amount_kobo), due: p.due_date, status: o.status === "cancelled" && p.status !== "paid" ? "cancelled" : p.status, paidAt: p.paid_at,
-        payLink: p.status !== "paid" && c.env.PAYSTACK_SECRET_KEY && o.method === "paystack" && o.status !== "pending" && o.status !== "cancelled" ? await payLink(c.env, p.reference) : null }))) });
+      outstandingNaira: naira(o.total_kobo - paid), status: o.status,
+      parts: await Promise.all(parts.map(async (p) => ({ part: p.seq, naira: naira(p.amount_kobo), due: p.due_date, status: p.status, paidAt: p.paid_at,
+        payLink: p.status !== "paid" && c.env.PAYSTACK_SECRET_KEY && o.method === "paystack" && o.status !== "pending" ? await payLink(c.env, p.reference) : null }))) });
   }
-  // Prompt 10: refunds on the learner's orders (not the internal notes or who handled them).
-  const refunds = await orderRefunds(c.db, orders.map((o) => o.id)).catch(() => []);
-  const refLabel: Record<string, string> = { requested: "Requested", approved: "Approved", processing: "On its way", processed: "Refunded", rejected: "Not approved", failed: "Delayed" };
-  return ok({ orders: out, history: history.map((h) => ({ naira: naira(h.amount_kobo), paidAt: h.paid_at, method: h.provider, reference: h.reference, part: h.seq })),
-    refunds: refunds.map((f) => ({ reference: f.reference, order: orders.find((o) => o.id === f.order_id)?.reference ?? null, naira: naira(f.amount_kobo), status: f.status, statusLabel: refLabel[f.status] ?? f.status,
-      method: f.method, requestedAt: f.requested_at, refundedAt: f.processed_at })) });
+  return ok({ orders: out, history: history.map((h) => ({ naira: naira(h.amount_kobo), paidAt: h.paid_at, method: h.provider, reference: h.reference, part: h.seq })) });
 });
 
 

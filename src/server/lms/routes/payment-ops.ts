@@ -25,7 +25,6 @@ import {
   childEnquiryCounts, exceptionCounts, exceptionsInRange, expectedInRange, extendInstalment, getChildEnquiry, getException, listChildEnquiries, listExceptions,
   openParts, receivedInRange, recordExceptionPayment, resolveException, updateChildEnquiry, type ExceptionRow,
 } from "../data/payment-ops";
-import { refundsInRange } from "../data/refunds";
 
 const resolved = () => new ApiError(409, "resolved", "This exception was already resolved. Reload to see who resolved it.");
 const naira = (k: number | null) => (k == null ? null : k / 100);
@@ -127,8 +126,7 @@ function range(c: Ctx) {
   return { from, to };
 }
 async function reconciliation(c: Ctx, from: string, to: string) {
-  const [expected, received, exc, refunds] = await Promise.all([expectedInRange(c.db, from, to), receivedInRange(c.db, from, to), exceptionsInRange(c.db, from, to), refundsInRange(c.db, from, to).catch(() => [])]);
-  const refundedKobo = refunds.reduce((n, f) => n + f.amount_kobo, 0);
+  const [expected, received, exc] = await Promise.all([expectedInRange(c.db, from, to), receivedInRange(c.db, from, to), exceptionsInRange(c.db, from, to)]);
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const expectedKobo = sum(expected.map((e) => e.amount_kobo));
   const expectedPaidKobo = sum(expected.filter((e) => e.status === "paid").map((e) => e.amount_kobo));
@@ -140,15 +138,11 @@ async function reconciliation(c: Ctx, from: string, to: string) {
       expectedNaira: expectedKobo / 100, expectedPaidNaira: expectedPaidKobo / 100, expectedOutstandingNaira: (expectedKobo - expectedPaidKobo) / 100,
       receivedNaira: sum(received.map((r) => r.amount_kobo)) / 100, receivedPaystackNaira: byProvider("paystack") / 100, receivedManualNaira: (sum(received.map((r) => r.amount_kobo)) - byProvider("paystack")) / 100,
       payments: received.length, expectedParts: expected.length, exceptionsNeedingReview: review?.n ?? 0, exceptionsNeedingReviewNaira: (review?.kobo ?? 0) / 100,
-      // Prompt 10: refunds paid back in the range, and what was received after them.
-      refundedNaira: refundedKobo / 100, refunds: refunds.length, netReceivedNaira: (sum(received.map((r) => r.amount_kobo)) - refundedKobo) / 100,
     },
     expected: expected.map((e) => ({ orderReference: e.order_reference, part: e.seq, programme: programmeName(e.programme_slug), method: e.method, due: e.due, naira: e.amount_kobo / 100, status: e.status,
       paidAt: e.paid_at, paidNaira: naira(e.paid_kobo), provider: e.provider, name: e.name, email: e.email })),
     received: received.map((r) => ({ provider: r.provider === "paystack" ? "paystack" : "manual", reference: r.provider_ref, naira: r.amount_kobo / 100, paidAt: r.paid_at, orderReference: r.order_reference, part: r.seq,
       programme: programmeName(r.programme_slug), name: r.name, email: r.email })),
-    refunds: refunds.map((f) => ({ reference: f.reference, orderReference: f.order_reference, programme: programmeName(f.programme_slug), method: f.method, refundedAt: f.processed_at, naira: f.amount_kobo / 100,
-      clause: f.clause, bankReference: f.bank_reference, name: `${f.first_name} ${f.surname ?? ""}`.trim(), email: f.email })),
   };
 }
 route("GET", "/api/app/admin/payments/reconciliation", ["admin"], async (c) => {

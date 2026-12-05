@@ -202,16 +202,11 @@ export class Repo {
   // ---------- payments (idempotent) ----------
   // Records a successful payment exactly once. Returns false if this provider reference was already processed.
   // The payment row, the instalment status and the order status change together in one batch.
-  async recordPayment(p: { id: string; orderId: string; instalmentId: string; providerRef: string; amountKobo: number; currency: string; paidAt: string; eventId: string; feeKobo?: number | null }): Promise<boolean> {
+  async recordPayment(p: { id: string; orderId: string; instalmentId: string; providerRef: string; amountKobo: number; currency: string; paidAt: string; eventId: string }): Promise<boolean> {
     const res = await guard(() => this.db.batch([
       this.db.prepare("INSERT INTO webhook_events (id, received_at) VALUES (?1, ?2) ON CONFLICT(id) DO NOTHING").bind(p.eventId, p.paidAt),
-      // Prompt 10: the Paystack fee is saved when the charge carries it (column added by 0023). Without a fee the
-      // statement is the one older schemas know.
-      (p.feeKobo == null
-        ? this.db.prepare(`INSERT INTO payments (id, order_id, instalment_id, provider, provider_ref, amount_kobo, currency, status, paid_at, created_at) VALUES (?1, ?2, ?3, 'paystack', ?4, ?5, ?6, 'success', ?7, ?7) ON CONFLICT(provider_ref) DO NOTHING`)
-          .bind(p.id, p.orderId, p.instalmentId, p.providerRef, p.amountKobo, p.currency, p.paidAt)
-        : this.db.prepare(`INSERT INTO payments (id, order_id, instalment_id, provider, provider_ref, amount_kobo, currency, status, paid_at, created_at, fee_kobo) VALUES (?1, ?2, ?3, 'paystack', ?4, ?5, ?6, 'success', ?7, ?7, ?8) ON CONFLICT(provider_ref) DO NOTHING`)
-          .bind(p.id, p.orderId, p.instalmentId, p.providerRef, p.amountKobo, p.currency, p.paidAt, p.feeKobo)),
+      this.db.prepare(`INSERT INTO payments (id, order_id, instalment_id, provider, provider_ref, amount_kobo, currency, status, paid_at, created_at) VALUES (?1, ?2, ?3, 'paystack', ?4, ?5, ?6, 'success', ?7, ?7) ON CONFLICT(provider_ref) DO NOTHING`)
+        .bind(p.id, p.orderId, p.instalmentId, p.providerRef, p.amountKobo, p.currency, p.paidAt),
       this.db.prepare("UPDATE instalments SET status = 'paid', paid_at = ?2 WHERE id = ?1 AND status != 'paid'").bind(p.instalmentId, p.paidAt),
       this.db.prepare(`UPDATE orders SET status = CASE WHEN (SELECT COUNT(*) FROM instalments WHERE order_id = ?1 AND status != 'paid') = 0 THEN 'paid' ELSE 'part_paid' END WHERE id = ?1`).bind(p.orderId),
     ]));
@@ -227,15 +222,15 @@ export class Repo {
       `SELECT i.*, o.reference AS order_reference, o.programme_slug, o.method, r.email, r.first_name FROM instalments i JOIN orders o ON o.id = i.order_id JOIN registrations r ON r.id = o.registration_id WHERE i.status IN ('due', 'overdue') AND i.seq > 1 AND o.status != 'cancelled' AND o.status != 'pending' AND ((max(i.due_date, COALESCE(i.extended_to, i.due_date)) <= ?1 AND i.link_sent_at IS NULL) OR (max(i.due_date, COALESCE(i.extended_to, i.due_date)) = ?2 AND i.reminder_sent_at IS NULL)) ORDER BY i.due_date LIMIT ?3`).bind(today, reminderDay, limit).all<InstalmentRow & { order_reference: string; programme_slug: string; method: string; email: string; first_name: string }>());
     return r.results;
   }
-  // Parts more than 14 days late (for the owner's daily digest). Prompt 10: never for a cancelled (expired or refunded) order.
+  // Parts more than 14 days late (for the owner's daily digest).
   async longOverdue(beforeDate: string) {
     const r = await guard(() => this.db.prepare(
-      `SELECT i.reference, i.amount_kobo, i.due_date, r.email, r.first_name, o.programme_slug FROM instalments i JOIN orders o ON o.id = i.order_id JOIN registrations r ON r.id = o.registration_id WHERE i.status = 'overdue' AND o.status != 'cancelled' AND max(i.due_date, COALESCE(i.extended_to, i.due_date)) < ?1 ORDER BY i.due_date LIMIT 100`).bind(beforeDate)
+      `SELECT i.reference, i.amount_kobo, i.due_date, r.email, r.first_name, o.programme_slug FROM instalments i JOIN orders o ON o.id = i.order_id JOIN registrations r ON r.id = o.registration_id WHERE i.status = 'overdue' AND max(i.due_date, COALESCE(i.extended_to, i.due_date)) < ?1 ORDER BY i.due_date LIMIT 100`).bind(beforeDate)
       .all<{ reference: string; amount_kobo: number; due_date: string; email: string; first_name: string; programme_slug: string }>());
     return r.results;
   }
   async markOverdue(beforeDate: string): Promise<number> {
-    const r = await guard(() => this.db.prepare("UPDATE instalments SET status = 'overdue' WHERE status = 'due' AND seq > 1 AND max(due_date, COALESCE(extended_to, due_date)) < ?1 AND order_id NOT IN (SELECT id FROM orders WHERE status = 'cancelled')").bind(beforeDate).run());
+    const r = await guard(() => this.db.prepare("UPDATE instalments SET status = 'overdue' WHERE status = 'due' AND seq > 1 AND max(due_date, COALESCE(extended_to, due_date)) < ?1").bind(beforeDate).run());
     return r.meta.changes ?? 0;
   }
 

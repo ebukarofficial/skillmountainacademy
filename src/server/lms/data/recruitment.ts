@@ -6,11 +6,15 @@ export type Vacancy = { id: string; slug: string; title: string; department_slug
   location: string | null; experience_level: string; summary: string; description: string | null; responsibilities_json: string; education_json: string; skills_required_json: string;
   skills_desirable_json: string; interview_stages_json: string; positions: number; opens_at: string | null; closes_at: string | null; compensation_text: string | null;
   compensation_approved: number; status: "draft" | "published" | "paused" | "closed" | "archived"; version: number; created_by: string; created_at: string; updated_by: string; updated_at: string;
-  published_at: string | null; duplicated_from: string | null };
+  published_at: string | null; duplicated_from: string | null;
+  // Careers go-live (migration 0023): the catalogue school, the specialisation for roles without a programme, the seed key.
+  school_slug?: string | null; planned_programme?: string | null; seed_key?: string | null };
 export type Assessment = { id: string; vacancy_id: string; version: number; status: "draft" | "active" | "retired"; objectives: string | null; time_limit_min: number | null; pass_mark: number;
-  opens_at: string | null; closes_at: string | null; rubric_json: string; rubric_version: number; created_by: string; created_at: string; updated_at: string; activated_at: string | null; activated_by: string | null };
+  opens_at: string | null; closes_at: string | null; rubric_json: string; rubric_version: number; created_by: string; created_at: string; updated_at: string; activated_at: string | null; activated_by: string | null;
+  objective_time_limit_min?: number | null; approval_note?: string | null };
 export type Item = { id: string; assessment_id: string; position: number; kind: "mcq" | "short" | "written" | "scenario" | "practical"; competency: string; prompt: string;
-  options_json: string | null; answer_key: string | null; max_points: number; guide: string | null };
+  options_json: string | null; answer_key: string | null; max_points: number; guide: string | null;
+  section?: string | null; word_limit?: number | null };
 export type Applicant = { id: string; email: string; full_name: string | null; phone: string | null; country: string | null; city: string | null; links_json: string; created_at: string;
   updated_at: string; anonymised_at: string | null };
 export type Application = { id: string; ref: string; applicant_id: string; vacancy_id: string | null; kind: "vacancy" | "general"; status: string; experience: string | null; education: string | null;
@@ -22,7 +26,8 @@ export type AppProgramme = { application_id: string; programme_slug: string; nam
   methodology: string | null; outcomes: string | null; preferred_arrangement: string | null };
 export type Doc = { id: string; application_id: string; kind: string; file_key: string; file_name: string; content_type: string; size: number; interview_id: string | null; uploaded_by: string; uploaded_at: string; deleted_at: string | null };
 export type Attempt = { id: string; application_id: string; assessment_id: string; status: "in_progress" | "submitted" | "expired"; started_at: string; deadline_at: string | null; submitted_at: string | null;
-  score_status: "pending" | "scoring" | "scored" | "needs_review"; scoring_at: string | null; score_tries: number };
+  score_status: "pending" | "scoring" | "scored" | "needs_review"; scoring_at: string | null; score_tries: number;
+  objective_started_at?: string | null; objective_deadline_at?: string | null };
 export type Score = { id: string; attempt_id: string; source: "ai" | "human"; rubric_version: number; model: string | null; prompt_version: string | null; overall: number | null; competencies_json: string;
   items_json: string; summary: string | null; strengths_json: string; gaps_json: string; interview_questions_json: string; needs_review: number; review_reasons_json: string;
   supersedes_id: string | null; override_reason: string | null; created_by: string; created_at: string };
@@ -48,8 +53,8 @@ export const endTeam = (db: DB, vacancyId: string, userId: string, by: string, a
   run(db, "UPDATE vacancy_team SET ended_at = ?4, ended_by = ?3 WHERE vacancy_id = ?1 AND user_id = ?2 AND ended_at IS NULL", vacancyId, userId, by, at);
 
 // ---------- vacancies ----------
-const VAC_LIST = "SELECT v.*, d.name AS department_name, (SELECT COUNT(*) FROM applications a WHERE a.vacancy_id = v.id AND a.status <> 'started') AS applications FROM vacancies v LEFT JOIN departments d ON d.slug = v.department_slug";
-export type VacancyRow = Vacancy & { department_name: string | null; applications: number };
+const VAC_LIST = "SELECT v.*, d.name AS department_name, s.name AS school_name, (SELECT COUNT(*) FROM applications a WHERE a.vacancy_id = v.id AND a.status <> 'started') AS applications FROM vacancies v LEFT JOIN departments d ON d.slug = v.department_slug LEFT JOIN schools s ON s.slug = v.school_slug";
+export type VacancyRow = Vacancy & { department_name: string | null; school_name: string | null; applications: number };
 export const publicVacancies = (db: DB, now: string) => all<VacancyRow>(db, `${VAC_LIST} WHERE v.status = 'published' AND (v.opens_at IS NULL OR v.opens_at <= ?1) AND (v.closes_at IS NULL OR v.closes_at > ?1) ORDER BY v.published_at DESC, v.title`, now);
 export const listVacancies = (db: DB, archived = false) => all<VacancyRow>(db, `${VAC_LIST} WHERE ${archived ? "v.status = 'archived'" : "v.status <> 'archived'"} ORDER BY CASE v.status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, v.updated_at DESC LIMIT 500`);
 export const getVacancy = (db: DB, id: string) => one<VacancyRow>(db, `${VAC_LIST} WHERE v.id = ?1`, id);
@@ -75,14 +80,14 @@ export const itemsOf = (db: DB, assessmentId: string) => all<Item>(db, "SELECT *
 export const nextAssessmentVersion = async (db: DB, vacancyId: string) => ((await one<{ v: number | null }>(db, "SELECT MAX(version) AS v FROM assessments WHERE vacancy_id = ?1", vacancyId))?.v ?? 0) + 1;
 export const createAssessment = (db: DB, a: Assessment) => insert(db, "assessments", a);
 // A draft is replaced as a whole (settings and questions) in one transaction; an active or retired version never changes.
-export async function saveDraft(db: DB, a: Pick<Assessment, "id" | "objectives" | "time_limit_min" | "pass_mark" | "opens_at" | "closes_at" | "rubric_json" | "updated_at">, items: Item[]) {
+export async function saveDraft(db: DB, a: Pick<Assessment, "id" | "objectives" | "time_limit_min" | "pass_mark" | "opens_at" | "closes_at" | "rubric_json" | "updated_at" | "objective_time_limit_min">, items: Item[]) {
   const guard = "EXISTS (SELECT 1 FROM assessments WHERE id = ?1 AND status = 'draft')";
   const r = await batch(db, [
-    stmt(db, "UPDATE assessments SET objectives = ?2, time_limit_min = ?3, pass_mark = ?4, opens_at = ?5, closes_at = ?6, rubric_json = ?7, updated_at = ?8 WHERE id = ?1 AND status = 'draft'",
-      a.id, a.objectives, a.time_limit_min, a.pass_mark, a.opens_at, a.closes_at, a.rubric_json, a.updated_at),
+    stmt(db, "UPDATE assessments SET objectives = ?2, time_limit_min = ?3, pass_mark = ?4, opens_at = ?5, closes_at = ?6, rubric_json = ?7, updated_at = ?8, objective_time_limit_min = ?9 WHERE id = ?1 AND status = 'draft'",
+      a.id, a.objectives, a.time_limit_min, a.pass_mark, a.opens_at, a.closes_at, a.rubric_json, a.updated_at, a.objective_time_limit_min ?? null),
     stmt(db, `DELETE FROM assessment_items WHERE assessment_id = ?1 AND ${guard}`, a.id),
-    ...items.map((i) => stmt(db, `INSERT INTO assessment_items (id, assessment_id, position, kind, competency, prompt, options_json, answer_key, max_points, guide) SELECT ?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 WHERE ${guard}`,
-      a.id, i.id, i.position, i.kind, i.competency, i.prompt, i.options_json, i.answer_key, i.max_points, i.guide)),
+    ...items.map((i) => stmt(db, `INSERT INTO assessment_items (id, assessment_id, position, kind, competency, prompt, options_json, answer_key, max_points, guide, section, word_limit) SELECT ?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 WHERE ${guard}`,
+      a.id, i.id, i.position, i.kind, i.competency, i.prompt, i.options_json, i.answer_key, i.max_points, i.guide, i.section ?? null, i.word_limit ?? null)),
   ]);
   return (r[0]?.meta?.changes ?? 0) === 1;
 }
@@ -177,6 +182,9 @@ export const saveAnswers = (db: DB, attemptId: string, answers: [string, string]
   stmt(db, `INSERT INTO assessment_responses (attempt_id, item_id, answer, answered_at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM assessment_attempts WHERE id = ?1 AND status = 'in_progress' AND (deadline_at IS NULL OR deadline_at > ?4))
     AND EXISTS (SELECT 1 FROM assessment_items i JOIN assessment_attempts t ON t.assessment_id = i.assessment_id WHERE t.id = ?1 AND i.id = ?2)
     ON CONFLICT(attempt_id, item_id) DO UPDATE SET answer = excluded.answer, answered_at = excluded.answered_at`, attemptId, item, answer, at)));
+// The timed objective (multiple-choice) section starts once, when the applicant opens it.
+export const startObjective = async (db: DB, attemptId: string, at: string, deadline: string) =>
+  (await run(db, "UPDATE assessment_attempts SET objective_started_at = ?2, objective_deadline_at = ?3 WHERE id = ?1 AND status = 'in_progress' AND objective_started_at IS NULL", attemptId, at, deadline)) > 0;
 export const closeAttempt = (db: DB, id: string, status: "submitted" | "expired", at: string) => run(db, "UPDATE assessment_attempts SET status = ?2, submitted_at = ?3 WHERE id = ?1 AND status = 'in_progress'", id, status, at);
 // Waiting to be scored, or claimed by a run that stopped more than 10 minutes ago.
 export const pendingAttempts = (db: DB, limit: number, staleBefore: string) => all<Attempt>(db, "SELECT * FROM assessment_attempts WHERE status IN ('submitted', 'expired') AND (score_status = 'pending' OR (score_status = 'scoring' AND scoring_at < ?2)) ORDER BY submitted_at LIMIT ?1", limit, staleBefore);

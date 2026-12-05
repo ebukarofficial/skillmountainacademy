@@ -8,7 +8,7 @@
 // Applicants are not users (D-R2): no account, no access to anything else. They never see scores, rankings or notes.
 import { siteUrl } from "../../env";
 import { ApiError, clientIp, getCookie, nowIso, sha256 } from "../../http";
-import { button, esc, letter, sendEmail } from "../../email";
+import { button, esc, letter, notice, sendEmail, table } from "../../email";
 import { verifyTurnstile } from "../../turnstile";
 import { Checker, EMAIL_RE, text } from "../../validate";
 import { Repo } from "../../repo";
@@ -21,7 +21,7 @@ import { notify } from "../notify";
 import {
   activeAssessment, addDocument, addOutbox, addReview, addSession, addToken, applicantByEmail, applicationsOf, attemptFor, catalogueOptions, closeAttempt, consumeToken, createApplicant,
   createApplication, createAttempt, deleteDocument, documentsOf, endSession, findApplication, getAssessment, getVacancy, getDocument, itemsOf, moveApplication, ownApplication, programmesOf,
-  publicVacancies, responsesOf, reviewsOf, saveAnswers, sessionApplicant, setProgrammes, stageHistory, statusBefore, teamOf, updateApplicant, updateApplication, vacancyBySlug, vacancyProgrammes, type Applicant, type Application,
+  publicVacancies, responsesOf, reviewsOf, saveAnswers, sessionApplicant, startObjective, setProgrammes, stageHistory, statusBefore, teamOf, updateApplicant, updateApplication, vacancyBySlug, vacancyProgrammes, type Applicant, type Application,
   type AppProgramme, type Attempt, type VacancyRow,
 } from "../data/recruitment";
 import { APPLICANT_LABEL, isOpen, newRef, openness, type AppStatus } from "../recruitment";
@@ -47,7 +47,13 @@ export async function tellApplicant(c: Pick<P, "env" | "db">, to: string, appId:
   await addOutbox(c.db, { id: crypto.randomUUID(), application_id: appId, kind, to_email: to, subject, body_html: stored, status: !allowed ? "held" : sent ? "sent" : "skipped", created_at: nowIso() }).catch(() => undefined);
   return sent;
 }
-const card = (v: VacancyRow) => ({ slug: v.slug, title: v.title, department: v.department_name, kind: v.kind, category: v.category, employmentType: v.employment_type, workArrangement: v.work_arrangement,
+// The recruitment inbox (Owner decision, 5 Dec 2026): told of every submitted application and assessment. Staff mail,
+// so it is never "held"; it carries no answers, documents or scores, only what is needed to open the record.
+export const recruitmentInbox = (env: { RECRUITMENT_EMAIL?: string }) => (env.RECRUITMENT_EMAIL || "admission@skillmountainacademy.com").trim();
+function tellRecruitment(c: Pick<P, "env">, subject: string, rows: [string, string][]) {
+  return sendEmail(c.env, { to: recruitmentInbox(c.env), subject, html: notice(subject, `${table(rows.map(([k, v]) => [k, esc(v)]))}<p>Open Admin &gt; Recruitment to review it.</p>${button(`${siteUrl(c.env)}/app/?tab=recruitment`, "Open recruitment")}`, "admin") }).catch(() => false);
+}
+const card = (v: VacancyRow) => ({ slug: v.slug, title: v.title, department: v.department_name ?? v.school_name ?? null, school: v.school_name ?? null, kind: v.kind, category: v.category, employmentType: v.employment_type, workArrangement: v.work_arrangement,
   location: v.location, experienceLevel: v.experience_level, summary: v.summary, opensAt: v.opens_at, closesAt: v.closes_at, positions: v.positions, availability: openness(v) });
 
 async function applicantOf(c: P): Promise<Applicant> {
@@ -67,25 +73,40 @@ const record = (c: P, a: Applicant, action: string, target: string, detail: Reco
   audit(c.db, { actor_id: null, action, target_type: "application", target_id: target, detail: { applicant: a.id, ...detail }, ip_hash: c.ipHash });
 
 // ---------- public catalogue ----------
+// Public reads are rate limited per (hashed) address: generous for people, a wall for scrapers and floods.
+const publicLimit = (c: P, key: string) => new Repo(c.db).limitOrThrow(`careers-${key}:${c.ipHash ?? "unknown"}`, 120, 600);
+// A vacancy's "department" filter covers the institution department or, when it has none, its catalogue school.
+const unitOf = (v: VacancyRow) => v.department_slug ? { slug: v.department_slug, name: v.department_name ?? v.department_slug } : v.school_slug ? { slug: `school:${v.school_slug}`, name: v.school_name ?? v.school_slug } : null;
 publicRoute("GET", "/api/careers/vacancies", async (c) => {
+  await publicLimit(c, "list");
   const q = c.url.searchParams;
   const f = (k: string) => text(q.get(k), 60) || null;
   const all = await publicVacancies(c.db, nowIso());
   const term = (f("q") ?? "").toLowerCase();
-  const list = all.filter((v) => (!term || v.title.toLowerCase().includes(term)) && (!f("department") || v.department_slug === f("department")) && (!f("type") || v.employment_type === f("type"))
-    && (!f("arrangement") || v.work_arrangement === f("arrangement")) && (!f("level") || v.experience_level === f("level")) && (!f("category") || v.category === f("category")));
-  const departments = [...new Map(all.filter((v) => v.department_slug).map((v) => [v.department_slug!, { slug: v.department_slug!, name: v.department_name ?? v.department_slug! }])).values()];
+  const list = all.filter((v) => (!term || v.title.toLowerCase().includes(term)) && (!f("department") || unitOf(v)?.slug === f("department")) && (!f("type") || v.employment_type === f("type"))
+    && (!f("arrangement") || v.work_arrangement === f("arrangement")) && (!f("level") || v.experience_level === f("level")) && (!f("category") || v.category === f("category")) && (!f("kind") || v.kind === f("kind")));
+  const departments = [...new Map(all.map(unitOf).filter((u): u is { slug: string; name: string } => !!u).map((u) => [u.slug, u])).values()].sort((a, b) => a.name.localeCompare(b.name));
   return ok({ vacancies: list.map(card), departments, total: all.length });
 });
 
+// The programmes an applicant can choose on the Teaching step: the vacancy's linked programmes, or, for a teaching role
+// whose specialisation has no programme yet, that specialisation itself (slug "role:<vacancy>").
+export async function teachingChoices(db: D1Database, v: VacancyRow) {
+  const linked = await vacancyProgrammes(db, v.id);
+  if (linked.length || !v.planned_programme) return linked;
+  return [{ programme_slug: `role:${v.slug}`, name_snapshot: v.planned_programme }];
+}
+
 publicRoute("GET", "/api/careers/vacancies/:slug", async (c) => {
+  await publicLimit(c, "vacancy");
   const v = await vacancyBySlug(c.db, c.params.slug);
   if (!v || !isOpen(v)) throw notFound("That vacancy");
   const a = await activeAssessment(c.db, v.id);
   const list = (s: string) => parseJsonCol<string[]>(s, []);
   return ok({ vacancy: { ...card(v), description: v.description, responsibilities: list(v.responsibilities_json), education: list(v.education_json), skillsRequired: list(v.skills_required_json),
     skillsDesirable: list(v.skills_desirable_json), interviewStages: list(v.interview_stages_json), compensation: v.compensation_approved ? v.compensation_text : null,
-    programmes: v.kind === "instructor" ? await vacancyProgrammes(c.db, v.id) : [], assessment: a ? { timeLimitMin: a.time_limit_min, questions: (await itemsOf(c.db, a.id)).length } : null } });
+    programmes: v.kind === "instructor" ? await teachingChoices(c.db, v) : [],
+    assessment: a ? { timeLimitMin: a.time_limit_min, objectiveMinutes: a.objective_time_limit_min ?? null, questions: (await itemsOf(c.db, a.id)).length } : null } });
 });
 
 // Teaching specialisations come from the authoritative catalogue (D-R3): published and paused programmes; drafts only
@@ -94,7 +115,7 @@ export async function teachingOptions(db: D1Database) {
   const policy = await recruitmentPolicy(db);
   return (await catalogueOptions(db)).filter((p) => p.status === "published" || p.status === "paused" || (policy.includeDrafts && p.status === "draft"));
 }
-publicRoute("GET", "/api/careers/programmes", async (c) => ok({ programmes: await teachingOptions(c.db) }));
+publicRoute("GET", "/api/careers/programmes", async (c) => { await publicLimit(c, "programmes"); return ok({ programmes: await teachingOptions(c.db) }); });
 
 // ---------- access links ----------
 publicRoute("POST", "/api/careers/link", async (c) => {
@@ -201,7 +222,7 @@ publicRoute("GET", "/api/careers/me/applications/:id", async (c) => {
       accommodation: app.accommodation_request, editable: editable(app.status),
       // What the team asked for (the reason recorded with the request), shown to the applicant.
       infoRequest: app.status === "info_requested" ? ((await stageHistory(c.db, app.id)).filter((h) => h.to_status === "info_requested").pop()?.reason ?? null) : null },
-    vacancy: v ? { slug: v.slug, title: v.title, kind: v.kind, open: isOpen(v), programmes: v.kind === "instructor" ? await vacancyProgrammes(c.db, v.id) : [] } : null,
+    vacancy: v ? { slug: v.slug, title: v.title, kind: v.kind, open: isOpen(v), programmes: v.kind === "instructor" ? await teachingChoices(c.db, v) : [] } : null,
     programmes: (await programmesOf(c.db, app.id)).map((p) => { const { application_id, ...rest } = p; void application_id; return rest; }),
     documents: (await documentsOf(c.db, app.id)).map((d) => ({ id: d.id, kind: d.kind, name: d.file_name, size: d.size })),
     reviews: (await reviewsOf(c.db, app.id)).map((r) => ({ kind: r.kind, reason: r.reason, status: r.status, createdAt: r.created_at, resolution: r.resolution })),
@@ -226,6 +247,9 @@ publicRoute("PATCH", "/api/careers/me/applications/:id", async (c) => {
   let progs: AppProgramme[] | null = null;
   if (Array.isArray(b.programmes)) {
     const options = new Map((await teachingOptions(c.db)).map((p) => [p.slug, p]));
+    // A teaching role without a linked programme offers its own specialisation (see teachingChoices).
+    const own = app.vacancy_id ? await getVacancy(c.db, app.vacancy_id) : null;
+    if (own?.kind === "instructor") for (const x of await teachingChoices(c.db, own)) if (x.programme_slug.startsWith("role:")) options.set(x.programme_slug, { slug: x.programme_slug, name: x.name_snapshot, status: "planned" });
     progs = [];
     for (const raw of b.programmes.slice(0, 40) as Record<string, unknown>[]) {
       const o = options.get(String(raw?.slug ?? ""));
@@ -279,6 +303,10 @@ publicRoute("DELETE", "/api/careers/me/applications/:id/documents/:docId", async
   return ok({});
 });
 
+// How the assessment is timed, in words, for emails.
+const timing = (a: { time_limit_min: number | null; objective_time_limit_min?: number | null }) =>
+  a.objective_time_limit_min ? ` (up to ${a.time_limit_min ?? 0} minutes once you start; the multiple-choice part is timed at ${a.objective_time_limit_min} minutes once you open it)`
+    : a.time_limit_min ? ` (${a.time_limit_min} minutes once you start)` : "";
 publicRoute("POST", "/api/careers/me/applications/:id/submit", async (c) => {
   const { a, app } = await mine(c);
   if (app.status !== "started") return ok({ application: appView(app), already: true });
@@ -309,9 +337,10 @@ publicRoute("POST", "/api/careers/me/applications/:id/submit", async (c) => {
   await record(c, a, "recruitment.application_submitted", app.id, { vacancy: v?.slug ?? "general", assessment: assess?.version ?? null });
   const title = v?.title ?? "General expression of interest";
   c.exec.waitUntil(tellApplicant(c, a.email, app.id, "application_received", `Application received: ${title}`, letter("Application received", `Dear ${esc((a.full_name ?? "").split(" ")[0] || "applicant")}`,
-    `<p>Thank you for applying to Skill Mountain Academy. Your reference is <b>${esc(app.ref)}</b>.</p>${assess ? `<p>This role includes an online assessment${assess.time_limit_min ? ` of ${assess.time_limit_min} minutes` : ""}. Open your application from the careers page to take it when you are ready.</p>` : ""}<p>Every application is reviewed by people. AI-assisted assessment supports their decisions and does not decide on its own.</p>${button(`${siteUrl(c.env)}/career/apply/`, "View my application")}`, "notification")));
+    `<p>Thank you for applying to Skill Mountain Academy. Your reference is <b>${esc(app.ref)}</b>.</p>${assess ? `<p>This role includes an online assessment${timing(assess)}. Open your application from the careers page to take it when you are ready.</p>` : ""}<p>Every application is reviewed by people. AI-assisted assessment supports their decisions and does not decide on its own.</p>${button(`${siteUrl(c.env)}/career/apply/`, "View my application")}`, "notification")));
   if (assess) c.exec.waitUntil(tellApplicant(c, a.email, app.id, "assessment_invitation", `Your assessment: ${title}`, letter("Your role assessment", `Dear ${esc((a.full_name ?? "").split(" ")[0] || "applicant")}`,
-    `<p>Application <b>${esc(app.ref)}</b> includes an online assessment designed for this role${assess.time_limit_min ? ` (${assess.time_limit_min} minutes once you start)` : ""}. AI assists the recruitment team in reviewing written answers; people review every result and make the decisions.</p>${button(`${siteUrl(c.env)}/career/apply/`, "Take the assessment")}`, "notification")));
+    `<p>Application <b>${esc(app.ref)}</b> includes an online assessment designed for this role${timing(assess)}. AI assists the recruitment team in reviewing written answers; people review every result and make the decisions.</p>${button(`${siteUrl(c.env)}/career/apply/`, "Take the assessment")}`, "notification")));
+  c.exec.waitUntil(tellRecruitment(c, `New application: ${title}`, [["Vacancy", title], ["Reference", app.ref], ["Applicant", a.full_name ?? ""], ["Email", a.email], ["Next step", assess ? "Role assessment (sent to the applicant)" : "Human review"]]));
   if (v) {
     const team = await teamOf(c.db, v.id);
     c.exec.waitUntil(notify(c.env, c.db, team.map((t) => ({ id: t.user_id, email: t.email, name: t.full_name })), { kind: "recruitment.application", title: `New application: ${v.title}`, body: `Reference ${app.ref}.`, link: "/app/?tab=recruitment" }, false).catch(() => 0));
@@ -370,6 +399,13 @@ async function expireIfDue(c: Pick<P, "env" | "db" | "exec">, t: Attempt | null,
   }
   return { ...t, status: "expired" as const, submitted_at: at };
 }
+// Where an item belongs: its stored section, or (older assessments) objective for multiple choice, written otherwise.
+const sectionOf = (i: { kind: string; section?: string | null }) => i.section ?? (i.kind === "mcq" ? "objective" : "written");
+function objectiveState(a: { objective_time_limit_min?: number | null }, t: { objective_started_at?: string | null; objective_deadline_at?: string | null }) {
+  if (!a.objective_time_limit_min) return { state: "untimed" as const, startedAt: null, deadlineAt: null };
+  if (!t.objective_started_at) return { state: "not_started" as const, startedAt: null, deadlineAt: null };
+  return { state: Date.now() < Date.parse(t.objective_deadline_at!) ? ("open" as const) : ("closed" as const), startedAt: t.objective_started_at, deadlineAt: t.objective_deadline_at ?? null };
+}
 publicRoute("GET", "/api/careers/me/applications/:id/assessment", async (c) => {
   const { app } = await mine(c);
   const a = app.assessment_id ? await getAssessment(c.db, app.assessment_id) : null;
@@ -377,13 +413,19 @@ publicRoute("GET", "/api/careers/me/applications/:id/assessment", async (c) => {
   const t = await expireIfDue(c, await attemptFor(c.db, app.id), app.id);
   const now = Date.now();
   const window = (!a.opens_at || Date.parse(a.opens_at) <= now) && (!a.closes_at || Date.parse(a.closes_at) > now);
-  const info = { objectives: a.objectives, timeLimitMin: a.time_limit_min ? a.time_limit_min + app.extra_minutes : null, extraMinutes: app.extra_minutes, questions: (await itemsOf(c.db, a.id)).length, closesAt: a.closes_at };
+  const all = await itemsOf(c.db, a.id);
+  const objectiveMin = a.objective_time_limit_min ? a.objective_time_limit_min + app.extra_minutes : null;
+  const info = { objectives: a.objectives, timeLimitMin: a.time_limit_min ? a.time_limit_min + app.extra_minutes : null, objectiveMinutes: objectiveMin, extraMinutes: app.extra_minutes,
+    questions: all.length, objectiveQuestions: all.filter((i) => i.kind === "mcq").length, closesAt: a.closes_at };
   if (!t) return ok({ state: app.status === "awaiting_assessment" ? (window ? "ready" : "unavailable") : "none", ...info });
   if (t.status !== "in_progress") return ok({ state: "submitted", submittedAt: t.submitted_at, ...info });
   const answers = Object.fromEntries((await responsesOf(c.db, t.id)).map((r) => [r.item_id, r.answer]));
-  // Questions only while the attempt is open; answer keys and scoring guides are never sent.
-  const items = (await itemsOf(c.db, a.id)).map((i) => ({ id: i.id, kind: i.kind, prompt: i.prompt, options: i.kind === "mcq" ? parseJsonCol<string[]>(i.options_json, []) : null, maxPoints: i.max_points }));
-  return ok({ state: "in_progress", deadlineAt: t.deadline_at, items, answers, ...info });
+  // Questions only while the attempt is open; answer keys and scoring guides are never sent. With a timed objective
+  // section (careers go-live), its questions are sent only once the applicant has started that section's timer.
+  const objective = objectiveState(a, t);
+  const items = all.filter((i) => i.kind !== "mcq" || !objectiveMin || objective.state !== "not_started")
+    .map((i) => ({ id: i.id, kind: i.kind, section: sectionOf(i), prompt: i.prompt, options: i.kind === "mcq" ? parseJsonCol<string[]>(i.options_json, []) : null, maxPoints: i.max_points, wordLimit: i.word_limit ?? null }));
+  return ok({ state: "in_progress", deadlineAt: t.deadline_at, items, answers, objective, ...info });
 });
 publicRoute("POST", "/api/careers/me/applications/:id/assessment/start", async (c) => {
   const { a, app } = await mine(c);
@@ -397,6 +439,19 @@ publicRoute("POST", "/api/careers/me/applications/:id/assessment/start", async (
   await record(c, a, "recruitment.assessment_started", app.id, { assessment: asm.id, version: asm.version });
   return ok({ started: true });
 });
+// The timed objective section (careers go-live): started once by the applicant; its answers are accepted only until
+// its deadline (plus 30 seconds for the last autosave in flight). Extra minutes agreed as an adjustment apply to it too.
+publicRoute("POST", "/api/careers/me/applications/:id/assessment/objective/start", async (c) => {
+  const { a, app } = await mine(c);
+  const t = await expireIfDue(c, await attemptFor(c.db, app.id), app.id);
+  if (!t || t.status !== "in_progress") throw new ApiError(409, "closed", "This assessment is no longer open.");
+  const asm = await getAssessment(c.db, t.assessment_id);
+  if (!asm?.objective_time_limit_min) return ok({ started: false });
+  const now = Date.now();
+  if (await startObjective(c.db, t.id, new Date(now).toISOString(), new Date(now + (asm.objective_time_limit_min + app.extra_minutes) * 60_000).toISOString()))
+    await record(c, a, "recruitment.objective_started", app.id, { minutes: asm.objective_time_limit_min + app.extra_minutes });
+  return ok({ started: true });
+});
 publicRoute("PUT", "/api/careers/me/applications/:id/assessment/answers", async (c) => {
   const { app } = await mine(c);
   const t = await expireIfDue(c, await attemptFor(c.db, app.id), app.id);
@@ -404,9 +459,27 @@ publicRoute("PUT", "/api/careers/me/applications/:id/assessment/answers", async 
   // Autosave runs every 15 seconds; this cap only stops scripted abuse.
   await new Repo(c.db).limitOrThrow(`careers-answers:${t.id}`, 600, 3600);
   const raw = (await c.body<{ answers?: Record<string, unknown> }>()).answers ?? {};
-  const answers = Object.entries(raw).slice(0, 60).map(([k, v]) => [k.slice(0, 64), text(v, 8000)] as [string, string]).filter(([, v]) => v);
+  const asm = await getAssessment(c.db, t.assessment_id);
+  const items = new Map((asm ? await itemsOf(c.db, asm.id) : []).map((i) => [i.id, i]));
+  const objective = asm ? objectiveState(asm, t) : { state: "untimed" as const };
+  let refused = 0, trimmed = 0;
+  const answers: [string, string][] = [];
+  for (const [k, v] of Object.entries(raw).slice(0, 60)) {
+    const item = items.get(k.slice(0, 64));
+    let answer = text(v, 8000);
+    if (!item || !answer) continue;
+    // Objective answers: only options of the question, and only while its timed section is open.
+    if (item.kind === "mcq") {
+      if (!parseJsonCol<string[]>(item.options_json, []).includes(answer)) { refused++; continue; }
+      if (asm?.objective_time_limit_min && (objective.state === "not_started" || (objective.state === "closed" && Date.now() > Date.parse(objective.deadlineAt!) + 30_000))) { refused++; continue; }
+    } else if (item.word_limit) {
+      const words = answer.split(/\s+/).filter(Boolean);
+      if (words.length > item.word_limit) { answer = words.slice(0, item.word_limit).join(" "); trimmed++; }
+    }
+    answers.push([item.id, answer]);
+  }
   if (answers.length) await saveAnswers(c.db, t.id, answers, nowIso());
-  return ok({ saved: answers.length });
+  return ok({ saved: answers.length, refused, trimmed });
 });
 publicRoute("POST", "/api/careers/me/applications/:id/assessment/submit", async (c) => {
   const { a, app } = await mine(c);
@@ -418,6 +491,8 @@ publicRoute("POST", "/api/careers/me/applications/:id/assessment/submit", async 
       await moveApplication(c.db, app.id, "assessment_in_progress", "assessment_completed", by(a), null, at);
       await record(c, a, "recruitment.assessment_submitted", app.id);
       c.exec.waitUntil(scoreAttempt(c.env, c.db, t.id).catch(() => "error"));
+      const v = app.vacancy_id ? await getVacancy(c.db, app.vacancy_id) : null;
+      c.exec.waitUntil(tellRecruitment(c, `Assessment submitted: ${v?.title ?? "application"}`, [["Vacancy", v?.title ?? ""], ["Reference", app.ref], ["Applicant", a.full_name ?? ""], ["Scoring", "AI-assisted scoring runs now; a person reviews every result"]]));
       c.exec.waitUntil(tellApplicant(c, a.email, app.id, "assessment_completed", "Assessment received", letter("Assessment received", `Dear ${esc((a.full_name ?? "").split(" ")[0] || "applicant")}`,
         `<p>Thank you. We have received your assessment for application <b>${esc(app.ref)}</b>. The recruitment team will review it and contact you about the next steps.</p>`, "notification")));
     }

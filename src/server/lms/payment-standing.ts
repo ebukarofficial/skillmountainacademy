@@ -1,7 +1,6 @@
 // Prompt 09: a learner's payment standing, and the learning-content pause for parts more than PAUSE_DAYS overdue.
 // Paused: lessons and courses, learning materials (list and files) and the Revision Assistant. Still open: payments,
 // messages, notifications, profile, timetable and records, so the learner can pay or ask for an extension.
-import { accessEndedByRefund } from "./data/refunds";
 import { ApiError } from "../http";
 import type { Ctx } from "./api";
 import { unpaidParts } from "./data/payment-ops";
@@ -22,10 +21,7 @@ export async function learnerStanding(c: Ctx, withLink = false): Promise<Learner
 }
 
 export const PAUSED_MESSAGE = `Your learning content is paused because a payment is more than ${PAUSE_DAYS} days overdue. Pay the outstanding part (see Payments), or contact Admissions to agree a new date, and it reopens at once.`;
-// Prompt 10: after a refund that ended the learner's place, learning content is closed (sign-in and Payments still work).
-export const ENDED_MESSAGE = "Your place on this programme has ended after your refund, so the learning content is closed. Your payment history is still under Profile.";
-export async function assertContentOpen(c: Ctx, slug: string | null = null) {
+export async function assertContentOpen(c: Ctx) {
   if (c.user.role !== "student") return;
-  if (await accessEndedByRefund(c.db, c.user.email, slug)) throw new ApiError(403, "access_ended", ENDED_MESSAGE);
   if ((await learnerStanding(c)).state === "paused") throw new ApiError(403, "payment_hold", PAUSED_MESSAGE);
 }

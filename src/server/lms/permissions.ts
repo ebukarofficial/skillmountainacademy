@@ -141,9 +141,6 @@ const TABLE: [string, string, Area][] = [
   ["GET", "/api/app/admin/payments/attempts", "finance"], ["POST", "/api/app/admin/payments/attempts/:id/check", "finance"],
   ["POST", "/api/app/admin/payments/attempts/:id/release", "finance"],
   // Prompt 09: payment exceptions, reconciliation, bank statement matching, extensions (Finance); children's enquiries (Admissions).
-  ["GET", "/api/app/admin/refunds", "finance"], ["GET", "/api/app/admin/orders/:reference/refund-quote", "finance"], ["POST", "/api/app/admin/refunds", "finance"],
-  ["POST", "/api/app/admin/refunds/:id/approve", "finance"], ["POST", "/api/app/admin/refunds/:id/reject", "finance"], ["POST", "/api/app/admin/refunds/:id/process", "finance"],
-  ["POST", "/api/app/admin/refunds/:id/record", "finance"], ["POST", "/api/app/admin/refunds/:id/refresh", "finance"],
   ["GET", "/api/app/admin/payments/exceptions", "finance"], ["POST", "/api/app/admin/payments/exceptions/:id/match", "finance"], ["POST", "/api/app/admin/payments/exceptions/:id/refund", "finance"],
   ["POST", "/api/app/admin/payments/exceptions/:id/dismiss", "finance"],
   ["GET", "/api/app/admin/payments/reconciliation", "finance"], ["GET", "/api/app/admin/payments/reconciliation/export", "finance"],
