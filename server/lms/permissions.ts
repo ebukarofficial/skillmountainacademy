@@ -84,6 +84,13 @@ const TABLE: [string, string, Area][] = [
   ["GET", "/api/app/sessions/:id", "academic"],
 
   ["GET", "/api/app/students/:id/progress", "records"], ["GET", "/api/app/students/:id/grades", "records"],
+  // Prompt 12: assessment model. Staff routes shared with instructors are academic work; the weighted grade is a record.
+  ["GET", "/api/app/question-bank", "academic"], ["POST", "/api/app/question-bank", "academic"], ["PATCH", "/api/app/question-bank/:id", "academic"],
+  ["POST", "/api/app/question-bank/:id/archive", "academic"],
+  ["GET", "/api/app/assessment-sets", "academic"], ["POST", "/api/app/assessment-sets", "academic"], ["GET", "/api/app/assessment-sets/:id", "academic"],
+  ["POST", "/api/app/assessment-sets/:id/issue", "academic"], ["POST", "/api/app/quizzes/:id/mark", "academic"], ["POST", "/api/app/admin/quizzes/:id/resit", "academic"],
+  ["GET", "/api/app/admin/settings/assessment-weights", "academic"], ["PUT", "/api/app/admin/settings/assessment-weights", "academic"],
+  ["GET", "/api/app/assessment-weights", "any"], ["GET", "/api/app/students/:id/assessment-summary", "records"],
   ["GET", "/api/app/weekly/:enrolmentId", "records"], ["GET", "/api/app/files/submission/:id", "records"],
 
   ["GET", "/api/app/admin/instructors", "faculty"], ["GET", "/api/app/admin/instructors/:id/performance", "faculty"],

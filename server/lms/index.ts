@@ -14,6 +14,7 @@ import "./routes/onboarding";
 import "./routes/desk";
 import "./routes/records";
 import "./routes/sessions-p11";
+import "./routes/assessments";
 import "./routes/engagement";
 import "./routes/catalogue";
 import "./routes/capacity";

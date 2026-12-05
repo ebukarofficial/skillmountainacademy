@@ -20,6 +20,8 @@ import { studentForInstructor } from "../views";
 import { indexResource, removeResourceIndex } from "../ai-index";
 import { Repo } from "../../repo";
 import { checkContent, checkUpload, tooLarge, DOC_TYPES, MAX_FILE_MB, MAX_PHOTO_MB, PHOTO_TYPES } from "../upload-rules";
+import { autoMark, CATEGORY_LABEL, isExam, publicQuestion, readAnswer, type Category, type Mark } from "../assessments";
+import { submitAttemptMarked } from "../data/coursework";
 import { assertContentOpen } from "../payment-standing";
 
 const progName = (s: string) => findProgramme(s)?.name ?? s;
@@ -95,29 +97,48 @@ async function enrolmentFor(c: Ctx, studentId: string, programme?: unknown): Pro
 }
 const studentRcp = async (c: Ctx, id: string) => { const u = await getUser(c.db, id); return u ? [{ id: u.id, email: u.email, name: u.full_name }] : []; };
 
-export function assignmentStatus(a: { sub_id: string | null; graded_at: string | null; due_at: string; submitted_at: string | null }) {
+export function assignmentStatus(a: { sub_id: string | null; graded_at: string | null; due_at: string; submitted_at: string | null; opens_at?: string | null }) {
   if (a.graded_at) return "graded";
+  if (!a.sub_id && a.opens_at && Date.parse(a.opens_at) > Date.now()) return "scheduled"; // Prompt 12: not open yet
   if (a.sub_id) return a.submitted_at && a.submitted_at > a.due_at ? "submitted_late" : "submitted";
   return Date.parse(a.due_at) < Date.now() ? "overdue" : "pending";
 }
-const assignmentView = (a: Awaited<ReturnType<typeof getAssignment>> & object) => ({
-  id: a.id, title: a.title, description: a.description, dueAt: a.due_at, dueText: lagosText(a.due_at), maxScore: a.max_score, programme: a.programme_slug,
+const categoryInfo = (x: { set_id?: string | null; category?: string | null; opens_at?: string | null }) => x.set_id
+  ? { setId: x.set_id, category: x.category, categoryLabel: CATEGORY_LABEL[x.category as Category] ?? null, exam: isExam(x.category), opensAt: x.opens_at ?? null, opensText: x.opens_at ? lagosText(x.opens_at) : null }
+  : {};
+const assignmentView = (a: Awaited<ReturnType<typeof getAssignment>> & object, viewer?: User) => ({
+  ...categoryInfo(a),
+  id: a.id, title: a.title,
+  // Prompt 12: set work stays closed until it opens (the brief is hidden from the student until then).
+  description: viewer?.role === "student" && assignmentStatus(a) === "scheduled" ? null : a.description, dueAt: a.due_at, dueText: lagosText(a.due_at), maxScore: a.max_score, programme: a.programme_slug,
   programmeName: progName(a.programme_slug), status: assignmentStatus(a), studentId: a.student_id, studentName: a.student_name,
   submission: a.sub_id ? { text: a.sub_text, fileName: a.sub_file_name, file: a.sub_file_name ? `/api/app/files/submission/${a.id}` : null, submittedAt: a.submitted_at } : null,
   grade: a.graded_at ? { score: a.score, feedback: a.feedback, gradedAt: a.graded_at } : null,
 });
 
 // Quiz questions WITHOUT the answers, for students.
-const publicQuestions = (qs: Question[]) => qs.map((q, i) => (q.type === "mcq" ? { n: i, type: q.type, prompt: q.prompt, options: q.options, points: q.points } : { n: i, type: q.type, prompt: q.prompt, points: q.points }));
+const publicQuestions = (qs: Question[]) => qs.map((q, i) => publicQuestion(q, i));
+export const quizStatus = (q: Pick<QuizRow, "graded_at" | "submitted_at" | "started_at" | "due_at"> & { opens_at?: string | null }) =>
+  q.graded_at ? "graded" : q.submitted_at ? "submitted" : q.started_at ? "in_progress" : Date.parse(q.due_at) < Date.now() ? "missed" : q.opens_at && Date.parse(q.opens_at) > Date.now() ? "scheduled" : "open";
+// The time by which a started attempt must be submitted: the time limit, and for set work also the closing time.
+export function attemptDeadline(q: { duration_min: number | null; due_at: string; set_id?: string | null }, startedAt: string): number | null {
+  const ends = [q.duration_min ? Date.parse(startedAt) + q.duration_min * 60_000 : null, q.set_id ? Date.parse(q.due_at) : null].filter((x): x is number => x !== null);
+  return ends.length ? Math.min(...ends) : null;
+}
 function quizView(q: QuizRow, viewer: User) {
   const qs = JSON.parse(q.questions) as Question[];
-  const status = q.graded_at ? "graded" : q.submitted_at ? "submitted" : q.started_at ? "in_progress" : Date.parse(q.due_at) < Date.now() ? "missed" : "open";
+  const status = quizStatus(q);
   const reveal = viewer.role !== "student" || !!q.graded_at; // answers shown to students only after marking
+  // Prompt 12: a paper issued from a set (an exam or test) shows no questions to the student until they start it.
+  const sealed = viewer.role === "student" && !!q.set_id && !q.started_at;
+  const deadline = q.started_at && !q.submitted_at ? attemptDeadline(q, q.started_at) : null;
+  const marks = q.graded_at || viewer.role !== "student" ? (q.marks_json ? JSON.parse(q.marks_json) as Mark[] : null) : null;
   return {
+    ...categoryInfo(q), questionCount: qs.length, resitOf: q.resit_of ?? null, marks, deadlineAt: deadline ? new Date(deadline).toISOString() : null,
     id: q.id, kind: q.kind, title: q.title, instructions: q.instructions, durationMin: q.duration_min, dueAt: q.due_at, dueText: lagosText(q.due_at), maxScore: q.max_score,
     programme: q.programme_slug, programmeName: progName(q.programme_slug), studentId: q.student_id, studentName: q.student_name, status,
     startedAt: q.started_at, submittedAt: q.submitted_at, score: q.graded_at ? q.score : null, feedback: q.graded_at ? q.feedback : null,
-    questions: reveal ? qs : publicQuestions(qs), answers: q.answers && (viewer.role !== "student" || q.submitted_at) ? JSON.parse(q.answers) : null,
+    questions: sealed ? [] : reveal ? qs : publicQuestions(qs), answers: q.answers && (viewer.role !== "student" || q.submitted_at) ? JSON.parse(q.answers) : null,
   };
 }
 function readQuestions(ch: Checker, raw: unknown, kind: "quiz" | "assessment"): Question[] {
@@ -234,7 +255,7 @@ route("POST", "/api/app/instructor/assignments", ["instructor"], async (c) => {
 
 route("GET", "/api/app/instructor/assignments", ["instructor"], async (c) => {
   const studentId = c.url.searchParams.get("studentId") || undefined;
-  return ok({ assignments: (await listAssignments(c.db, { instructorId: c.user.id, studentId, limit: 300 })).map(assignmentView) });
+  return ok({ assignments: (await listAssignments(c.db, { instructorId: c.user.id, studentId, limit: 300 })).map((a) => assignmentView(a, c.user)) });
 });
 
 route("POST", "/api/app/instructor/assignments/:id/grade", ["instructor"], async (c) => {
@@ -265,13 +286,14 @@ route("GET", "/api/app/student/assignments", ["student"], async (c) => {
   const rows = await listAssignments(c.db, { studentId: c.user.id, from, to, limit: 300 });
   // Overdue work from earlier weeks stays visible until it is submitted.
   const older = from ? (await listAssignments(c.db, { studentId: c.user.id, to: from, limit: 100 })).filter((a) => !a.sub_id) : [];
-  return ok({ assignments: [...older, ...rows].map(assignmentView) });
+  return ok({ assignments: [...older, ...rows].map((a) => assignmentView(a, c.user)) });
 });
 
 async function myAssignment(c: Ctx) {
   const a = await getAssignment(c.db, c.params.id);
   if (!a || a.student_id !== c.user.id) throw notFound("That assignment");
   if (a.graded_at) throw new ApiError(400, "graded", "This assignment is already graded.");
+  if (a.opens_at && Date.parse(a.opens_at) > Date.now()) throw new ApiError(400, "not_open", `This opens ${lagosText(a.opens_at)}.`);
   return a;
 }
 async function afterSubmit(c: Ctx, a: { id: string; title: string; instructor_id: string; student_name: string }) {
@@ -351,6 +373,7 @@ route("GET", "/api/app/student/quizzes/:id", ["student"], async (c) => ok({ quiz
 route("POST", "/api/app/student/quizzes/:id/start", ["student"], async (c) => {
   const q = await myQuiz(c);
   if (!q.started_at && Date.parse(q.due_at) < Date.now()) throw new ApiError(400, "closed", "This quiz is closed.");
+  if (!q.started_at && q.opens_at && Date.parse(q.opens_at) > Date.now()) throw new ApiError(400, "not_open", `This opens ${lagosText(q.opens_at)}.`);
   await startAttempt(c.db, { id: crypto.randomUUID(), quiz_id: q.id, student_id: c.user.id, started_at: nowIso(), submitted_at: null, answers: null, score: null, feedback: null, graded_at: null, graded_by: null });
   return ok({ quiz: quizView((await getQuiz(c.db, q.id))!, c.user) });
 });
@@ -362,15 +385,19 @@ route("POST", "/api/app/student/quizzes/:id/submit", ["student"], async (c) => {
   if (att.submitted_at) throw new ApiError(400, "submitted", "You have already submitted this.");
   const qs = JSON.parse(q.questions) as Question[];
   const raw = (await c.body()).answers;
-  const late = q.duration_min ? Date.now() > Date.parse(att.started_at) + (q.duration_min + GRACE_MIN) * 60_000 : false;
+  const deadline = attemptDeadline(q, att.started_at);
+  const late = deadline !== null && Date.now() > deadline + GRACE_MIN * 60_000;
   // Past the time limit, the attempt closes with no answers counted.
-  const answers = late || !Array.isArray(raw) ? qs.map(() => null) : qs.map((qq, i) => (qq.type === "mcq" ? (Number.isInteger(raw[i]) ? Number(raw[i]) : null) : String(raw[i] ?? "").slice(0, 10_000)));
-  const allMcq = qs.every((x) => x.type === "mcq");
-  const auto = qs.reduce((n, qq, i) => n + (qq.type === "mcq" && answers[i] === qq.answer ? qq.points : 0), 0);
+  const answers = late || !Array.isArray(raw) ? qs.map(() => null) : qs.map((qq, i) => (qq.type === "text" ? (raw[i] === null || raw[i] === undefined ? "" : String(raw[i]).slice(0, 10_000)) : readAnswer(qq, raw[i])));
+  // Objective questions (multiple choice, true/false, short answers with accepted answers) are marked now; written
+  // answers wait for the instructor. Fully objective papers are marked at once.
+  const m = autoMark(qs, answers);
+  const allAuto = m.pending.length === 0;
   const now = nowIso();
-  await submitAttempt(c.db, q.id, { answers: JSON.stringify(answers), score: allMcq ? auto : null, submitted_at: now, graded_at: allMcq ? now : null });
+  if (q.set_id) await submitAttemptMarked(c.db, q.id, { answers: JSON.stringify(answers), score: allAuto ? m.auto : null, submitted_at: now, graded_at: allAuto ? now : null, marks_json: JSON.stringify(m.marks) });
+  else await submitAttempt(c.db, q.id, { answers: JSON.stringify(answers), score: allAuto ? m.auto : null, submitted_at: now, graded_at: allAuto ? now : null });
   await c.audit("quiz.submit", "quiz", q.id, { late });
-  if (!allMcq) {
+  if (!allAuto) {
     const ins = await getUser(c.db, q.instructor_id);
     if (ins) c.exec.waitUntil(notify(c.env, c.db, [{ id: ins.id, email: ins.email, name: ins.full_name }], { kind: "quiz.submitted", title: `To mark: ${q.title}`, body: `${q.student_name} submitted "${q.title}".`, link: "/app/" }));
   }

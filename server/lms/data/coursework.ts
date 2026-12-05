@@ -11,7 +11,8 @@ export const listResources = (db: DB, slugs: string[], approvedOnly: boolean) =>
   ? all<Resource>(db, `SELECT * FROM resources WHERE programme_slug IN (SELECT value FROM json_each(?1)) AND (?2 = 0 OR approved = 1) ORDER BY programme_slug, created_at DESC LIMIT 300`, JSON.stringify(slugs), approvedOnly ? 1 : 0)
   : Promise.resolve([] as Resource[]);
 
-export type Assignment = { id: string; student_id: string; instructor_id: string; enrolment_id: string; title: string; description: string | null; due_at: string; max_score: number; created_at: string };
+export type Assignment = { id: string; student_id: string; instructor_id: string; enrolment_id: string; title: string; description: string | null; due_at: string; max_score: number; created_at: string;
+  set_id?: string | null; category?: string | null; opens_at?: string | null };
 export type Submission = { id: string; assignment_id: string; student_id: string; text: string | null; file_key: string | null; file_name: string | null; submitted_at: string;
   score: number | null; feedback: string | null; graded_at: string | null; graded_by: string | null };
 export type AssignmentRow = Assignment & { programme_slug: string; sub_id: string | null; sub_text: string | null; sub_file_name: string | null; submitted_at: string | null;
@@ -33,12 +34,14 @@ export async function upsertSubmission(db: DB, s: { assignment_id: string; stude
 export const gradeSubmission = (db: DB, assignmentId: string, score: number, feedback: string | null, by: string, at: string) =>
   run(db, "UPDATE submissions SET score = ?2, feedback = ?3, graded_by = ?4, graded_at = ?5 WHERE assignment_id = ?1", assignmentId, score, feedback, by, at);
 
-export type Question = { type: "mcq"; prompt: string; options: string[]; answer: number; points: number } | { type: "text"; prompt: string; points: number };
+export type { Question } from "../assessments";
 export type Quiz = { id: string; student_id: string; instructor_id: string; enrolment_id: string; kind: "quiz" | "assessment"; title: string; instructions: string | null;
-  duration_min: number | null; due_at: string; questions: string; max_score: number; created_at: string };
+  duration_min: number | null; due_at: string; questions: string; max_score: number; created_at: string;
+  // Prompt 12 (migration 0027): set by a cohort assessment; absent on work set for one student.
+  set_id?: string | null; category?: string | null; opens_at?: string | null; resit_of?: string | null };
 export type Attempt = { id: string; quiz_id: string; student_id: string; started_at: string; submitted_at: string | null; answers: string | null; score: number | null; feedback: string | null; graded_at: string | null; graded_by: string | null };
-export type QuizRow = Quiz & { programme_slug: string; student_name: string; att_id: string | null; started_at: string | null; submitted_at: string | null; answers: string | null; score: number | null; feedback: string | null; graded_at: string | null };
-const QUIZ_SELECT = `SELECT q.*, e.programme_slug, u.full_name AS student_name, t.id AS att_id, t.started_at, t.submitted_at, t.answers, t.score, t.feedback, t.graded_at FROM quizzes q JOIN enrolments e ON e.id = q.enrolment_id JOIN users u ON u.id = q.student_id LEFT JOIN quiz_attempts t ON t.quiz_id = q.id`;
+export type QuizRow = Quiz & { programme_slug: string; student_name: string; att_id: string | null; started_at: string | null; submitted_at: string | null; answers: string | null; score: number | null; feedback: string | null; graded_at: string | null; marks_json?: string | null };
+const QUIZ_SELECT = `SELECT q.*, e.programme_slug, u.full_name AS student_name, t.id AS att_id, t.started_at, t.submitted_at, t.answers, t.score, t.feedback, t.graded_at, t.marks_json FROM quizzes q JOIN enrolments e ON e.id = q.enrolment_id JOIN users u ON u.id = q.student_id LEFT JOIN quiz_attempts t ON t.quiz_id = q.id`;
 export const createQuiz = (db: DB, q: Quiz) => insert(db, "quizzes", q);
 export const getQuiz = (db: DB, id: string) => one<QuizRow>(db, `${QUIZ_SELECT} WHERE q.id = ?1`, id);
 export const listQuizzes = (db: DB, f: { studentId?: string; instructorId?: string; limit: number }) => all<QuizRow>(db,
@@ -47,6 +50,9 @@ export const startAttempt = (db: DB, a: Attempt) => run(db, "INSERT OR IGNORE IN
 export const getAttempt = (db: DB, quizId: string) => one<Attempt>(db, "SELECT * FROM quiz_attempts WHERE quiz_id = ?1", quizId);
 export const submitAttempt = (db: DB, quizId: string, p: { answers: string; score: number | null; submitted_at: string; graded_at: string | null }) =>
   run(db, "UPDATE quiz_attempts SET answers = ?2, score = ?3, submitted_at = ?4, graded_at = ?5 WHERE quiz_id = ?1 AND submitted_at IS NULL", quizId, p.answers, p.score, p.submitted_at, p.graded_at);
+// Prompt 12: the same, with the per-question marks (set work only; work set before migration 0027 keeps the call above).
+export const submitAttemptMarked = (db: DB, quizId: string, p: { answers: string; score: number | null; submitted_at: string; graded_at: string | null; marks_json: string }) =>
+  run(db, "UPDATE quiz_attempts SET answers = ?2, score = ?3, submitted_at = ?4, graded_at = ?5, marks_json = ?6 WHERE quiz_id = ?1 AND submitted_at IS NULL", quizId, p.answers, p.score, p.submitted_at, p.graded_at, p.marks_json);
 export const gradeAttempt = (db: DB, quizId: string, score: number, feedback: string | null, by: string, at: string) =>
   run(db, "UPDATE quiz_attempts SET score = ?2, feedback = ?3, graded_by = ?4, graded_at = ?5 WHERE quiz_id = ?1 AND submitted_at IS NOT NULL", quizId, score, feedback, by, at);
 
