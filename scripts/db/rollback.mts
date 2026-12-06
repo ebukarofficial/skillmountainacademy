@@ -132,6 +132,8 @@ export const COMPAT: Record<string, MigrationCompat> = {
     areas: { schema: "no schema change", data: "21 published instructor vacancies with active assessments, the Owner's approval in the audit log, applicant emails switched on. An older Worker lists the vacancies but applicants could not choose the planned specialisation for roles without a programme; pause the vacancies before rolling back below 0023" } },
   "0025_teaching_sessions.sql": { olderWorker: "safe",
     areas: { schema: "new tables session_notes and academy_holidays; two nullable columns on class_sessions (auto_cancel, holiday_date)", data: "an older Worker ignores session notes and holidays: classes already cancelled for a holiday stay cancelled, and it would create classes on a holiday date again from its next daily run" } },
+  "0028_grades_records.sql": { olderWorker: "safe",
+    areas: { schema: "new append-only table grade_corrections (with two triggers); nullable columns on enrolments (internship completion, completion record)", data: "no data change. An older Worker ignores them; it would let an enrolment be marked completed without the completion rules" } },
   "0027_assessment_model.sql": { olderWorker: "safe",
     areas: { schema: "new tables assessment_sets and question_bank; nullable columns on quizzes, assignments and quiz_attempts; partial unique indexes on the new set_id columns", data: "no data change. An older Worker ignores the new tables and columns: issued papers stay visible as ordinary quizzes and assignments, but opening times, sealed questions and per-question marks are not enforced by it" } },
   "0026_recruitment_schema_repair.sql": { olderWorker: "safe",

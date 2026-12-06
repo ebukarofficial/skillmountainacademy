@@ -66,7 +66,8 @@ export const POLICY: Record<string, TablePolicy> = {
   audit_log: { columns: { ...keep("id", "at", "actor_id", "action", "target_type", "target_id"), detail: "json_object", ip_hash: "null" } },
   courses: { columns: keep("id", "programme_slug", "title", "description", "position", "created_at") },
   lessons: { columns: keep("id", "course_id", "title", "objectives", "position", "created_at") },
-  enrolments: { columns: keep("id", "student_id", "programme_slug", "instructor_id", "status", "order_id", "started_at", "completed_at", "created_at", "training_months", "internship_months") },
+  enrolments: { columns: { ...keep("id", "student_id", "programme_slug", "instructor_id", "status", "order_id", "started_at", "completed_at", "created_at", "training_months", "internship_months",
+    "internship_completed_at", "internship_completed_by", "completion_json"), internship_note: "text" } },
   timetables: { columns: keep("id", "enrolment_id", "weekday", "start_time", "duration_min", "effective_from", "effective_to", "created_by", "created_at") },
   class_sessions: { columns: { ...keep("id", "enrolment_id", "timetable_id", "student_id", "instructor_id", "starts_at", "ends_at", "meet_updated_at", "meet_notified_at", "status", "outcome_at", "outcome_by",
     "rescheduled_to", "reminded_24h_at", "reminded_1h_at", "reminded_15m_at", "link_missing_alert_at", "created_at", "auto_cancel", "holiday_date"), meet_url: "null", notes: "text", attendance_detail: "null" } },
@@ -80,6 +81,7 @@ export const POLICY: Record<string, TablePolicy> = {
   quizzes: { columns: keep("id", "student_id", "instructor_id", "enrolment_id", "kind", "title", "instructions", "duration_min", "due_at", "questions", "max_score", "created_at", "set_id", "category", "opens_at", "resit_of") },
   // Prompt 12: teaching content (no personal data beyond user ids).
   assessment_sets: { columns: keep("id", "programme_slug", "category", "form", "title", "instructions", "opens_at", "closes_at", "duration_min", "max_score", "questions_json", "draw_json", "audience", "students_json", "instructor_id", "created_by", "created_at", "updated_at") },
+  grade_corrections: { columns: { ...keep("id", "enrolment_id", "student_id", "target_type", "target_id", "title", "old_score", "new_score", "max_score", "corrected_by", "corrected_at"), reason: "text" } },
   question_bank: { columns: keep("id", "programme_slug", "type", "prompt", "options_json", "answer_json", "points", "tags_json", "difficulty", "created_by", "created_at", "updated_by", "updated_at", "archived_at") },
   quiz_attempts: { columns: { ...keep("id", "quiz_id", "student_id", "started_at", "submitted_at", "score", "graded_at", "graded_by"), answers: "json_object", feedback: "text", marks_json: "json_object" } },
   lesson_progress: { columns: keep("student_id", "lesson_id", "completed_at") },
