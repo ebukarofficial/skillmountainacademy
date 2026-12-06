@@ -1,5 +1,5 @@
 {
-  "migration": "0027_assessment_model.sql",
+  "migration": "0028_grades_records.sql",
   "migrations": [
     "0001_init.sql",
     "0002_seed_programmes.sql",
@@ -28,7 +28,8 @@
     "0024_instructor_vacancies.sql",
     "0025_teaching_sessions.sql",
     "0026_recruitment_schema_repair.sql",
-    "0027_assessment_model.sql"
+    "0027_assessment_model.sql",
+    "0028_grades_records.sql"
   ],
   "schema": [
     {
@@ -191,7 +192,7 @@
       "type": "table",
       "name": "enrolments",
       "tbl_name": "enrolments",
-      "sql": "CREATE TABLE enrolments (\n  id             TEXT PRIMARY KEY,\n  student_id     TEXT NOT NULL REFERENCES users(id),\n  programme_slug TEXT NOT NULL,\n  instructor_id  TEXT REFERENCES users(id),\n  status         TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'completed', 'withdrawn')),\n  order_id       TEXT,                -- orders.id from the website checkout, if any\n  started_at     TEXT NOT NULL,\n  completed_at   TEXT,\n  created_at     TEXT NOT NULL, training_months INTEGER, internship_months INTEGER,\n  UNIQUE (student_id, programme_slug)\n)"
+      "sql": "CREATE TABLE enrolments (\n  id             TEXT PRIMARY KEY,\n  student_id     TEXT NOT NULL REFERENCES users(id),\n  programme_slug TEXT NOT NULL,\n  instructor_id  TEXT REFERENCES users(id),\n  status         TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'completed', 'withdrawn')),\n  order_id       TEXT,                -- orders.id from the website checkout, if any\n  started_at     TEXT NOT NULL,\n  completed_at   TEXT,\n  created_at     TEXT NOT NULL, training_months INTEGER, internship_months INTEGER, internship_completed_at TEXT, internship_completed_by TEXT, internship_note TEXT, completion_json TEXT,\n  UNIQUE (student_id, programme_slug)\n)"
     },
     {
       "type": "index",
@@ -1134,6 +1135,36 @@
       "name": "assignments_set",
       "tbl_name": "assignments",
       "sql": "CREATE INDEX assignments_set ON assignments(set_id)"
+    },
+    {
+      "type": "table",
+      "name": "grade_corrections",
+      "tbl_name": "grade_corrections",
+      "sql": "CREATE TABLE grade_corrections (\n  id            TEXT PRIMARY KEY,\n  enrolment_id  TEXT NOT NULL REFERENCES enrolments(id),\n  student_id    TEXT NOT NULL REFERENCES users(id),\n  target_type   TEXT NOT NULL CHECK (target_type IN ('quiz', 'assignment')),\n  target_id     TEXT NOT NULL,\n  title         TEXT NOT NULL,\n  old_score     INTEGER,\n  new_score     INTEGER NOT NULL,\n  max_score     INTEGER NOT NULL,\n  reason        TEXT NOT NULL,\n  corrected_by  TEXT NOT NULL REFERENCES users(id),\n  corrected_at  TEXT NOT NULL\n)"
+    },
+    {
+      "type": "index",
+      "name": "grade_corrections_enrolment",
+      "tbl_name": "grade_corrections",
+      "sql": "CREATE INDEX grade_corrections_enrolment ON grade_corrections(enrolment_id, corrected_at)"
+    },
+    {
+      "type": "index",
+      "name": "grade_corrections_target",
+      "tbl_name": "grade_corrections",
+      "sql": "CREATE INDEX grade_corrections_target ON grade_corrections(target_type, target_id)"
+    },
+    {
+      "type": "trigger",
+      "name": "grade_corrections_no_update",
+      "tbl_name": "grade_corrections",
+      "sql": "CREATE TRIGGER grade_corrections_no_update BEFORE UPDATE ON grade_corrections BEGIN SELECT RAISE(ABORT, 'grade_corrections_append_only'); END"
+    },
+    {
+      "type": "trigger",
+      "name": "grade_corrections_no_delete",
+      "tbl_name": "grade_corrections",
+      "sql": "CREATE TRIGGER grade_corrections_no_delete BEFORE DELETE ON grade_corrections BEGIN SELECT RAISE(ABORT, 'grade_corrections_append_only'); END"
     }
   ]
 }
