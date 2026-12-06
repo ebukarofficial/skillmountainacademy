@@ -1169,3 +1169,45 @@ All commands are for Windows Command Prompt, in the project folder.
    - A student opens it, presses Start, answers and submits: the result appears at once (objective questions), and under Assessments > Exam calendar > Past.
    - To allow a resit (administrators with the academic area): Admin > Assessments > Work set for groups > open the set > **Allow a resit** next to the student > give the reason and a closing date. It is recorded in the audit log.
 7. Tell instructors: work for a whole group is now set once (Assessments > Set work for a whole group). Exams need a time limit; students get one attempt; resits come from an administrator.
+
+
+## AA. Prompt 13: grades and records (5 Dec 2026)
+
+This ZIP **includes Prompts 11 and 12** (sections Y and Z). If they are not deployed yet, do Y1 to Y3 first (including approving 0026); the migration step then applies everything pending together. No new secrets.
+
+All commands are for Windows Command Prompt, in the project folder.
+
+1. Unzip over a clean copy of the project, then:
+   ```
+   npm ci
+   npm run lint
+   npm test
+   npm run build
+   ```
+2. Read-only check: `npx wrangler d1 migrations list skillmountainacademy-db --remote`. Expected pending: `0028_grades_records.sql` (and 0025 to 0027 if not deployed yet).
+3. Undo point: `npx wrangler d1 time-travel info skillmountainacademy-db` and note the bookmark.
+4. Apply by the gated route exactly as in **X2** (0028 only adds a table, two triggers and columns: no review entry needed). Fallback: `npx wrangler d1 migrations apply skillmountainacademy-db --remote`.
+5. Commit and deploy:
+   ```
+   git add -A
+   git commit -m "Prompt 13: grades and records (scale, transcript PDF, grade book, corrections, completion rules)"
+   git rev-parse HEAD
+   set RELEASE_TAG=v2026.12.05-5
+   set COMMIT_SHA=PASTE-THE-40-CHARACTER-CODE
+   set "APPROVER=Ebuka Pascal Solomon"
+   set APPROVED_ACCOUNT_ID=7d15b62fcb8a05a5611535061b690162
+   set APPROVED_D1_UUID=36fb8bde-5fbf-4b6e-9074-cb92775d0e7a
+   set APPROVED_KV_ID=2fe87bb433774953a671a2389a7e875c
+   set CSP_MODE=report
+   set R2_APPROVED=true
+   npm run build
+   npm run deploy
+   ```
+   (Use the next free tag number if `-5` is taken, or the earlier one if several prompts go out together.)
+6. Check:
+   - `https://skillmountainacademy.com/api/status`: `expected` and `applied` are both `0028_grades_records.sql`.
+   - Admin > Academic records > **Grading scale and completion rules** shows A 70, B 60, C 50, D 45, F 0, pass 50; completion 50% grade, 75% attendance, internship and fees ticked. Change only if you decide differently.
+   - Sign in as a student (or ask one): My Programme > My academic record > **Download transcript (PDF)** opens a PDF.
+   - Instructor: **Grade Book** tab > Export CSV opens in Excel or Google Sheets.
+7. **Before marking anyone "completed" from now on:** the platform checks the rules. For students already finished under earlier arrangements (no linked payment record, internship not recorded), mark the internship complete where it is, then use "Mark completed with an exception" with the reason (for example "Completed before the Prompt 13 rules; fees settled offline, receipt 1234"). Every exception is in the audit log.
+8. Optional: ask your lawyer whether the transcript wording (it is a record, not a certificate, and makes no employment promise) suits how you will use it.

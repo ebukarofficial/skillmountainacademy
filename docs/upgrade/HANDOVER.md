@@ -3,7 +3,9 @@
 This ZIP is the live skillmountainacademy.com project, upgraded by Claude following `docs/upgrade/SPEC.md`.
 ## Status
 
-**5 Dec 2026, evening (latest):** PROMPT 12 assessment model: section "Prompt 12" at the end; owner steps in OWNER-CHECKLIST section Z. Migration `0027_assessment_model.sql` (additive). Built on Prompt 11 (0025, 0026), which is included. Refunds (Prompt 10) are still held back; their migration is now **0028**.
+**5 Dec 2026, night (latest):** PROMPT 13 grades and records: section "Prompt 13" at the end; owner steps in OWNER-CHECKLIST section AA. Migration `0028_grades_records.sql` (additive). Built on Prompt 12 (0027) and Prompt 11 (0025, 0026), which are included. Refunds (Prompt 10) are still held back; their migration is now **0029**.
+
+**5 Dec 2026, evening:** PROMPT 12 assessment model: section "Prompt 12" at the end; owner steps in OWNER-CHECKLIST section Z. Migration `0027_assessment_model.sql` (additive). Built on Prompt 11 (0025, 0026), which is included. Refunds (Prompt 10) are still held back; their migration is now **0028**.
 
 **5 Dec 2026:** PROMPT 11 teaching sessions, plus an urgent **recruitment schema repair** for production: section "Prompt 11" at the end; owner steps in OWNER-CHECKLIST section Y. Migrations `0025_teaching_sessions.sql` and `0026_recruitment_schema_repair.sql`; the Owner's hand-made `0023_zz_vacancy_columns.sql` is now in the repo; `0019_recruitment.sql` is back to the version production applied. Refunds (Prompt 10) are still held back; their migration is now **0027**.
 **5 Dec 2026:** Careers go-live: section "Careers go-live" at the end; owner steps in OWNER-CHECKLIST section X. Migrations `0023_recruitment_live.sql` and `0024_instructor_vacancies.sql`. The refunds work (Prompt 10) is held back for a later release and its migration will be renumbered **0025**.
@@ -1134,3 +1136,96 @@ Changed: `src/server/lms/routes/coursework.ts` (opening times, sealed papers, de
 - Answers are not saved while a paper is in progress. If the browser closes, the student can reopen the paper while time remains, but must enter the answers again; the timer keeps running on the server.
 - Cancelling or editing a set after it is issued is not built (create a corrected one; tell me if you need a withdraw action).
 - Bulk import of questions (CSV) is not built.
+
+
+## Prompt 13: grades and records (5 Dec 2026)
+
+Built on the Prompt 12 release (0027), which includes Prompt 11 (0025, 0026). Owner steps: OWNER-CHECKLIST section AA.
+
+### Already in place (kept)
+
+- **The weighted total** from Prompt 12 (`/api/app/students/:id/assessment-summary`, unchanged).
+- **Progress summaries:** lessons, assignments, quizzes and attendance (`/api/app/students/:id/progress`).
+- **Graded work:** the list of graded work (`/api/app/students/:id/grades`).
+- **The "completed" status:**
+  - An administrator could set it on an enrolment with no checks.
+  - It already sent the congratulations email and cancelled future classes.
+
+### Decisions (defaults kept)
+
+- **Grading scale:** A 70-100, B 60-69, C 50-59, D 45-49, F below 45. Pass mark 50.
+- **Completion rules:** final grade 50 or more, attendance 75% or more, internship marked complete (only when the programme has an internship), fees fully paid.
+- **Who can change them:** an administrator with the academic area, under Admin > Academic records > Grading scale and completion rules. Changes are audited.
+- **The final grade:**
+  - It is the Prompt 12 weighted total, except that work which closed without being submitted counts as **0%**. Without this, skipping an exam would raise a grade.
+  - It is marked **provisional** while any work is open or awaiting marking.
+  - Of an original paper and its resits, the most recent marked one counts.
+  - The Prompt 12 "grade so far", which counts only marked work, is unchanged.
+
+### What was added
+
+1. **Student**
+   - *My Programme* now has **My academic record** for each programme:
+     - the final grade, letter and pass;
+     - progress to completion (lessons, modules complete, attendance, and each completion rule with its state);
+     - the grade by type;
+     - every assessment result.
+   - **Download transcript (PDF)** gives: student, registration number, programme, start date and status, final grade (with the scale), the type table, attendance %, modules (lessons completed), assessment results, internship, page numbers and a no-guarantee line.
+   - *Assessments* shows the final grade and the transcript link. This replaces the Prompt 12 "Course grade so far" card.
+2. **Instructor**
+   - A new **Grade Book** tab: own students per programme, with each type's average, the final grade and letter, and attendance.
+   - **Record** opens one student's full record.
+   - **Export CSV** downloads the grade book. Cells that a spreadsheet would run as a formula are written as text.
+3. **Admin (Academic records)**
+   - The grade book for any programme, with each student's record.
+   - **Correct mark** on any submitted result:
+     - administrators with the academic area only; a reason is required;
+     - the student is emailed;
+     - each correction is written to the append-only `grade_corrections` log (old score, new score, reason, who, when) and to the audit log;
+     - corrected marks show an asterisk on the record and the transcript.
+   - **Mark internship complete**, or clear it with a reason; audited.
+   - **Completion:**
+     - Marking an enrolment "completed" (here, or from the enrolments list) now checks the rules and refuses while any is unmet, saying which.
+     - To complete with an exception, the administrator must give a reason of at least 10 characters. It is recorded with the waived rules in the enrolment's completion record and in the audit log (`enrolment.complete_with_exception`).
+     - A normal completion is recorded too (`enrolment.complete`), with the grade and checks at that moment.
+   - **Fees:** "fully paid" means the enrolment's order, or the student's orders for that programme, are all paid with no unpaid parts. With no payment record linked, the rule is not met; complete with an exception if fees were waived.
+
+### Technical
+
+- **The PDF writer** (`src/server/pdf.ts`) is small and has no dependency, so the Worker stays inside the Free plan size limit.
+  - It uses the standard Helvetica fonts on A4 pages, with tables that run onto new pages.
+  - It keeps Windows-1252 characters; anything else becomes "?". For example, "₦" is printed as "?", so the transcript avoids it.
+  - The tests read the PDF back with pdf.js.
+- **Query budget:** the grade book and records read every student's work and attendance in one query each (D1's 50-queries-per-request Free plan limit).
+- **New routes** (roles declared, ownership checked, input validated, rate limited, audited):
+  - `GET|PUT /api/app/admin/settings/grading` and `GET /api/app/grading-scale`;
+  - `GET /api/app/students/:id/record` and `GET /api/app/students/:id/transcript?enrolment=`;
+  - `GET /api/app/gradebook` and `GET /api/app/gradebook.csv`;
+  - `POST /api/app/admin/grades/correct`;
+  - `GET /api/app/admin/enrolments/:id/completion` and `POST /api/app/admin/enrolments/:id/internship`.
+  - Students see only their own record, instructors only their own students, and administrators by area: records to read, academic to change.
+
+### Database
+
+`migrations/0028_grades_records.sql` (additive):
+- `grade_corrections`, append-only through two triggers;
+- on `enrolments`: `internship_completed_at`, `internship_completed_by`, `internship_note`, `completion_json`.
+
+### Files
+
+New: `migrations/0028_grades_records.sql`, `src/server/pdf.ts`, `src/server/lms/data/records.ts`, `src/server/lms/routes/grades.ts`, `app/app/records-ui.tsx`, `tests/grades-records.test.ts` (7 tests).
+Changed:
+- `src/server/lms/assessments.ts`: scale, final grade and completion rules;
+- `src/server/lms/routes/teaching.ts`: completion check on "completed";
+- `src/server/lms/permissions.ts`, `src/server/lms/index.ts`, `src/server/schema-version.ts`;
+- `app/app/student.tsx`, `app/app/instructor.tsx` (Grade Book tab), `app/app/admin.tsx`;
+- `db/schema.expected.json`;
+- `scripts/db/classification.mts`, `scripts/db/anonymise.mts`, `scripts/db/rollback.mts`;
+- `docs/lms/API.md`;
+- the migration lists in the database tests.
+
+### Not done / for later
+
+- **Transcript:** there is no seal or signature. It is a record download, not a certified document; it says so in plain words.
+- **Bulk completion:** each enrolment is completed one at a time.
+- **Re-marking by the instructor:** an instructor can still re-mark through the normal marking forms, which are audited but not in the corrections log. Corrections after marking are an administrator action.
