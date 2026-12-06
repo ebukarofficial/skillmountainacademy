@@ -54,7 +54,7 @@ test("RR.1 0026 keeps every row and value, every reference still resolves, and t
   const before: Record<string, string> = {};
   for (const x of tables) { const [t, o] = x.split(":"); before[t] = await dump(db, t, o); }
 
-  assert.deepEqual(await w.applyPending(), ["0026_recruitment_schema_repair.sql", "0027_assessment_model.sql"]);
+  assert.deepEqual(await w.applyPending(), ["0026_recruitment_schema_repair.sql", "0027_assessment_model.sql", "0028_grades_records.sql"]);
 
   // Rebuilt tables: same rows, same values (new columns at their defaults).
   const strip = (json: string, cols: string[]) => JSON.stringify((JSON.parse(json) as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !cols.includes(k)).sort(([a], [b]) => a.localeCompare(b)))));

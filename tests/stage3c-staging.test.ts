@@ -28,7 +28,7 @@ const PENDING = "0010_owner_integrity.sql";
 // so both are pending; the 0010 evidence below is unchanged and 0011 is checked alongside it.
 // Migrations 0019 (recruitment) and 0020 (operations: backup_runs, ops_alerts) add these tables; they are new (empty) after the upgrade, never changed existing data.
 const RECRUITMENT_TABLES = ["payment_exceptions", "backup_runs", "ops_alerts", "recruitment_access", "vacancies", "vacancy_team", "vacancy_programmes", "assessments", "assessment_items", "applicants", "applications", "application_programmes", "application_documents", "applicant_tokens", "applicant_sessions", "assessment_attempts", "assessment_responses", "assessment_scores", "review_requests", "recruitment_stage_history", "recruitment_notes", "interviews", "interview_panel", "interview_evaluations", "hiring_decisions", "recruitment_outbox", "recruitment_rankings"];
-const PENDING_ALL = ["0010_owner_integrity.sql", "0011_catalogue.sql", "0012_pricing_snapshot.sql", "0013_order_idempotency.sql", "0014_payment_attempts.sql", "0015_institution.sql", "0016_approval_execution.sql", "0017_execution_fencing.sql", "0018_payment_reconciliation.sql", "0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_recruitment_live.sql", "0023_zz_vacancy_columns.sql", "0024_instructor_vacancies.sql", "0025_teaching_sessions.sql", "0026_recruitment_schema_repair.sql", "0027_assessment_model.sql"]; // 0012: Stage D, local/staging only
+const PENDING_ALL = ["0010_owner_integrity.sql", "0011_catalogue.sql", "0012_pricing_snapshot.sql", "0013_order_idempotency.sql", "0014_payment_attempts.sql", "0015_institution.sql", "0016_approval_execution.sql", "0017_execution_fencing.sql", "0018_payment_reconciliation.sql", "0019_recruitment.sql", "0020_operations.sql", "0021_catalogue_was_price.sql", "0022_payment_operations.sql", "0023_recruitment_live.sql", "0023_zz_vacancy_columns.sql", "0024_instructor_vacancies.sql", "0025_teaching_sessions.sql", "0026_recruitment_schema_repair.sql", "0027_assessment_model.sql", "0028_grades_records.sql"]; // 0012: Stage D, local/staging only
 // 0011 adds columns (catalogue fields, duration snapshot) and 0012 empty pricing-snapshot columns on orders; no rows added or removed
 const CATALOGUE_TABLES = ["programmes", "enrolments", "orders"];
 const evidence: Record<string, unknown> = {};
@@ -111,7 +111,7 @@ test("3C-C3..C9 apply 0010 to the staging database (wrangler d1 migrations apply
   const expected = (JSON.parse(readFileSync("db/schema.expected.json", "utf8")).schema as { type: string; name: string; sql: string }[]).filter((e) => !skip(e.name)).map(norm).sort();
   const actual = readSchema(stg).filter((e) => !skip(e.name)).map(norm).sort();
   assert.deepEqual(actual, expected, "upgraded schema equals the expected schema");
-  assert.deepEqual(names(stg, "trigger"), ["assessment_scores_no_delete", "assessment_scores_no_update", "audit_log_min_retention", "audit_log_no_update", "instalments_paid_kept", "owner_record_no_delete", "owner_record_no_update", "payment_attempts_checkout_guard", "payment_attempts_outcome_kept", "payment_attempts_release_guard", "payment_attempts_version", "payments_attempt_outcome", "payments_duplicate_bank", "recruitment_rankings_no_delete", "recruitment_rankings_no_update", "recruitment_stage_history_no_delete", "recruitment_stage_history_no_update"]);
+  assert.deepEqual(names(stg, "trigger"), ["assessment_scores_no_delete", "assessment_scores_no_update", "audit_log_min_retention", "audit_log_no_update", "grade_corrections_no_delete", "grade_corrections_no_update", "instalments_paid_kept", "owner_record_no_delete", "owner_record_no_update", "payment_attempts_checkout_guard", "payment_attempts_outcome_kept", "payment_attempts_release_guard", "payment_attempts_version", "payments_attempt_outcome", "payments_duplicate_bank", "recruitment_rankings_no_delete", "recruitment_rankings_no_update", "recruitment_stage_history_no_delete", "recruitment_stage_history_no_update"]);
   // C5 owner integrity: the Stage 2B set-up was carried into owner_record, which can be neither changed nor deleted.
   assert.deepEqual({ ...one(stg, "SELECT user_id, email FROM owner_record WHERE id = 1") }, { user_id: "u-own", email: "owner@staging.invalid" });
   assert.throws(() => execLocal(stg, "UPDATE owner_record SET user_id = 'u-leg'"), /fixed after bootstrap/);
@@ -130,7 +130,7 @@ test("3C-C3..C9 apply 0010 to the staging database (wrangler d1 migrations apply
   // 0025 (Prompt 11) adds two empty tables and two empty columns to class_sessions: same rows, so the content hash changes.
   const p11 = (d: string) => /^table (session_notes|academy_holidays): extra in the restored database$|^table class_sessions: same row count, different content$/.test(d);
   // Prompt 12 (0027): two new, empty tables.
-  const p12 = (d: string) => /^table (assessment_sets|question_bank): extra in the restored database$/.test(d);
+  const p12 = (d: string) => /^table (assessment_sets|question_bank|grade_corrections): extra in the restored database$/.test(d); // 0027, 0028
   assert.deepEqual(unexplained.filter((d) => !plusOne(d) && !p11(d) && !p12(d)), [], diff.differences.join(" | "));
   for (const [name, info] of Object.entries(b9.manifest.tables)) {
     if (name === "d1_migrations") continue;
