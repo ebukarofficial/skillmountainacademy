@@ -8,6 +8,7 @@ import { OpsSettings } from "./ops-admin";
 import { AppShell, NotificationsPage, type NavItem } from "./shell";
 import { PROGRAMMES } from "@/lib/config";
 import { CohortWork, QuestionBank, SetsList, WeightsSettings } from "./assessments-ui";
+import { GradeBook, GradingSettings } from "./records-ui";
 import { statusLabel, type PublicStatus } from "@/lib/admissions";
 import { api, Badge, Btn, Card, Empty, Field, inputCls, Msg, naira, PageTitle, Stat, useAction, useLoad, useNow, useTab, when } from "./ui";
 import { MaterialsManager } from "./shared";
@@ -587,7 +588,7 @@ export function AdminDashboard({ me, access = null }: { me: Me; access?: Access 
           ...(mayRead(access, ["finance"]) ? [["exceptions", "Exceptions"], ["reconciliation", "Reconciliation"]] as [("exceptions" | "reconciliation"), string][] : [])]} />
         {paySeg === "summary" ? <Finance /> : paySeg === "exceptions" ? <PaymentExceptions /> : paySeg === "reconciliation" ? <Reconciliation /> : <Orders canExtend={mayWrite(access, ["finance"])} />}
       </>}
-      {tab === "records" && <Academics />}
+      {tab === "records" && <div className="space-y-6"><Academics /><GradeBook programmes={PROGRAMMES.map((p) => ({ slug: p.slug, name: p.name }))} mode="admin" /><GradingSettings /></div>}
       {tab === "allocation" && <div className="space-y-6"><Enrolments /><CapacityReport /></div>}
       {tab === "attendance" && <div className="space-y-6"><Attendance /><HolidaysAdmin /></div>}
       {tab === "assessments" && <div className="space-y-6"><GroupAssessments /><Assessments /></div>}

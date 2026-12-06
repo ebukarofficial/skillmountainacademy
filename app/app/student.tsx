@@ -14,7 +14,8 @@ import { api, Avatar, Badge, Bar, Btn, Card, Empty, inputCls, Msg, naira, PageTi
 import { AppShell, Icon, NotificationsPage, targetOf, useNotifications, type NavItem, type Note } from "./shell";
 import { AcademicCalendar, UpcomingList, type CalEvent } from "./calendar";
 import { firstName, ProgressRing, StatCard, StatGrid, WelcomeHero } from "./dash";
-import { Countdown, GradeSummary, StudentExams } from "./assessments-ui";
+import { Countdown, StudentExams } from "./assessments-ui";
+import { GradeCards, RecordView } from "./records-ui";
 
 type Session = { id: string; programmeName: string; startsAt: string; endsAt: string; lagosTime: string; durationMin: number; status: string; meetUrl: string | null; meetStatus: string; joinOpen: boolean; instructor: { fullName: string } | null };
 type PaymentStanding = { state: "ok" | "due" | "overdue" | "banner" | "paused"; daysLate: number; pauseFrom: number;
@@ -389,6 +390,8 @@ export function StudentDashboard({ me }: { me: Me }) {
             <Card title="Academic standing">{prog.data?.progress.map((p) => <ProgressView key={p.enrolmentId} p={p} />)}{prog.data && !prog.data.progress.length && <Empty>Progress appears once you are enrolled.</Empty>}</Card>
           </div>
         </div>
+        {/* Prompt 13: grade summary, progress to completion and the transcript */}
+        <div className="mt-6"><h2 className="mb-3 font-display text-lg font-semibold">My academic record</h2><RecordView studentId={me.id} mode="student" /></div>
       </>}
 
       {tab === "materials" && <>
@@ -420,7 +423,7 @@ export function StudentDashboard({ me }: { me: Me }) {
 
       {tab === "assessments" && <>
         <PageTitle title="Assessments" sub="Quizzes, tests and exams. Timed ones start their timer when you press Start; you have one attempt." />
-        <div className="mb-6 grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><StudentExams /><GradeSummary studentId={me.id} /></div>
+        <div className="mb-6 grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><StudentExams /><GradeCards studentId={me.id} onOpen={() => goTab("programme")} /></div>
         <div className="grid gap-6 [&>*]:min-w-0 lg:grid-cols-2">
           <Card title={`Open (${todoQ.length})`}><ul className="space-y-3">{[...todoQ, ...allQuizzes.filter((q) => q.status === "scheduled")].map((q) => <QuizItem key={q.id} q={q} reload={quizzes.reload} />)}</ul>{quizzes.data && !todoQ.length && !allQuizzes.some((q) => q.status === "scheduled") && <Empty>No quizzes or assessments open.</Empty>}</Card>
           <Card title="Results">

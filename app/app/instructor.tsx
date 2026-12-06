@@ -16,6 +16,7 @@ import { AttendancePanel, ClassSessions, MeetSettings, StudentCards } from "./in
 import { EmailStudents } from "./teaching-sessions";
 import { StaffWeekly } from "./weekly";
 import { CohortWork, InstructorExams, QuestionBank, QuizMarker, SetsList } from "./assessments-ui";
+import { GradeBook } from "./records-ui";
 
 export type S = { id: string; programmeName: string; startsAt: string; endsAt: string; lagosTime: string; durationMin: number; status: string; meetUrl: string | null; meetNotifiedAt: string | null; needsOutcome: boolean; student: { id: string; fullName: string; photo: string | null } };
 type Student = { enrolmentId: string; programme: string; programmeName: string; status: string; student: { id: string; fullName: string; email: string; studentNo: string | null; photo: string | null } };
@@ -145,7 +146,7 @@ function Marking({ only }: { only?: "assignments" | "quizzes" }) {
   );
 }
 
-const TABS = ["overview", "students", "programmes", "calendar", "sessions", "assignments", "assessments", "attendance", "messages", "resources", "profile", "interviews"] as const;
+const TABS = ["overview", "students", "programmes", "calendar", "sessions", "assignments", "assessments", "gradebook", "attendance", "messages", "resources", "profile", "interviews"] as const;
 type Tab = (typeof TABS)[number];
 type Perf = { studentsTaught: number; activeStudents: number; sessions: { completed: number; missed: number; cancelled: number; awaitingAttendance: number }; attendancePct: number | null; rating: { average: number | null; count: number }; grading: { waiting: number }; reviews: { rating: number; comment: string | null }[] };
 type Module = { id: string; title: string; description: string | null; lessons: { id: string; title: string }[] };
@@ -235,6 +236,7 @@ function Workspace({ me }: { me: Me }) {
     { id: "sessions", label: "Class Sessions", icon: "play" },
     { id: "assignments", label: "Assignments", icon: "clipboard", badge: toGrade.filter((x) => x.to === "assignments").length },
     { id: "assessments", label: "Assessments", icon: "check", badge: toGrade.filter((x) => x.to === "assessments").length },
+    { id: "gradebook", label: "Grade Book", icon: "list" },
     { id: "attendance", label: "Attendance", icon: "list", badge: range.data?.pendingOutcomes.length },
     { id: "messages", label: "Messages", icon: "mail", badge: msgs.data?.unread },
     { id: "resources", label: "Academic Resources", icon: "folder" },
@@ -331,6 +333,8 @@ function Workspace({ me }: { me: Me }) {
         <div className="mt-6"><QuestionBank programmes={programmes} /></div>
         <div className="mt-6 grid gap-6 [&>*]:min-w-0 lg:grid-cols-2"><SetWork students={students} kinds={["quiz", "assessment"]} /><Card title="All quizzes and assessments set">{workTable(qz.data?.quizzes ?? [], (w) => w.kind ?? "quiz")}</Card></div>
       </>}
+
+      {tab === "gradebook" && <><PageTitle title="Grade Book" sub="Your students' results by type, the final grade and attendance, per programme. Open a student for their full record; export to CSV." /><GradeBook programmes={programmes} mode="instructor" /></>}
 
       {tab === "attendance" && <>
         <PageTitle title="Attendance" sub="Record each finished class. Your records update the student's attendance immediately." />
